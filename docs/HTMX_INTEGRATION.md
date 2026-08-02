@@ -166,7 +166,7 @@ This ensures all HTMX attributes go through HSX normalization, enabling:
 
 ## HTMX Version
 
-HSX includes vendored HTMX v4 (alpha). The file is located at:
+HSX includes vendored HTMX 4.0.0-beta6. The file is located at:
 
 ```
 vendor/htmx/htmx.js

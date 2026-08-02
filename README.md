@@ -166,7 +166,9 @@ Deno.serve(() => render(<Page />));
 
 ```html
 <html>
-  <head><title>HSX Demo</title></head>
+  <head>
+    <title>HSX Demo</title>
+  </head>
   <body>
     <form hx-post="/todos" hx-target="#todo-list" hx-swap="outerHTML">
       <input name="text" required>
@@ -997,7 +999,7 @@ examples/
   low-level-api/         # Manual render/renderHtml without hsxPage/hsxComponent
   hsx-widget/            # HSX widget SSR + embed shell example
 vendor/htmx/
-  htmx.js                # Vendored HTMX v4 (alpha)
+  htmx.js                # Vendored HTMX 4.0.0-beta6
 docs/
   EXAMPLES.md            # Full examples matrix
   USER_GUIDE.md          # Comprehensive user guide
