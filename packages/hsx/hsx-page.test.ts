@@ -5,10 +5,7 @@
  * Run with: deno test --allow-read packages/hsx/hsx-page.test.ts
  */
 
-import {
-  assertEquals,
-  assertThrows,
-} from "https://deno.land/std@0.208.0/assert/mod.ts";
+import { assertEquals, assertThrows } from "@std/assert";
 import { hsxPage } from "./hsx-page.ts";
 import { isVNode, jsx } from "./jsx-runtime.ts";
 import type { Renderable, VNodeType } from "./jsx-runtime.ts";

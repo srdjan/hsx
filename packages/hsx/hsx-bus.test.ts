@@ -8,11 +8,7 @@
  * Run with: deno test --allow-read packages/hsx/hsx-bus.test.ts
  */
 
-import {
-  assertEquals,
-  assertStringIncludes,
-  assertThrows,
-} from "https://deno.land/std@0.208.0/assert/mod.ts";
+import { assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { event, renderHtml } from "./mod.ts";
 import { jsx, type Renderable } from "./jsx-runtime.ts";
 

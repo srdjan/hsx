@@ -15,7 +15,7 @@ import {
 } from "@srdjan/hsx/core";
 import type { ToolDefinition, WidgetCatalog } from "@srdjan/hsx-widgets";
 import { createDesignGuidelines, formatForAI } from "@srdjan/hsx-widgets";
-import type { AIProvider, Message, StreamEvent } from "./provider.ts";
+import type { AIProvider, Message } from "./provider.ts";
 
 // =============================================================================
 // Types

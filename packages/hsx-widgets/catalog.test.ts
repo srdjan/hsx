@@ -4,11 +4,7 @@
  * Run with: deno test --allow-read --allow-net packages/hsx-widgets/catalog.test.ts
  */
 
-import {
-  assertEquals,
-  assertStringIncludes,
-  assertThrows,
-} from "https://deno.land/std@0.208.0/assert/mod.ts";
+import { assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { jsx } from "hsx/jsx-runtime";
 
 import { fail, ok } from "./result.ts";

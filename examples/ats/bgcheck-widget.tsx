@@ -173,6 +173,7 @@ export const bgcheckWidget: Widget<BgCheckProps> = {
             Run a background check for <strong>{candidateName}</strong>
           </p>
           <button
+            type="button"
             class="bgcheck-action"
             post={`/bgcheck/${candidateId}/initiate`}
             target="closest hsx-bgcheck"
@@ -215,6 +216,8 @@ export const bgcheckWidget: Widget<BgCheckProps> = {
     );
   },
 
+  // Keep async so synchronous data-source failures become promise rejections.
+  // deno-lint-ignore require-await
   load: async (params) => {
     const candidateId = Number(params.candidateId);
     if (!Number.isFinite(candidateId) || candidateId <= 0) {

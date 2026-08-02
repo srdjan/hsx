@@ -2,11 +2,7 @@
  * Tests for the MCP HTTP layer: full Request -> Response, no network.
  */
 
-import {
-  assertEquals,
-  assertStringIncludes,
-  assertThrows,
-} from "https://deno.land/std@0.208.0/assert/mod.ts";
+import { assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { hsxComponent } from "@srdjan/hsx";
 import { jsx } from "hsx/jsx-runtime";
 import { createMcpHandler } from "./mcp-handler.ts";

@@ -5,11 +5,7 @@
  * Run with: deno test --allow-read packages/hsx/hsx-component.test.ts
  */
 
-import {
-  assertEquals,
-  assertRejects,
-  assertThrows,
-} from "https://deno.land/std@0.208.0/assert/mod.ts";
+import { assertEquals, assertThrows } from "@std/assert";
 import { hsxComponent, HsxHttpError } from "./hsx-component.ts";
 import { jsx } from "./jsx-runtime.ts";
 

@@ -5,10 +5,7 @@
  * Run with: deno test --allow-read packages/hsx/render.test.ts
  */
 
-import {
-  assertEquals,
-  assertThrows,
-} from "https://deno.land/std@0.208.0/assert/mod.ts";
+import { assertEquals, assertThrows } from "@std/assert";
 import { Fragment, renderHtml } from "./mod.ts";
 import { jsx } from "./jsx-runtime.ts";
 

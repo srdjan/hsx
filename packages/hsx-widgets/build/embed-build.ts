@@ -10,9 +10,9 @@
  * @module embed-build
  */
 
-import * as esbuild from "npm:esbuild@0.24.2";
-import { denoPlugins } from "jsr:@luca/esbuild-deno-loader@0.11.1";
-import * as path from "https://deno.land/std@0.208.0/path/mod.ts";
+import * as esbuild from "esbuild";
+import { denoPlugins } from "@luca/esbuild-deno-loader";
+import * as path from "@std/path";
 
 // =============================================================================
 // Types
@@ -51,12 +51,12 @@ function hsxRedirectPlugin(shimPath: string): esbuild.Plugin {
     name: "hsx-widgets-hsx-redirect",
     setup(build) {
       // Redirect all @srdjan/hsx imports to the noop shim
-      build.onResolve({ filter: /^@srdjan\/hsx/ }, async () => ({
+      build.onResolve({ filter: /^@srdjan\/hsx/ }, () => ({
         path: shimPath,
       }));
 
       // Redirect hsx/jsx-runtime to preact/jsx-runtime (Deno loader handles npm: resolution)
-      build.onResolve({ filter: /^hsx\/jsx-runtime/ }, async () => ({
+      build.onResolve({ filter: /^hsx\/jsx-runtime/ }, () => ({
         path: "npm:preact@10.25.4/jsx-runtime",
         external: false,
       }));

@@ -4,10 +4,7 @@
  * Run with: deno test --allow-read --allow-net packages/hsx-widgets/styles.test.ts
  */
 
-import {
-  assertEquals,
-  assertStringIncludes,
-} from "https://deno.land/std@0.208.0/assert/mod.ts";
+import { assertEquals, assertStringIncludes } from "@std/assert";
 import { renderHtml } from "@srdjan/hsx/core";
 import { hsxPage } from "@srdjan/hsx";
 import { jsx } from "hsx/jsx-runtime";

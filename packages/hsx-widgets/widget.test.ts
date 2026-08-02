@@ -4,10 +4,7 @@
  * Run with: deno test --allow-read --allow-net packages/hsx-widgets/widget.test.ts
  */
 
-import {
-  assertEquals,
-  assertStringIncludes,
-} from "https://deno.land/std@0.208.0/assert/mod.ts";
+import { assertEquals, assertStringIncludes } from "@std/assert";
 import { renderHtml } from "@srdjan/hsx/core";
 import { jsx } from "hsx/jsx-runtime";
 
@@ -195,11 +192,13 @@ Deno.test("SSR adapter wraps output in data-widget div with style", async () => 
 Deno.test("SSR adapter uses widget.load when present", async () => {
   const widgetWithLoader: Widget<TestProps> = {
     ...testWidget,
-    load: async (params) => {
+    load: (params) => {
       if (!params.name) {
-        return fail({ tag: "load_error", message: "Missing name" });
+        return Promise.resolve(
+          fail({ tag: "load_error", message: "Missing name" }),
+        );
       }
-      return ok({ name: params.name, count: 42 });
+      return Promise.resolve(ok({ name: params.name, count: 42 }));
     },
   };
 
@@ -218,9 +217,10 @@ Deno.test("SSR adapter uses widget.load when present", async () => {
 Deno.test("SSR adapter returns 500 for load errors", async () => {
   const widgetWithFailingLoader: Widget<TestProps> = {
     ...testWidget,
-    load: async (_params) => {
-      return fail({ tag: "load_error", message: "Database unreachable" });
-    },
+    load: (_params) =>
+      Promise.resolve(
+        fail({ tag: "load_error", message: "Database unreachable" }),
+      ),
   };
 
   const component = widgetToHsxComponent(widgetWithFailingLoader, {

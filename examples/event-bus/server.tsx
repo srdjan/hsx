@@ -70,6 +70,7 @@ const Page = hsxPage(() => (
           act="set-attr data-active=$detail.filter"
         >
           <button
+            type="button"
             data-pill="all"
             emit={events.filterChanged}
             emitDetail={{ filter: "all" }}
@@ -77,6 +78,7 @@ const Page = hsxPage(() => (
             All
           </button>
           <button
+            type="button"
             data-pill="active"
             emit={events.filterChanged}
             emitDetail={{ filter: "active" }}
@@ -84,6 +86,7 @@ const Page = hsxPage(() => (
             Active
           </button>
           <button
+            type="button"
             data-pill="done"
             emit={events.filterChanged}
             emitDetail={{ filter: "done" }}
@@ -122,6 +125,7 @@ const Page = hsxPage(() => (
 
         <div class="row">
           <button
+            type="button"
             class="toast-btn"
             emit={events.toast}
             emitDetail={{ message: "Saved!" }}
@@ -164,6 +168,8 @@ const Page = hsxPage(() => (
   </html>
 ));
 
+// Keep async so synchronous route failures become rejected handler promises.
+// deno-lint-ignore require-await
 Deno.serve(async (req) => {
   const { pathname } = new URL(req.url);
 

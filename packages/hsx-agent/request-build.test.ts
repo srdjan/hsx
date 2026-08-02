@@ -3,10 +3,7 @@
  * that drives the component's own handle().
  */
 
-import {
-  assertEquals,
-  assertThrows,
-} from "https://deno.land/std@0.208.0/assert/mod.ts";
+import { assertEquals, assertThrows } from "@std/assert";
 import { hsxComponent } from "@srdjan/hsx";
 import { toRequest } from "./request-build.ts";
 

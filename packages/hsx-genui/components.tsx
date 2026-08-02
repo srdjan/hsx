@@ -10,7 +10,6 @@
 
 import { hsxComponent } from "@srdjan/hsx/components";
 import type { Renderable } from "@srdjan/hsx/core";
-import { jsx } from "hsx/jsx-runtime";
 import type { GenUIHandler } from "./handler.ts";
 import type { ConversationStore } from "./conversation.ts";
 import { createConversation } from "./conversation.ts";
@@ -237,6 +236,8 @@ export function createGenUIRoutes(
       return { id };
     },
 
+    // Keep async so synchronous handler failures become promise rejections.
+    // deno-lint-ignore require-await
     async handle(req: Request): Promise<Response> {
       const url = new URL(req.url);
       const params = streamRoute.match(url.pathname);

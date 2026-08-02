@@ -5,11 +5,7 @@
  * logic is covered without any network or API key.
  */
 
-import {
-  assertEquals,
-  assertExists,
-  assertStringIncludes,
-} from "https://deno.land/std@0.208.0/assert/mod.ts";
+import { assertEquals, assertExists, assertStringIncludes } from "@std/assert";
 import { hsxComponent } from "@srdjan/hsx";
 import { jsx } from "hsx/jsx-runtime";
 import type { AIProvider, Message } from "@srdjan/hsx-genui";

@@ -1317,7 +1317,7 @@ function PlaygroundShell(state: PageState) {
           <div data-surface="card" data-layout="stack" data-gap="3">
             <div data-demo-section-label>What This Proves</div>
             <ul data-proof-list>
-              {meta.proof.map((item) => <li>{item}</li>)}
+              {meta.proof.map((item) => <li key={item}>{item}</li>)}
             </ul>
           </div>
 

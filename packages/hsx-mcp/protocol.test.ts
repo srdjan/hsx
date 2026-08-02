@@ -2,10 +2,7 @@
  * Tests for the MCP protocol dispatch: real hsxComponents, no network.
  */
 
-import {
-  assertEquals,
-  assertStringIncludes,
-} from "https://deno.land/std@0.208.0/assert/mod.ts";
+import { assertEquals, assertStringIncludes } from "@std/assert";
 import { hsxComponent, HsxHttpError } from "@srdjan/hsx";
 import { jsx } from "hsx/jsx-runtime";
 import { createProtocolContext, dispatch } from "./protocol.ts";

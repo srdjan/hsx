@@ -15,8 +15,6 @@ import {
   type HttpMethod,
 } from "@srdjan/hsx/components";
 import type { Renderable } from "@srdjan/hsx/core";
-import { jsx } from "hsx/jsx-runtime";
-
 import type { Widget, WidgetError } from "./widget.ts";
 import type { Result } from "./result.ts";
 import { wrapWidgetContent } from "./widget-wrapper.ts";
@@ -49,6 +47,8 @@ export type WidgetToHsxOptions = {
  * If the widget has a `load` function, calls it with route params.
  * Otherwise, validates query parameters through the widget's props validator.
  */
+// Keep async so synchronous loader or validation failures become rejections.
+// deno-lint-ignore require-await
 async function resolveProps<P>(
   widget: Widget<P>,
   req: Request,

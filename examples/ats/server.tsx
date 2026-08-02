@@ -231,6 +231,7 @@ const CandidateDetail = hsxComponent("/candidates/:id", {
         <div class="ats-pipeline-steps">
           {PIPELINE_STEPS.map((step) => (
             <button
+              type="button"
               class={`ats-pipeline-step ${
                 step === candidate.status ? "active" : ""
               }`}
@@ -243,6 +244,7 @@ const CandidateDetail = hsxComponent("/candidates/:id", {
             </button>
           ))}
           <button
+            type="button"
             class={`ats-pipeline-step ats-pipeline-reject ${
               candidate.status === "rejected" ? "active" : ""
             }`}

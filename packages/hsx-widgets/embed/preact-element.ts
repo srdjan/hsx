@@ -8,7 +8,7 @@
  * @module preact-element
  */
 
-import { h, render as preactRender } from "npm:preact@10.25.4";
+import { render as preactRender } from "preact";
 import type { Widget } from "../widget.ts";
 import type { Result } from "../result.ts";
 

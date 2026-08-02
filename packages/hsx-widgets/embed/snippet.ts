@@ -61,5 +61,5 @@
   }
 
   // Listen for height negotiation messages from embedded widgets
-  window.addEventListener("message", handleResize);
+  globalThis.addEventListener("message", handleResize);
 })();

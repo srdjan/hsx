@@ -72,6 +72,8 @@ export const greetingWidget: Widget<GreetingProps> = {
     );
   },
 
+  // Keep async so synchronous loader failures become promise rejections.
+  // deno-lint-ignore require-await
   load: async (params) => {
     const name = params.name;
     if (!name) {

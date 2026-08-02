@@ -3,10 +3,7 @@
  * `.agent` descriptors of agent-callable HSX components.
  */
 
-import {
-  assertEquals,
-  assertThrows,
-} from "https://deno.land/std@0.208.0/assert/mod.ts";
+import { assertEquals, assertThrows } from "@std/assert";
 import { hsxComponent } from "@srdjan/hsx";
 import { componentsToTools } from "./component-tools.ts";
 

@@ -26,7 +26,12 @@
     "@srdjan/hsx-agent": "./packages/hsx-agent/mod.ts",
     "@srdjan/hsx-lens": "./packages/hsx-lens/mod.ts",
     "@srdjan/hsx-mcp": "./packages/hsx-mcp/mod.ts",
-    "hsx/jsx-runtime": "./packages/hsx/jsx-runtime.ts"
+    "hsx/jsx-runtime": "./packages/hsx/jsx-runtime.ts",
+    "@std/assert": "https://deno.land/std@0.208.0/assert/mod.ts",
+    "@std/path": "https://deno.land/std@0.208.0/path/mod.ts",
+    "@luca/esbuild-deno-loader": "jsr:@luca/esbuild-deno-loader@0.11.1",
+    "esbuild": "npm:esbuild@0.24.2",
+    "preact": "npm:preact@10.25.4"
   },
   "compilerOptions": {
     "jsx": "react-jsx",
@@ -35,6 +40,9 @@
     "strict": true
   },
   "fmt": {
+    "exclude": ["vendor/", "**/vendor/"]
+  },
+  "lint": {
     "exclude": ["vendor/", "**/vendor/"]
   },
   "tasks": {

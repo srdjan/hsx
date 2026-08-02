@@ -244,7 +244,7 @@ export type HsxTrigger =
   | "load"
   | `every ${number}s`
   | `sse:${string}`
-  | (string & {});
+  | (string & Record<never, never>);
 
 /**
  * HTMX extensions to enable on an element.
@@ -261,7 +261,7 @@ export type HsxExt =
   | "json-enc"
   | "ws"
   | "preload"
-  | (string & {});
+  | (string & Record<never, never>);
 
 /**
  * A URL-like value: either a string or a typed Route.

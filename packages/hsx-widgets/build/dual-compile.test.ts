@@ -10,13 +10,10 @@
  * Run with: deno test --allow-all packages/hsx-widgets/build/dual-compile.test.ts
  */
 
-import {
-  assertEquals,
-  assertStringIncludes,
-} from "https://deno.land/std@0.208.0/assert/mod.ts";
-import * as esbuild from "npm:esbuild@0.24.2";
-import { denoPlugins } from "jsr:@luca/esbuild-deno-loader@0.11.1";
-import * as path from "https://deno.land/std@0.208.0/path/mod.ts";
+import { assertEquals, assertStringIncludes } from "@std/assert";
+import * as esbuild from "esbuild";
+import { denoPlugins } from "@luca/esbuild-deno-loader";
+import * as path from "@std/path";
 
 const ROOT = path.resolve(".");
 
@@ -49,13 +46,18 @@ Deno.test({
         {
           name: "hsx-widgets-hsx-redirect",
           setup(build) {
-            build.onResolve({ filter: /^@srdjan\/hsx/ }, async () => ({
-              path: shimPath,
-            }));
-            build.onResolve({ filter: /^hsx\/jsx-runtime/ }, async () => ({
-              path: "npm:preact@10.25.4/jsx-runtime",
-              external: false,
-            }));
+            build.onResolve(
+              { filter: /^@srdjan\/hsx/ },
+              () => Promise.resolve({ path: shimPath }),
+            );
+            build.onResolve(
+              { filter: /^hsx\/jsx-runtime/ },
+              () =>
+                Promise.resolve({
+                  path: "npm:preact@10.25.4/jsx-runtime",
+                  external: false,
+                }),
+            );
           },
         },
         ...denoPlugins({ configPath }),

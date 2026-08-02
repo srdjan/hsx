@@ -161,12 +161,10 @@ On a third-party page, use a placeholder plus snippet script:
 ```html
 <div
   data-hsx-uri="https://yoursite.com/embed/hsx-greeting?name=World&message=Hi!"
->
-</div>
+></div>
 <div
   data-hsx-uri="https://yoursite.com/embed/hsx-status?label=Build%20Healthy&tone=ok"
->
-</div>
+></div>
 <script src="https://yoursite.com/static/hsx/snippet.js"></script>
 ```
 
@@ -233,9 +231,9 @@ upgrades this to a real shadow root on parse.
 ```html
 <div data-widget="hsx-example">
   <style>
-    .example {
-      color: blue;
-    }
+  .example {
+    color: blue;
+  }
   </style>
   <div class="example">Hello</div>
 </div>
@@ -247,9 +245,9 @@ upgrades this to a real shadow root on parse.
 <hsx-example data-widget="hsx-example">
   <template shadowrootmode="open">
     <style>
-      .example {
-        color: blue;
-      }
+    .example {
+      color: blue;
+    }
     </style>
     <div class="example">Hello</div>
   </template>

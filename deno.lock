@@ -309,6 +309,11 @@
     "https://deno.land/std@0.208.0/path/windows/to_namespaced_path.ts": "e0f4d4a5e77f28a5708c1a33ff24360f35637ba6d8f103d19661255ef7bfd50d"
   },
   "workspace": {
+    "dependencies": [
+      "jsr:@luca/esbuild-deno-loader@0.11.1",
+      "npm:esbuild@0.24.2",
+      "npm:preact@10.25.4"
+    ],
     "members": {
       "packages/hsx-agent": {
         "dependencies": [

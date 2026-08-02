@@ -8,10 +8,7 @@
  * Run with: deno test --allow-read packages/hsx/hsx-component-agent.test.ts
  */
 
-import {
-  assertEquals,
-  assertExists,
-} from "https://deno.land/std@0.208.0/assert/mod.ts";
+import { assertEquals, assertExists } from "@std/assert";
 import { hsxComponent } from "./hsx-component.ts";
 import { jsx } from "./jsx-runtime.ts";
 

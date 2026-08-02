@@ -4,10 +4,7 @@
  * Run with: deno test --allow-read --allow-net packages/hsx/sse.test.ts
  */
 
-import {
-  assertEquals,
-  assertStringIncludes,
-} from "https://deno.land/std@0.208.0/assert/mod.ts";
+import { assertEquals, assertStringIncludes } from "@std/assert";
 import { jsx } from "hsx/jsx-runtime";
 import { renderSSE } from "./sse.ts";
 

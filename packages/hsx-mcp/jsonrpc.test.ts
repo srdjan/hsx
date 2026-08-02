@@ -2,7 +2,7 @@
  * Tests for the JSON-RPC 2.0 envelope layer.
  */
 
-import { assertEquals } from "https://deno.land/std@0.208.0/assert/mod.ts";
+import { assertEquals } from "@std/assert";
 import {
   JSONRPC_INVALID_REQUEST,
   parseMessage,

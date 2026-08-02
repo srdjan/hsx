@@ -4,10 +4,7 @@
  * Run with: deno test --allow-all packages/hsx-widgets/build/gen-entry.test.ts
  */
 
-import {
-  assertStringIncludes,
-  assertThrows,
-} from "https://deno.land/std@0.208.0/assert/mod.ts";
+import { assertStringIncludes, assertThrows } from "@std/assert";
 import { generateEmbedEntry } from "./gen-entry.ts";
 
 // =============================================================================

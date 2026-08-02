@@ -50,7 +50,7 @@ function view(filter: Filter): ViewState {
 // View Components
 // =============================================================================
 
-function TodoItem(props: { todo: Todo }) {
+function TodoItem(props: { todo: Todo; key?: number }) {
   const { todo } = props;
   const inputId = `todo-${todo.id}`;
 
@@ -105,7 +105,7 @@ function TodoListView(props: ViewState) {
 
   return (
     <ul id="todo-list" data-layout="stack" data-gap="2">
-      {filtered.map((t) => <TodoItem todo={t} />)}
+      {filtered.map((t) => <TodoItem key={t.id} todo={t} />)}
     </ul>
   );
 }
