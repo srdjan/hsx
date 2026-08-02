@@ -31,6 +31,10 @@ deno run --allow-net --allow-read examples/todos/server.tsx
 
 HSX is a monorepo with seven packages:
 
+- `docs/solutions/` - Documented fixes and decisions, organized by category with
+  searchable `module`, `tags`, and `problem_type` frontmatter; relevant when
+  implementing or debugging documented areas.
+
 **Packages:**
 
 - `@srdjan/hsx` (packages/hsx/) - Core JSX renderer, `render()`, `renderHtml()`,

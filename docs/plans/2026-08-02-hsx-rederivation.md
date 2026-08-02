@@ -2,33 +2,53 @@
 
 Status: proposed\
 Date: 2026-08-02\
-Baseline commit: `9fac3b2` (`chore(vendor): update HTMX to 4.0.0-beta6`)\
+Baseline commit: `1afa01f` (`chore(release): hsx 1.5.1`)\
 Scope: all seven packages, build tooling, examples, tests, public entrypoints,
 documentation, and release gates
 
-## Decision
+## Executive summary
 
-Keep the package graph, renderer, MCP protocol boundary, widget `Result` type,
-and Lens data flow. They are cohesive and their measured complexity follows real
-protocol or security cases.
+HSX has a sound renderer core, an acyclic seven-package graph, 308 passing
+tests, and green format, lint, type-check, and publish dry-run gates. Keep the
+renderer, MCP protocol boundary, widget `Result` type, Lens data flow, and
+package direction. Their measured complexity follows real protocol or security
+cases.
 
 Concentrate the rework on four gaps:
 
-1. GenUI has no tests, loses provider events at valid network chunk boundaries,
-   fails to preserve browser conversations, and can replay mutating agent turns.
+1. GenUI has one route regression test, loses provider events at valid network
+   chunk boundaries, fails to preserve browser conversations, and can replay
+   mutating agent turns.
 2. Every widget catalog grants the model a raw HTML and CSS capability. The
    current Shadow DOM wrapper does not contain CSS that targets `:host`.
 3. Published API claims exceed the implementation. The documented embed import
    does not compile, JSX route parameters are not tied to their route, and the
    styles package performs filesystem I/O at import time.
-4. The declared gate omits format, lint, complete-source coverage, and package
-   artifact checks. Existing aggregate coverage hides the unexecuted GenUI
-   package.
+4. Format and lint now pass, but there are no named quality or complete-source
+   coverage tasks. The aggregate coverage report still omits four executable
+   GenUI and embed runtime modules.
 
 Do not start with a renderer rewrite. `render.ts` is the largest library
 hotspot, but its branches separate escaping, attribute serialization, raw-text
 elements, component rendering, and resource limits. Replacing those cases with
 dispatch tables would move the same decisions and obscure their order.
+
+Headline measurements and targets:
+
+- Published packages plus the widget build shell contain 5,251 token-bearing LOC
+  and 698 AST branches. The whole measured repository contains 10,206 LOC and
+  1,116 branches.
+- The mechanical and duplicate-loop slice targets 698 to at most 683 branches:
+  seven branches from local duplication and at least eight from replacing the
+  two c14 provider loops with one core. This is the comparable mechanical
+  after-value.
+- Type-driven phases are measured separately. Explicit `TurnState`, protocol
+  error, and capability cases may raise the final total while removing invalid
+  states. Record the final total, but do not weaken exhaustiveness to preserve
+  683.
+- Current loaded-module coverage is 90.2% branch and 91.7% line, but it is not a
+  complete-source score. The target is every executable published runtime file
+  loaded, with each package at least 90% branch and 95% line coverage.
 
 ## Goals
 
@@ -77,13 +97,18 @@ The recommended choice is a direct cutover for each. Compatibility shims would
 keep the unsafe or invalid states alive and make the final API harder to reason
 about.
 
-## Measurement protocol
+## Baseline measurements
 
 The baseline uses TypeScript 6.0.3's parser on `.ts` and `.tsx` source. It
-excludes tests, declarations, vendor directories, and `node_modules`.
+excludes tests, declarations, vendor directories, `node_modules`, and generated
+outputs. The build shell is reported separately from published runtime source.
 
-Token LOC is the number of physical lines containing scanner tokens, excluding
-blank and comment-only lines. AST branch count includes:
+Token LOC is the number of physical lines on which a non-whitespace character
+falls inside a parser-owned token range. JSDoc nodes, comments, blank lines, and
+EOF are excluded. This avoids the raw TypeScript scanner's loss of lexical
+context around template literals, regular expressions, and JSX.
+
+AST branch count includes:
 
 - `if`, plus one more when it has `else`
 - conditional expressions and each non-default `case`
@@ -96,39 +121,83 @@ blank and comment-only lines. AST branch count includes:
 Function cyclomatic complexity starts at 1 and adds `if`, conditional
 expressions, cases, loops, catches, and logical binary expressions. Nested
 functions are measured separately. Coupling counts unique workspace package
-edges and per-file fan-in.
+edges and importing-file fan-in.
 
 The pipeline was first checked against `packages/hsx-styles/mod.ts`. It reports
 8 token LOC, 0 branches, and complexity 1 for `readStylesheet`, which matches a
-manual source inspection. The same pipeline then measured all 81 source files.
+manual source inspection of lines 32, 34-36, and 39-42. A second calibration on
+template-heavy `packages/hsx/render.ts` reports 275 token LOC, 77 branches, and
+`propsToAttrs` at c18 over 48 physical function lines. The same parser-backed
+pipeline then measured all 81 source files.
 
 ### Source, coverage, and test baseline
 
-Coverage percentages are Deno's instrumented branch and line figures. A dash
-means the standard package suite did not load the complete module, so no honest
-package percentage exists.
+Coverage percentages are Deno's isolated own-package branch and line figures.
+`Partial` means some executable files in the module are absent from coverage.
+Dependency counts are unique workspace packages importing in and imported out.
 
-| Module             | Files | Token LOC | AST branches | Highest measured function         | Branch / line coverage    | Tests | Isolated wall time |
-| ------------------ | ----: | --------: | -----------: | --------------------------------- | ------------------------- | ----: | -----------------: |
-| `hsx`              |    12 |     2,321 |          200 | `propsToAttrs`, c18, 48 LOC       | 92.6% / 92.5%             |   161 |              0.65s |
-| `hsx-styles`       |     1 |         8 |            0 | `readStylesheet`, c1              | 100% / 100%               |     2 |              0.03s |
-| `hsx-widgets`      |    16 |     1,101 |          142 | `sanitizeAttributes`, c13, 27 LOC | 92.5% / 97.7%             |    86 |              0.53s |
-| `hsx-genui`        |     6 |       770 |           88 | Claude `stream`, c18, 101 LOC     | absent                    |     0 |                n/a |
-| `hsx-agent`        |     5 |       293 |           39 | stream `start`, c14, 117 LOC      | 88.5% / 92.2%             |    10 |              0.34s |
-| `hsx-lens`         |     3 |       968 |           83 | `collectComponentWarnings`, c6    | 83.2% / 92.5%             |     5 |              0.43s |
-| `hsx-mcp`          |     5 |       434 |          100 | `parseMessage`, c10, 18 LOC       | 95.4% / 97.2%             |    34 |              0.51s |
-| widget build shell |     4 |       369 |           44 | `parseArgs`, c6, 24 LOC           | partial, `gen-entry` only |     9 |              0.26s |
-| examples           |    29 |     5,250 |          413 | widget example handler, c12       | not collected             |     0 |                n/a |
+| Module             | Files | Token LOC | AST branches | Deps in/out | Highest measured function              |         Branch / line | Tests |  Wall |
+| ------------------ | ----: | --------: | -----------: | ----------: | -------------------------------------- | --------------------: | ----: | ----: |
+| `hsx`              |    12 |     1,730 |          201 |       5 / 0 | `propsToAttrs`, c18, 48 LOC            |         90.6% / 90.4% |   161 | 0.30s |
+| `hsx-styles`       |     1 |         8 |            0 |       2 / 0 | `readStylesheet`, c1, 3 LOC            |           100% / 100% |     2 | 0.25s |
+| `hsx-widgets`      |    16 |       961 |          142 |       4 / 1 | `sanitizeAttributes`, c13, 27 LOC      |         92.5% / 97.7% |    86 | 0.56s |
+| `hsx-genui`        |     6 |       708 |           88 |       2 / 2 | Claude `stream`, c18, 101 LOC          | Partial 50.0% / 51.6% |     1 | 0.30s |
+| `hsx-agent`        |     5 |       262 |           39 |       2 / 3 | stream `start`, c14, 117 LOC           |         87.9% / 92.0% |    10 | 0.37s |
+| `hsx-lens`         |     3 |       858 |           83 |       0 / 2 | `collectComponentWarnings`, c6, 35 LOC |         83.2% / 92.5% |     5 | 0.45s |
+| `hsx-mcp`          |     5 |       398 |          101 |       1 / 2 | `parseMessage`, c10, 18 LOC            |         95.4% / 97.2% |    34 | 0.56s |
+| widget build shell |     4 |       326 |           44 |       0 / 0 | `parseArgs`, c6, 24 LOC                |               Partial |     9 | 0.56s |
+| examples           |    29 |     4,955 |          418 |       0 / 6 | widget example handler, c12, 74 LOC    |         Not collected |     0 |   n/a |
 
-Library total: 6,264 token LOC and 696 AST branches.\
-Repository total: 11,514 token LOC and 1,109 AST branches.\
-Standard suite: 298 package tests and 9 build tests, all passing.\
-Instrumented-only aggregate: 91.4% branch, 97.9% function, 94.2% line.
+Published packages: 4,925 token LOC and 654 AST branches.\
+Published packages plus build shell: 5,251 LOC and 698 branches.\
+Repository including examples: 10,206 LOC and 1,116 branches.\
+Standard suite: 299 package tests and 9 build tests, all passing.\
+Loaded-module aggregate: 90.2% branch, 94.3% function, 91.7% line.
 
-The aggregate is not a complete workspace score because Deno reports only loaded
-modules. All six `hsx-genui` runtime files are absent. The future gate must
-compare the coverage file list against the published runtime file list and fail
-when a runtime file is missing.
+The aggregate is not a complete workspace score. `hsx-genui/handler.ts`,
+`providers/claude.ts`, and both browser embed runtimes remain absent. Public
+barrels and other type-only files should be classified and excluded explicitly
+rather than treated as missing executable coverage.
+
+### Exported function size baseline
+
+Function LOC is the physical span of each top-level exported callable. Nested
+callbacks are measured for complexity but are not misreported as exports.
+
+| Module                                | Exported callables as `name LOC/cyclomatic`                                                 |
+| ------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `hsx/bus.ts`                          | `HsxBus 9/c4`                                                                               |
+| `hsx/hsx-component.ts`                | `hsxComponent 171/c12`                                                                      |
+| `hsx/hsx-normalize.ts`                | `normalizeAnchorProps 46/c11`, `normalizeFormProps 41/c11`, `normalizeGenericHsxProps 6/c1` |
+| `hsx/hsx-page.ts`                     | `hsxPage 50/c1`                                                                             |
+| `hsx/hsx-types.ts`                    | `event 5/c1`, `id 3/c1`, `route 6/c1`                                                       |
+| `hsx/jsx-runtime.ts`                  | `Fragment 3/c2`, `isVNode 8/c4`, `jsx 3/c1`                                                 |
+| `hsx/loading.ts`                      | `Loading 18/c3`                                                                             |
+| `hsx/render.ts`                       | `escapeHtml 3/c1`, `render 13/c3`, `renderHtml 18/c1`                                       |
+| `hsx/sse.ts`                          | `createSSEResponse 11/c1`, `encodeSSEFrame 9/c2`, `renderSSE 29/c3`                         |
+| `hsx-widgets/catalog.ts`              | `createCatalog 53/c3`                                                                       |
+| `hsx-widgets/design-guidelines.ts`    | `createDesignGuidelines 11/c6`, `formatForAI 20/c1`                                         |
+| `hsx-widgets/embed/embed-handler.ts`  | `createEmbedHandler 46/c3`                                                                  |
+| `hsx-widgets/embed/preact-element.ts` | `toCustomElement 89/c3`                                                                     |
+| `hsx-widgets/raw-widget.ts`           | `renderRawWidget 14/c1`, `validateRawWidgetProps 23/c7`                                     |
+| `hsx-widgets/result.ts`               | `ok 3/c1`, `fail 3/c1`, `match 6/c2`                                                        |
+| `hsx-widgets/sanitize.ts`             | `sanitizeHtml 20/c1`                                                                        |
+| `hsx-widgets/ssr-adapter.ts`          | `widgetToHsxComponent 39/c3`                                                                |
+| `hsx-widgets/styles.ts`               | `WidgetStyles 5/c2`, `collectWidgetStyles 14/c4`                                            |
+| `hsx-widgets/widget-wrapper.ts`       | `wrapWidgetContent 38/c7`                                                                   |
+| `hsx-genui/components.tsx`            | `createGenUIRoutes 132/c2`                                                                  |
+| `hsx-genui/conversation.ts`           | `createConversation 20/c3`, `createConversationStore 47/c3`                                 |
+| `hsx-genui/handler.ts`                | `createGenUIHandler 131/c5`                                                                 |
+| `hsx-genui/providers/claude.ts`       | `claudeProvider 118/c6`; nested `stream` is 101 LOC/c18                                     |
+| `hsx-agent/app-agent.ts`              | `createAppAgent 147/c7`; nested handler is 126 LOC/c14                                      |
+| `hsx-agent/component-tools.ts`        | `componentsToTools 24/c4`                                                                   |
+| `hsx-agent/request-build.ts`          | `toRequest 35/c7`                                                                           |
+| `hsx-lens/manifest.ts`                | `createHsxManifest 48/c4`                                                                   |
+| `hsx-lens/workbench.tsx`              | `createHsxLens 19/c2`                                                                       |
+| `hsx-mcp/jsonrpc.ts`                  | `isRecord 3/c3`, `parseMessage 18/c10`, `rpcError 12/c2`, `rpcOk 6/c1`                      |
+| `hsx-mcp/mcp-handler.ts`              | `createMcpHandler 64/c3`                                                                    |
+| `hsx-mcp/protocol.ts`                 | `createProtocolContext 19/c7`, `dispatch 33/c7`                                             |
+| widget build                          | `buildEmbed 40/c5`, `generateEmbedEntry 31/c2`; seven noop shim callables are each 3 LOC/c1 |
 
 ### Current dependency direction
 
@@ -149,19 +218,27 @@ with a small inward-facing module before considering another published package.
 ### Quality-gate baseline
 
 - `deno task check`: passes.
-- `deno task test`: passes, 307 tests in total.
+- `deno task test`: passes, 308 tests in total.
 - `deno publish --dry-run`: passes for the workspace.
-- `deno fmt --check`: fails on 3 existing files.
-- unconfigured `deno lint`: reports 396 diagnostics because it also scans
-  vendored browser artifacts.
-- first-party TypeScript lint, excluding vendor and the authored browser
-  runtime: 65 diagnostics. The largest groups are 30 inline import prefixes, 13
-  unnecessary `async` declarations, 7 buttons without explicit types, and 2 JSX
-  lists without keys.
+- `deno fmt --check`: passes, 130 files checked.
+- `deno lint`: passes, 104 files checked.
 
-The root has no lint task, no format task, and no complete-source coverage task.
+The root still has no named format, lint, complete-source coverage, quality, or
+release-check task.
 
-## Verified defects and redesigns
+## Findings, ranked by leverage
+
+| Rank | Class                      | Measured evidence                                                                    | Expected result                                                              | Risk                                        |
+| ---: | -------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- | ------------------------------------------- |
+|    1 | Type-driven raw authority  | Empty catalog exposes 1 raw tool; `:host` overlay and external link survive          | 0 raw tools and 0 raw render paths without an explicit capability            | High: deliberate public contract cut        |
+|    2 | Type-driven turn authority | Two sends create 2 IDs; 2 reads of one stream perform the effect twice               | 1 stable conversation, 1 atomic turn claim, 1 effect                         | High: persistence and concurrency semantics |
+|    3 | Protocol rederive          | Valid 3-chunk SSE input emits only `done`; decoder is 101 LOC/c18                    | Same events under every byte partition; explicit typed failures              | High: provider edge behavior                |
+|    4 | Branch reduction           | GenUI and AppAgent contain 2 c14 loops and 38 combined file branches                 | One loop core; comparable slice at most 30 branches, at least 8 fewer        | Medium: preserve both adapters              |
+|    5 | Public contract            | Documented embed import produces 2 `TS2305` errors                                   | 0 import errors through a new additive entrypoint                            | Low                                         |
+|    6 | Type-driven route API      | Wrong params compile and render `/items/undefined`                                   | Compiler rejects wrong or missing params                                     | High: approved breaking cutover             |
+|    7 | Capability boundary        | 4 modules reach filesystem, env/network, logger, or clock/ID globals                 | 0 import-time reads and explicit capabilities at effect edges                | Medium                                      |
+|    8 | Branch reduction           | Normalizer is 46 branches; build task file is 38                                     | 43 and 34 branches, 7 fewer total                                            | Low                                         |
+|    9 | Test correctness           | 4 executable runtime files absent; GenUI has 1 test; 6 widget tests are fixture-only | Every executable source loaded; at least 90% branch and 95% line per package | Medium                                      |
 
 ### P0: model-authored HTML is an ambient authority
 
@@ -169,8 +246,8 @@ The root has no lint task, no format task, and no complete-source coverage task.
 `packages/hsx-widgets/catalog.ts:192-230`, including an empty catalog. The raw
 renderer accepts model HTML, preserves `<style>`, and inserts the result in a
 closed shadow root (`sanitize.ts:83-85,173-219` and `raw-widget.ts:100-111`).
-Attribute handling is a blocklist for `on*` and a few URI schemes, despite docs
-calling the whole sanitizer allowlist-based.
+Attribute handling blocks `on*` and a few URI schemes. The docs incorrectly call
+the whole sanitizer allowlist-based.
 
 The following payload survives the current renderer:
 
@@ -492,7 +569,13 @@ Add direct tests before each change. Rerun the same AST definitions and record
 actual deltas. Do not add generic dispatch abstractions elsewhere to force a
 lower total.
 
-### P2: test and documentation gates need complete boundaries
+## Test-correctness findings
+
+The standard suite is fast and all 308 tests pass, but it cannot yet judge the
+highest-risk rederives. No individual test exceeded one second; the slowest
+observed case was the dual-compile test at roughly 100ms.
+
+### TC1: GenUI and browser runtime coverage is incomplete
 
 Add behavior tests for every `hsx-genui` module:
 
@@ -508,6 +591,32 @@ Remove or fold the six fixture-only tests at
 inside the fixture. Add thin public-entrypoint smoke tests for `mod.ts`,
 `./ssr`, `./styles`, and the new `./embed` path.
 
+The one current GenUI test in `components.test.ts:6-28` is useful: it proves
+synchronous handler failures become rejected promises. It does not load
+`handler.ts`, `provider.ts`, `mod.ts`, or `providers/claude.ts`, and it does not
+exercise conversation identity, history, TTL, LRU, tool loops, or stream
+partitioning. These tests must land before Units 3-5.
+
+## Architecture findings
+
+The package graph is acyclic and should stay intact. Move effects and contracts
+inward within the current packages.
+
+| Boundary                  | Current measurement                                                                   | Target boundary                                                                            |
+| ------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Provider-neutral AI types | `ToolDefinition` is consumed across 4 packages and appears in 9 non-test source files | Keep provider, message, tool, and loop events in one inward-facing private contract module |
+| Runtime capabilities      | 4 modules reach 4 ambient capability classes                                          | Inject transport, clock/ID, and logger; embed styles at build time                         |
+| Conversation state        | Mutable closure plus string IDs and no turn state                                     | Branded IDs and exhaustive `TurnState` ADT                                                 |
+| Route binding             | Route and params are two unrelated JSX fields                                         | One bound URL value that cannot represent mismatched params                                |
+| Agent declaration         | `describe`, `input`, and `agentName` vary independently                               | Private or one complete tagged declaration                                                 |
+| Widget failures           | Validation and loader share one catch-all error union                                 | Separate producer-owned error types                                                        |
+
+No hidden mutable singleton was found. Module-level sets are fixed lookup
+tables, and mutable maps are factory-local. Four modules still reach platform
+capabilities directly.
+
+## Docs to update
+
 Documentation fixes belong in the delivery unit that changes the contract:
 
 - make `ARCHITECTURE_REVIEW.md` explicitly historical or archive it; its 2025
@@ -521,34 +630,47 @@ Documentation fixes belong in the delivery unit that changes the contract:
   element validation
 - compile every public code block that names a package import
 
-## Delivery order
+## Additional re-basing tasks
+
+- Commit the parser-backed measurement tool. Its tests must pin both the styles
+  calibration and the template-heavy renderer calibration. A raw scanner is a
+  known invalid implementation.
+- Generate a published-source manifest from package exports and classify each
+  entry as executable, browser-only, or type-only. Coverage fails only for
+  missing executable sources.
+- Add real-browser containment tests for raw widgets and browser embed runtimes.
+- Add consumer fixtures for every documented package entrypoint and run them
+  from the quality gate.
+- Normalize package publish excludes and run `deno publish --dry-run` from one
+  named release task.
+- Keep the dependency graph report in the measurement tool and fail on cycles.
+
+## Phased plan
 
 Each unit must end green and be reviewable on its own.
 
 ### Unit 0: make the baseline enforceable
 
-Files: `deno.json`, affected first-party TypeScript/TSX, the 3 unformatted
-files, and a small metrics/coverage tool.
+Files: `deno.json`, a small metrics/coverage tool, package export manifests, and
+publish configuration. Format and lint cleanup already landed before this
+baseline and must not be repeated.
 
-1. Configure lint to exclude vendor only. Give authored browser runtimes their
-   correct lint/type context instead of hiding them.
-2. Move inline imports into the root import map, remove unnecessary `async` and
-   unused imports, add explicit button types and JSX keys after checking their
-   end-user behavior.
-3. Add `fmt`, `lint`, `coverage`, `quality`, and `release:check` tasks.
-4. Make coverage fail when any published runtime source is absent.
-5. Add the AST metric tool with the `hsx-styles` 8 LOC / 0 branch calibration.
-6. Normalize publish excludes so test files are either intentionally shipped or
+1. Add `fmt`, `lint`, `coverage`, `quality`, and `release:check` tasks.
+2. Make coverage fail when any classified executable published source is absent.
+3. Add the parser-backed metric tool with both the styles 8 LOC / 0 branch and
+   renderer 275 LOC / 77 branch calibrations.
+4. Normalize publish excludes so test files are either intentionally shipped or
    consistently excluded with recursive globs.
+
+Expected measurement: the current 5,251 LOC / 698 branch baseline reproduces;
+all named gates pass; missing executable sources make `coverage` fail.
 
 Verify:
 
 ```sh
-deno fmt --check
-deno lint
-deno task check
-deno task test
-deno publish --dry-run
+deno task metrics
+deno task coverage
+deno task release:check
 ```
 
 ### Unit 1: repair the additive public embed boundary
@@ -559,6 +681,12 @@ imports, and import-contract tests.
 Add `./embed`, move consumers to it, and type-check documented imports. Do not
 export build internals.
 
+Expected measurement: the exact documented import moves from 2 `TS2305` errors
+to 0; no runtime branch change is expected.
+
+Verify:
+`deno task check && deno task test:hsx-widgets && deno publish --dry-run`.
+
 ### Unit 2: close raw-content authority
 
 Files: widget catalog, raw renderer, sanitizer/sandbox adapter, tests, and GenUI
@@ -566,6 +694,12 @@ docs.
 
 Add the tagged policy, disable raw by default after approval, move opted-in
 content to the sandboxed boundary, and run browser containment tests.
+
+Expected measurement: an empty catalog exposes 0 raw tools and rejects 1 raw
+render attempt; browser probes observe 0 outside-host coverage and 0 external
+requests. Branch count is recorded but not used to reject the ADT.
+
+Verify: `deno task test:hsx-widgets && deno task test:browser`.
 
 ### Unit 3: fix the provider protocol edge
 
@@ -576,6 +710,13 @@ Land arbitrary-chunk decoding, indexed tool assembly, typed protocol errors, and
 injected transport. Keep request and stream behavior observable through the
 public provider.
 
+Write partition, malformed-data, multi-tool, HTTP, and EOF tests before
+replacing the parser. Expected measurement: every partition emits the same event
+sequence; `hsx-genui` reaches at least 90% branch and 95% line coverage.
+
+Verify:
+`deno test --allow-read --allow-net packages/hsx-genui/ && deno task coverage`.
+
 ### Unit 4: make chat turns durable and at most once
 
 Files: GenUI provider/handler/conversation/routes, app-agent adapter, the
@@ -585,6 +726,13 @@ Introduce branded IDs, the `TurnState` ADT, async repository port, full
 transcript events, atomic claim, and replay. Preserve the user-facing route
 facade where that does not keep an invalid state alive.
 
+Write two-turn and duplicate-stream E2E tests first. Expected measurement: 2
+sends retain 1 conversation ID; concurrent and sequential reads perform 1 tool
+effect; the second provider request receives the full first transcript.
+
+Verify:
+`deno test --allow-read --allow-net packages/hsx-genui/ packages/hsx-agent/ && deno task test:browser`.
+
 ### Unit 5: unify the agent loop
 
 Files: the inward-facing AI contracts, GenUI handler, app-agent, and their
@@ -593,6 +741,13 @@ tests.
 Replace both provider loops with `runToolLoop()`. Keep widget rendering and real
 component execution as separate injected capabilities. Re-measure the two c14
 functions and combined package branch count.
+
+Expected measurement: 2 c14 loop implementations become 1 exhaustive core; the
+comparable 38-branch loop slice is at most 30. Adapter behavior and coverage
+stay green.
+
+Verify:
+`deno test --allow-read --allow-net packages/hsx-genui/ packages/hsx-agent/ && deno task metrics`.
 
 ### Unit 6: restore type claims and remove ambient effects
 
@@ -604,6 +759,13 @@ Land bound routes and recursive path parsing first. Apply breaking intrinsic and
 agent-option restrictions only after approval. Embed styles at build time and
 inject logging policy.
 
+Expected measurement: wrong route params and partial agent declarations fail
+compile fixtures; style import performs 0 runtime reads; `hsxComponent` performs
+0 direct `console.error` calls. Branch count is recorded without a ceiling.
+
+Verify:
+`deno task check && deno task test && deno run --no-lock tests/fixtures/styles_import_no_read.ts`.
+
 ### Unit 7: take the measured mechanical cuts
 
 Files: `hsx-normalize.ts`, widget build tasks, and focused tests.
@@ -612,14 +774,21 @@ Apply only the three accepted reductions. Record before and after LOC, AST
 branches, maximum function complexity, and test time in this plan or its
 completion note.
 
+Expected measurement: `hsx-normalize.ts` moves from 46 to at most 43 branches;
+widget `build/tasks.ts` moves from 38 to at most 34. The comparable baseline
+moves from 698 to at most 683 after the loop reduction. The final total after
+type-driven work is reported separately.
+
+Verify: `deno task test && deno task metrics && deno task release:check`.
+
 ## Final gates and target state
 
 The work is complete when:
 
 - format, lint, check, tests, complete-source coverage, and publish dry-run pass
-- every published runtime file appears in coverage
-- `hsx-genui` reaches at least 90% branch and 95% line coverage through behavior
-  tests, with no snapshot-only substitute
+- every classified executable published runtime file appears in coverage
+- every published package reaches at least 90% branch and 95% line coverage
+  through behavior tests, with no snapshot-only substitute
 - arbitrary provider chunking preserves the same events
 - one browser conversation carries a complete ordered transcript across turns
 - duplicate stream requests cannot duplicate a component mutation
@@ -633,7 +802,7 @@ The work is complete when:
 - the source dependency graph remains acyclic
 - current docs make no claim contradicted by a public behavior test
 
-## Keep as-is
+## What not to touch
 
 - `packages/hsx/render.ts`: keep explicit escaping, raw-text, node-kind, and
   resource-limit cases.
