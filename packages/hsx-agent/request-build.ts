@@ -6,7 +6,9 @@
  * builds a Request the component's own `handle()` can serve - the same code
  * path a human's HTMX request would take. Path params go in the URL; the rest
  * become a urlencoded body (so `req.formData()` works) for mutations, or query
- * params for GET.
+ * params for the read verbs. HTMX decides that split with
+ * `/GET|DELETE/.test(method)`, and this mirrors it so an agent's request looks
+ * to the handler exactly like the browser's.
  *
  * @module request-build
  */
@@ -14,6 +16,14 @@
 import type { AgentComponent } from "./types.ts";
 
 const PARAM_RE = /:([a-zA-Z_][a-zA-Z0-9_]*)/g;
+
+/**
+ * Methods that carry their fields in the URL rather than a body. HTMX sends
+ * DELETE this way (`usesQueryParams = /GET|DELETE/` in `vendor/htmx/htmx.js`),
+ * so a DELETE handler reads `url.searchParams`, never `req.formData()`. QUERY
+ * is absent on purpose: it is a read that carries a body.
+ */
+const QUERY_PARAM_METHODS: ReadonlySet<string> = new Set(["GET", "DELETE"]);
 
 function paramNamesOf(path: string): Set<string> {
   return new Set(Array.from(path.matchAll(PARAM_RE), (m) => m[1]));
@@ -55,7 +65,7 @@ export function toRequest(
   const method = component.agent?.method ?? component.methods[0] ?? "GET";
   const url = new URL(component.build(pathParams), origin);
 
-  if (method === "GET") {
+  if (QUERY_PARAM_METHODS.has(method)) {
     for (const [key, value] of Object.entries(bodyFields)) {
       url.searchParams.set(key, value);
     }

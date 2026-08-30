@@ -83,3 +83,47 @@ Deno.test("toRequest runs the input assert guard and propagates rejection", () =
     "text required",
   );
 });
+
+// HTMX sends DELETE with query params, not a body (`usesQueryParams =
+// /GET|DELETE/`). The agent must match, or a DELETE handler that reads
+// url.searchParams sees nothing when the agent calls it.
+Deno.test("toRequest appends fields as query params for DELETE (no body)", () => {
+  const RemoveTodo = hsxComponent("/todos/:id", {
+    methods: ["DELETE"],
+    describe: "Remove a todo.",
+    input: { schema: {} },
+    handler: () => ({}),
+    render: () => "ok",
+  });
+
+  const req = toRequest(
+    RemoveTodo,
+    { id: "42", reason: "done with it" },
+    "http://localhost",
+  );
+
+  assertEquals(req.method, "DELETE");
+  const url = new URL(req.url);
+  assertEquals(url.pathname, "/todos/42");
+  assertEquals(url.searchParams.get("reason"), "done with it");
+  assertEquals(url.searchParams.get("id"), null); // consumed by the path
+  assertEquals(req.body, null);
+});
+
+// QUERY is a read, but HTMX excludes it from the query-param verbs, so it
+// carries a body like a mutation does.
+Deno.test("toRequest form-encodes body fields for QUERY", async () => {
+  const Search = hsxComponent("/search", {
+    methods: ["QUERY"],
+    describe: "Search with a structured filter.",
+    input: { schema: {} },
+    handler: () => ({}),
+    render: () => "ok",
+  });
+
+  const req = toRequest(Search, { filter: "tag:urgent" }, "http://localhost");
+
+  assertEquals(req.method, "QUERY");
+  const form = await req.formData();
+  assertEquals(form.get("filter"), "tag:urgent");
+});
