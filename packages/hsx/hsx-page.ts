@@ -1,6 +1,11 @@
-import { renderHtml } from "./render.ts";
-import { isVNode } from "./jsx-runtime.ts";
-import type { ComponentType, Renderable, VNode } from "./jsx-runtime.ts";
+import { render } from "./render.ts";
+import { isVNode, jsx } from "./jsx-runtime.ts";
+import type {
+  ComponentType,
+  PageRenderable,
+  Renderable,
+  VNode,
+} from "./jsx-runtime.ts";
 import { HTMX_CONFIG_META, HtmxConfig } from "./htmx-config.ts";
 
 // Semantic elements that must remain free of class/style for structural purity
@@ -313,8 +318,8 @@ export interface HsxPageOptions {
 }
 
 export interface HsxPage {
-  /** The validated page component (use in JSX: <Page.Component />) */
-  Component: ComponentType;
+  /** The page component (use in JSX: <Page.Component />). */
+  Component: ComponentType<Record<string, never>>;
   /** Convenience helper to render a full Response */
   render(): Response;
 }
@@ -339,7 +344,7 @@ export function hsxPage(
     injectHtmxConfig ? withHtmxConfig(tree) : tree;
   let validated = false;
 
-  const Component: ComponentType = (_props) => {
+  const Component: ComponentType<Record<string, never>> = (_props) => {
     const tree = renderFn();
     if (!isVNode(tree)) {
       throw new Error(
@@ -347,40 +352,25 @@ export function hsxPage(
       );
     }
 
-    // Skeleton check (head/body order) runs on the VNode tree directly -
-    // no component invocation needed, just inspects VNode.type strings
-    if (!validateOnce || !validated) {
-      assertHtmlSkeleton(tree);
-    }
-
-    return withConfig(tree);
+    const shouldValidate = !validateOnce || !validated;
+    const page: PageRenderable = {
+      tag: "page-renderable",
+      tree: withConfig(tree),
+      validateRoot: shouldValidate ? assertHtmlSkeleton : undefined,
+      onElement: shouldValidate ? validateElement : undefined,
+      injectHtmx,
+      injectBus,
+      onRendered: () => {
+        validated = true;
+      },
+    };
+    return page;
   };
 
   return {
     Component,
     render(): Response {
-      const shouldValidate = !validateOnce || !validated;
-      const tree = renderFn();
-      if (!isVNode(tree)) {
-        throw new Error(
-          "hsxPage render function must return a single <html> VNode",
-        );
-      }
-      if (shouldValidate) {
-        assertHtmlSkeleton(tree);
-      }
-
-      const html = renderHtml(withConfig(tree), {
-        onElement: shouldValidate ? validateElement : undefined,
-        injectHtmx,
-        injectBus,
-      });
-
-      validated = true;
-      return new Response(html, {
-        status: 200,
-        headers: { "content-type": "text/html; charset=utf-8" },
-      });
+      return render(jsx(Component, {}));
     },
   };
 }

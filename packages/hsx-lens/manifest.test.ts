@@ -12,7 +12,7 @@ const ids = {
   spinner: id("spinner"),
 };
 
-const SearchRoute = route("/search", () => "/search");
+const SearchRoute = route("/search");
 
 function samplePage() {
   return jsx("html", {
@@ -23,7 +23,7 @@ function samplePage() {
           children: [
             jsx("form", {
               id: "search-form",
-              get: SearchRoute,
+              get: SearchRoute.bind(),
               target: ids.results,
               swap: "outerHTML",
               trigger: "change",
@@ -107,6 +107,63 @@ Deno.test("createHsxManifest warns when simple id targets are missing", () => {
     assertEquals(manifest.warnings[0].selector, "#missing");
     assertEquals(manifest.warnings[0].attr, "target");
   }
+});
+
+Deno.test("target and indicator lookup is isolated to each page sample", () => {
+  const manifest = createHsxManifest({
+    appName: "Two views at one URL",
+    pages: [
+      {
+        name: "Missing locally",
+        path: "/shared",
+        render: () =>
+          jsx("button", {
+            post: "/save",
+            target: "#result",
+            indicator: "#spinner",
+            children: "Save",
+          }),
+      },
+      {
+        name: "Defines the same ids elsewhere",
+        path: "/shared",
+        render: () => [
+          jsx("div", { id: "result" }),
+          jsx("span", { id: "spinner" }),
+        ],
+      },
+    ],
+  });
+
+  assertEquals(
+    manifest.warnings.map((warning) =>
+      warning.tag === "missing_target"
+        ? [warning.page, warning.attr, warning.selector]
+        : [warning.tag]
+    ),
+    [
+      ["Missing locally", "target", "#result"],
+      ["Missing locally", "indicator", "#spinner"],
+    ],
+  );
+});
+
+Deno.test("response-side select does not require an element in the current page", () => {
+  const manifest = createHsxManifest({
+    appName: "Response selection",
+    pages: [{
+      name: "Home",
+      path: "/",
+      render: () =>
+        jsx("button", {
+          get: "/fragment",
+          select: "#response-fragment",
+          children: "Load",
+        }),
+    }],
+  });
+
+  assertEquals(manifest.warnings, []);
 });
 
 Deno.test("createHsxManifest mirrors agent metadata and warns on duplicates", () => {
@@ -218,4 +275,88 @@ Deno.test("createHsxManifest records a query interaction", () => {
   assertExists(found);
   assertEquals(found.method, "QUERY");
   assertEquals(found.url, "/search");
+});
+
+Deno.test("manifest contains safe render warnings and optional metadata", () => {
+  const manifest = createHsxManifest({
+    appName: "Boundary cases",
+    pages: [
+      {
+        name: "Broken",
+        path: "/broken",
+        description: "A page that cannot render.",
+        render: () => {
+          throw "render failed";
+        },
+      },
+      {
+        name: "Selectors",
+        path: "/selectors",
+        render: () =>
+          jsx("div", {
+            children: [
+              jsx("button", {
+                post: "/submit",
+                target: ".result",
+                indicator: "#present",
+                pushUrl: true,
+                vals: ["not", "a", "record"],
+                headers: { accept: "text/html" },
+              }),
+              jsx("span", { id: "present" }),
+            ],
+          }),
+      },
+    ],
+    components: [{ path: "/plain", methods: ["GET"] }],
+    widgets: [{ tag: "boundary-widget" }],
+  });
+
+  assertEquals(manifest.pages[0].description, "A page that cannot render.");
+  assertEquals(manifest.components, [{ path: "/plain", methods: ["GET"] }]);
+  assertEquals(manifest.widgets, [{ tag: "boundary-widget" }]);
+  assertEquals(manifest.interactions[0].url, "/submit");
+  assertEquals(manifest.interactions[0].pushUrl, "true");
+  assertEquals(manifest.interactions[0].vals, undefined);
+  assertEquals(manifest.interactions[0].headers, { accept: "text/html" });
+  assertEquals(manifest.warnings, [{
+    tag: "page_render_error",
+    page: "Broken",
+    pagePath: "/broken",
+    message: "render failed",
+  }]);
+});
+
+Deno.test("workbench covers empty, agent, warning, and normalized base paths", async () => {
+  const component = hsxComponent("/save", {
+    methods: ["POST"],
+    describe: "Save the item.",
+    input: { schema: { type: "object", properties: {} } },
+    handler: () => ({}),
+    render: () => jsx("div", {}),
+  });
+  const lens = createHsxLens({
+    appName: "Boundary workbench",
+    basePath: "inspect///",
+    pages: [{
+      name: "Missing target",
+      path: "/",
+      render: () => jsx("button", { post: "/save", target: "#missing" }),
+    }],
+    components: [component],
+  });
+
+  const page = lens.handle(new Request("http://localhost/inspect"));
+  assertExists(page);
+  const html = await page.text();
+  assertStringIncludes(html, "post_save");
+  assertStringIncludes(html, "missing_target");
+  assertStringIncludes(html, "/inspect/manifest.json");
+
+  const empty = createHsxLens({ appName: "Empty" });
+  const emptyPage = empty.handle(new Request("http://localhost/__hsx/"));
+  assertExists(emptyPage);
+  const emptyHtml = await emptyPage.text();
+  assertStringIncludes(emptyHtml, "No HSX interactions found in samples.");
+  assertStringIncludes(emptyHtml, "No warnings.");
 });

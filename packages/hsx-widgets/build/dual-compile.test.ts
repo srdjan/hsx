@@ -12,8 +12,8 @@
 
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import * as esbuild from "esbuild";
-import { denoPlugins } from "@luca/esbuild-deno-loader";
 import * as path from "@std/path";
+import { denoLoaderPlugins } from "./esbuild-compat.ts";
 
 const ROOT = path.resolve(".");
 
@@ -39,7 +39,7 @@ Deno.test({
       format: "esm",
       target: "es2020",
       jsx: "automatic",
-      jsxImportSource: "npm:preact@10.25.4",
+      jsxImportSource: "npm:preact@10.29.8",
       platform: "browser",
       write: false,
       plugins: [
@@ -54,13 +54,13 @@ Deno.test({
               { filter: /^hsx\/jsx-runtime/ },
               () =>
                 Promise.resolve({
-                  path: "npm:preact@10.25.4/jsx-runtime",
+                  path: "npm:preact@10.29.8/jsx-runtime",
                   external: false,
                 }),
             );
           },
         },
-        ...denoPlugins({ configPath }),
+        ...denoLoaderPlugins({ configPath }),
       ],
     });
 
@@ -74,14 +74,15 @@ Deno.test({
     );
 
     // Verify output was produced
+    const outputFiles = result.outputFiles ?? [];
     assertEquals(
-      result.outputFiles.length > 0,
+      outputFiles.length > 0,
       true,
       "Expected at least one output file",
     );
 
     // Verify the output contains Preact JSX runtime references
-    const output = result.outputFiles[0].text;
+    const output = outputFiles[0].text;
     // Preact's jsx-runtime exports jsx/jsxs functions that esbuild inlines
     // The bundled output will contain preact internals
     assertEquals(output.length > 0, true, "Output should not be empty");

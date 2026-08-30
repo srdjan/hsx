@@ -9,7 +9,7 @@
  */
 
 import { assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
-import { event, renderHtml } from "./mod.ts";
+import { event, HsxBus, Loading, renderHtml } from "./mod.ts";
 import { jsx, type Renderable } from "./jsx-runtime.ts";
 
 function bodyPage(child: Renderable): Renderable {
@@ -129,4 +129,25 @@ Deno.test("event() returns the bare name string at runtime", () => {
   // The branded value is usable directly as the emit/on attribute value.
   const html = renderHtml(jsx("button", { emit: e }));
   assertStringIncludes(html, 'data-hsx-emit="toast"');
+});
+
+Deno.test("HsxBus serializes only non-default configuration", () => {
+  assertEquals(
+    renderHtml(HsxBus()),
+    '<meta name="hsx-bus-config" content="{}">',
+  );
+  const configured = renderHtml(HsxBus({ root: "#app", debug: true }));
+  assertStringIncludes(configured, "#app");
+  assertStringIncludes(configured, "debug");
+});
+
+Deno.test("Loading renders default and explicit accessible placeholders", () => {
+  const defaultLoading = renderHtml(Loading({}));
+  assertStringIncludes(defaultLoading, "Loading...");
+  assertStringIncludes(defaultLoading, 'data-loading="true"');
+
+  const explicit = renderHtml(Loading({ id: "chart", message: "Preparing" }));
+  assertStringIncludes(explicit, 'id="chart"');
+  assertStringIncludes(explicit, "Preparing");
+  assertStringIncludes(explicit, "@keyframes hsx-loading-pulse");
 });

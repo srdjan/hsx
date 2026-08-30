@@ -12,8 +12,8 @@
  */
 
 import * as esbuild from "esbuild";
-import { denoPlugins } from "@luca/esbuild-deno-loader";
 import * as path from "@std/path";
+import { denoLoaderPlugins } from "./esbuild-compat.ts";
 import { generateEmbedEntry } from "./gen-entry.ts";
 
 // =============================================================================
@@ -146,7 +146,7 @@ async function buildSingleEmbed(
       target: "es2020",
       minify: true,
       jsx: "automatic",
-      jsxImportSource: "npm:preact@10.25.4",
+      jsxImportSource: "npm:preact@10.29.8",
       platform: "browser",
       plugins: [
         {
@@ -160,13 +160,13 @@ async function buildSingleEmbed(
               { filter: /^hsx\/jsx-runtime/ },
               () =>
                 Promise.resolve({
-                  path: "npm:preact@10.25.4/jsx-runtime",
+                  path: "npm:preact@10.29.8/jsx-runtime",
                   external: false,
                 }),
             );
           },
         },
-        ...denoPlugins({ configPath }),
+        ...denoLoaderPlugins({ configPath }),
       ],
       write: true,
     });
@@ -219,7 +219,7 @@ async function buildSnippet(args: BuildArgs): Promise<boolean> {
     target: "es2020",
     minify: true,
     platform: "browser",
-    plugins: [...denoPlugins({ configPath })],
+    plugins: [...denoLoaderPlugins({ configPath })],
     write: true,
   });
 

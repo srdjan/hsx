@@ -28,15 +28,14 @@
  * @module
  */
 
+import aurasElements from "./vendor/auras-elements.css" with { type: "text" };
+import hsxBrand from "./hsx-brand.css" with { type: "text" };
+
 /** Default path for serving HSX styles */
 export const HSX_STYLES_PATH: string = "/static/hsx.css";
 
-function readStylesheet(path: string): string {
-  return Deno.readTextFileSync(new URL(path, import.meta.url)).trimEnd();
-}
-
 /** Bundled default stylesheet: vendored Auras Elements + HSX brand layer */
 export const hsxStyles: string = [
-  readStylesheet("./vendor/auras-elements.css"),
-  readStylesheet("./hsx-brand.css"),
+  aurasElements.trimEnd(),
+  hsxBrand.trimEnd(),
 ].join("\n\n");

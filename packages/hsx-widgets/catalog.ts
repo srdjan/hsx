@@ -13,13 +13,6 @@ import { renderHtml } from "@srdjan/hsx/core";
 import type { GenUIWidget } from "./genui-widget.ts";
 import { fail, ok, type Result } from "./result.ts";
 import { wrapWidgetContent } from "./widget-wrapper.ts";
-import {
-  RAW_WIDGET_DESCRIPTION,
-  RAW_WIDGET_SCHEMA,
-  RAW_WIDGET_TAG,
-  renderRawWidget,
-  validateRawWidgetProps,
-} from "./raw-widget.ts";
 
 // =============================================================================
 // Types
@@ -153,7 +146,7 @@ function generateGuidelines(
 
   sections.push(
     "## Constraints\n\n" +
-      "- Use only the widgets listed above. Do not generate raw HTML unless the raw-widget tool is available.\n" +
+      "- Use only the widgets listed above.\n" +
       "- Provide all required props as specified in each widget's parameters schema.\n" +
       "- Keep data concise - widgets render server-side so large payloads increase response time.",
   );
@@ -204,32 +197,14 @@ export function createCatalog(
 
   const frozenMap: ReadonlyMap<string, ErasedGenUIWidget> = widgetMap;
 
-  // Raw widget tool definition (always available)
-  const rawToolDef: ToolDefinition = {
-    name: RAW_WIDGET_TAG,
-    description: RAW_WIDGET_DESCRIPTION,
-    parameters: RAW_WIDGET_SCHEMA,
-  };
-
   return {
     widgets: frozenMap,
 
     toTools(): ReadonlyArray<ToolDefinition> {
-      const tools = [...frozenMap.values()].map(widgetToToolDefinition);
-      tools.push(rawToolDef);
-      return tools;
+      return [...frozenMap.values()].map(widgetToToolDefinition);
     },
 
     render(tag: string, rawProps: unknown): Result<string, GenUIError> {
-      // Special case: raw widget bypasses the VNode pipeline
-      if (tag === RAW_WIDGET_TAG) {
-        const validated = validateRawWidgetProps(rawProps);
-        if (!validated.ok) {
-          return fail(toValidationError(validated.error));
-        }
-        return ok(renderRawWidget(validated.value));
-      }
-
       const widget = frozenMap.get(tag);
       if (!widget) {
         return fail({ tag: "unknown_widget", widgetTag: tag });

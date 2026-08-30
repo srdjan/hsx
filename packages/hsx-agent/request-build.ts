@@ -15,8 +15,6 @@
 
 import type { AgentComponent } from "./types.ts";
 
-const PARAM_RE = /:([a-zA-Z_][a-zA-Z0-9_]*)/g;
-
 /**
  * Methods that carry their fields in the URL rather than a body. HTMX sends
  * DELETE this way (`usesQueryParams = /GET|DELETE/` in `vendor/htmx/htmx.js`),
@@ -26,7 +24,11 @@ const PARAM_RE = /:([a-zA-Z_][a-zA-Z0-9_]*)/g;
 const QUERY_PARAM_METHODS: ReadonlySet<string> = new Set(["GET", "DELETE"]);
 
 function paramNamesOf(path: string): Set<string> {
-  return new Set(Array.from(path.matchAll(PARAM_RE), (m) => m[1]));
+  return new Set(
+    path.split("/").flatMap((segment) =>
+      segment.startsWith(":") ? [segment.slice(1)] : []
+    ),
+  );
 }
 
 /** Coerce a tool-call argument value to a form/query string value. */
@@ -41,21 +43,24 @@ function toFieldValue(value: unknown): string {
 /**
  * Build a Request that drives `component.handle()` from tool-call `args`.
  *
- * Runs the component's `input.assert` guard first (if present); a throw
- * propagates so the caller can surface it as a tool error.
+ * The source request contributes only its URL origin. Credentials and cookies
+ * are never copied into the synthesized request.
  */
 export function toRequest(
   component: AgentComponent,
   args: Record<string, unknown>,
-  origin: string,
+  sourceRequest: Request,
 ): Request {
-  component.agent?.assert?.(args);
-
   const pathNames = paramNamesOf(component.path);
-  const pathParams: Record<string, unknown> = {};
+  const pathParams: Record<string, string | number> = {};
   const bodyFields: Record<string, string> = {};
   for (const [key, value] of Object.entries(args)) {
     if (pathNames.has(key)) {
+      if (typeof value !== "string" && typeof value !== "number") {
+        throw new TypeError(
+          `Path parameter "${key}" must be a string or number`,
+        );
+      }
       pathParams[key] = value;
     } else {
       bodyFields[key] = toFieldValue(value);
@@ -63,7 +68,7 @@ export function toRequest(
   }
 
   const method = component.agent?.method ?? component.methods[0] ?? "GET";
-  const url = new URL(component.build(pathParams), origin);
+  const url = new URL(component.bind(pathParams).path, sourceRequest.url);
 
   if (QUERY_PARAM_METHODS.has(method)) {
     for (const [key, value] of Object.entries(bodyFields)) {

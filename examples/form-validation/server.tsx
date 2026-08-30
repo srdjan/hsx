@@ -257,7 +257,7 @@ const Page = hsxPage(() => (
         <Subtitle>Real-time validation as you type</Subtitle>
         <Card>
           <form
-            post={Register}
+            post={Register.bind()}
             target={ids.formResult}
             swap="innerHTML"
           >
@@ -270,7 +270,7 @@ const Page = hsxPage(() => (
                 placeholder="Choose a username"
                 required
                 minLength={3}
-                post={ValidateUsername}
+                post={ValidateUsername.bind()}
                 trigger="blur changed delay:300ms"
                 target={ids.usernameError}
                 swap="innerHTML"
@@ -285,7 +285,7 @@ const Page = hsxPage(() => (
                 name="email"
                 placeholder="you@example.com"
                 required
-                post={ValidateEmail}
+                post={ValidateEmail.bind()}
                 trigger="blur changed delay:300ms"
                 target={ids.emailError}
                 swap="innerHTML"
@@ -301,7 +301,7 @@ const Page = hsxPage(() => (
                 placeholder="At least 8 characters"
                 required
                 minLength={8}
-                post={ValidatePassword}
+                post={ValidatePassword.bind()}
                 trigger="keyup changed delay:200ms"
                 target={ids.passwordError}
                 swap="innerHTML"

@@ -44,9 +44,25 @@ export interface VNode<P = JsxProps> {
   props: ComponentProps<P>;
 }
 
+/** A full-page render request carrying the policies enforced by hsxPage. */
+export type PageRenderable = {
+  readonly tag: "page-renderable";
+  readonly tree: VNode;
+  readonly validateRoot?: (root: VNode) => void;
+  readonly onElement?: (
+    tag: string,
+    props: Record<string, unknown>,
+    ancestors: ReadonlyArray<string>,
+  ) => void;
+  readonly injectHtmx?: boolean;
+  readonly injectBus?: boolean;
+  readonly onRendered?: () => void;
+};
+
 /** Any value that can be rendered in JSX */
 export type Renderable =
   | VNode
+  | PageRenderable
   | string
   | number
   | boolean
@@ -54,11 +70,19 @@ export type Renderable =
   | undefined
   | Renderable[];
 
+export function isPageRenderable(value: unknown): value is PageRenderable {
+  return typeof value === "object" && value !== null &&
+    "tag" in value && value.tag === "page-renderable" &&
+    "tree" in value && isVNode(value.tree);
+}
+
 // =============================================================================
 // HSX-specific attributes (map to hx-* attributes)
 // =============================================================================
 
 type HsxAttrs = {
+  /** Route parameters belong to Route.bind(); disconnected JSX params are invalid. */
+  params?: never;
   get?: Urlish;
   post?: Urlish;
   put?: Urlish;
@@ -66,7 +90,6 @@ type HsxAttrs = {
   delete?: Urlish;
   /** HTTP QUERY request (HTMX 4.0.0): a read that carries a body. Maps to hx-query. */
   query?: Urlish;
-  params?: Params;
   target?: Id<string> | string;
   swap?: HsxSwap;
   trigger?: HsxTrigger;
@@ -165,6 +188,8 @@ type HsxAttrs = {
   sseConnect?: string;
   /** SSE event name to swap in. Default "message". Maps to data-hsx-sse-swap. */
   sseSwap?: string;
+  /** Allow EventSource to resume this replayable stream after a network error. */
+  sseResume?: boolean;
 
   // ---------------------------------------------------------------------------
   // Client event bus (compile to data-hsx-*, never hx-*). See packages/hsx/bus.ts.
@@ -331,7 +356,7 @@ interface ImgAttrs extends GlobalAttrs {
 }
 
 interface AnchorAttrs extends GlobalAttrs {
-  href?: string | Urlish;
+  href?: Urlish;
   target?: string;
   rel?: string;
   download?: string | boolean;

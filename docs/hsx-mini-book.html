@@ -1,0 +1,1947 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta
+      name="description"
+      content="A compact field guide to HSX: server-rendered TSX, hypermedia components, widgets, generative UI, app agents, MCP, and Lens."
+    >
+    <meta name="theme-color" content="#f3f0e9">
+    <title>HSX: The Small Book</title>
+    <style>
+    @layer reset, tokens, base, components, responsive;
+
+    @layer reset {
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      body,
+      h1,
+      h2,
+      h3,
+      p,
+      figure,
+      dl,
+      dd {
+        margin: 0;
+      }
+      button {
+        font: inherit;
+      }
+    }
+
+    @layer tokens {
+      :root {
+        color-scheme: light;
+        --paper: oklch(0.955 0.014 83);
+        --sheet: oklch(0.985 0.008 85);
+        --raised: oklch(0.998 0.003 85);
+        --ink: oklch(0.225 0.025 275);
+        --ink-soft: oklch(0.43 0.028 270);
+        --ink-faint: oklch(0.58 0.022 270);
+        --violet: oklch(0.53 0.16 266);
+        --violet-deep: oklch(0.39 0.17 270);
+        --violet-wash: oklch(0.93 0.035 278);
+        --signal: oklch(0.69 0.15 205);
+        --signal-deep: oklch(0.43 0.11 217);
+        --signal-wash: oklch(0.94 0.025 210);
+        --terminal: oklch(0.18 0.028 264);
+        --terminal-top: oklch(0.215 0.032 262);
+        --terminal-text: oklch(0.9 0.022 230);
+        --terminal-muted: oklch(0.7 0.035 255);
+        --terminal-accent: oklch(0.79 0.13 151);
+        --warning: oklch(0.61 0.14 54);
+        --rule: color-mix(in oklch, var(--ink) 16%, transparent);
+        --rule-strong: color-mix(in oklch, var(--ink) 30%, transparent);
+        --focus: oklch(0.64 0.2 264);
+        --reading: ui-serif, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+        --interface: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        --code: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+        --s1: 0.25rem;
+        --s2: 0.5rem;
+        --s3: 0.75rem;
+        --s4: 1rem;
+        --s6: 1.5rem;
+        --s8: 2rem;
+        --s10: 2.5rem;
+        --s12: 3rem;
+        --s16: 4rem;
+        --s20: 5rem;
+        --radius-sm: 0.4rem;
+        --radius: 0.8rem;
+        --measure: 68ch;
+        --rail: 17rem;
+      }
+    }
+
+    @layer base {
+      html {
+        background: var(--paper);
+        color: var(--ink);
+        font-family: var(--reading);
+        -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
+      }
+      body {
+        min-block-size: 100vh;
+        background:
+          radial-gradient(circle at 8% 4%, var(--violet-wash), transparent 27rem),
+          var(--paper);
+      }
+      body::before {
+        position: fixed;
+        z-index: 20;
+        inset: 0 auto auto 0;
+        inline-size: 100%;
+        block-size: 0.22rem;
+        background: linear-gradient(90deg, var(--violet), var(--signal));
+        content: "";
+        transform: scaleX(0);
+        transform-origin: left;
+        animation: reading-progress linear;
+        animation-timeline: scroll(root block);
+      }
+      @keyframes reading-progress {
+        to {
+          transform: scaleX(1);
+        }
+      }
+      ::selection {
+        background: color-mix(in oklch, var(--signal) 34%, transparent);
+      }
+      :focus-visible {
+        outline: 0.18rem solid var(--focus);
+        outline-offset: 0.18rem;
+      }
+      a {
+        color: var(--violet-deep);
+        text-decoration-color: color-mix(in oklch, currentColor 40%, transparent);
+        text-decoration-thickness: 0.08em;
+        text-underline-offset: 0.2em;
+      }
+      a:hover {
+        text-decoration-color: currentColor;
+      }
+      h1,
+      h2,
+      h3 {
+        text-wrap: balance;
+      }
+      h2,
+      h3,
+      p,
+      li,
+      dd {
+        max-inline-size: var(--measure);
+      }
+      p,
+      li,
+      dd {
+        font-size: 1.0625rem;
+        line-height: 1.72;
+        text-wrap: pretty;
+      }
+      code,
+      kbd,
+      samp {
+        font-family: var(--code);
+        font-size: 0.88em;
+      }
+      :not(pre) > code {
+        padding: 0.12em 0.32em;
+        border: 1px solid var(--rule);
+        border-radius: 0.3rem;
+        background: color-mix(in oklch, var(--violet-wash) 42%, var(--sheet));
+        color: var(--violet-deep);
+        white-space: nowrap;
+      }
+      strong {
+        font-weight: 690;
+      }
+    }
+
+    @layer components {
+      .skip-link {
+        position: fixed;
+        z-index: 50;
+        inset: var(--s3) auto auto var(--s3);
+        padding: var(--s3) var(--s4);
+        border-radius: var(--radius-sm);
+        background: var(--ink);
+        color: var(--sheet);
+        font: 0.875rem var(--interface);
+        transform: translateY(-200%);
+      }
+      .skip-link:focus {
+        transform: translateY(0);
+      }
+      .book-shell {
+        display: grid;
+        grid-template-columns: var(--rail) minmax(0, 1fr);
+        max-inline-size: 100rem;
+        min-block-size: 100vh;
+        margin-inline: auto;
+      }
+      .rail {
+        position: sticky;
+        inset-block-start: 0;
+        align-self: start;
+        block-size: 100vh;
+        padding: var(--s8) var(--s6);
+        border-inline-end: 1px solid var(--rule);
+        background: color-mix(in oklch, var(--paper) 88%, transparent);
+        font-family: var(--interface);
+        backdrop-filter: blur(1rem);
+        overflow-y: auto;
+      }
+      .rail-brand {
+        display: flex;
+        align-items: center;
+        gap: var(--s3);
+        min-block-size: 2.75rem;
+        color: var(--ink);
+        text-decoration: none;
+      }
+      .rail-mark {
+        display: grid;
+        place-items: center;
+        inline-size: 2.5rem;
+        block-size: 2.5rem;
+        border-radius: 50%;
+        background: var(--ink);
+        color: var(--sheet);
+        font: 700 0.875rem var(--code);
+        letter-spacing: -0.06em;
+      }
+      .rail-title {
+        display: grid;
+        gap: 0.1rem;
+        font-weight: 720;
+        line-height: 1.05;
+      }
+      .rail-title small {
+        color: var(--ink-faint);
+        font-size: 0.66rem;
+        font-weight: 650;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      .rail nav {
+        margin-block-start: var(--s10);
+      }
+      .rail ol,
+      .mobile-toc ol {
+        display: grid;
+        gap: 0.12rem;
+        padding: 0;
+        margin: 0;
+        list-style: none;
+        counter-reset: chapter;
+      }
+      .rail li,
+      .mobile-toc li {
+        max-inline-size: none;
+        font: 0.75rem/1.35 var(--interface);
+        counter-increment: chapter;
+      }
+      .rail nav a,
+      .mobile-toc a {
+        display: grid;
+        grid-template-columns: 1.6rem 1fr;
+        gap: var(--s2);
+        align-items: baseline;
+        min-block-size: 2.75rem;
+        padding: var(--s2);
+        border-radius: var(--radius-sm);
+        color: var(--ink-soft);
+        text-decoration: none;
+      }
+      .rail nav a::before,
+      .mobile-toc a::before {
+        color: var(--ink-faint);
+        content: counter(chapter, decimal-leading-zero);
+        font: 0.68rem var(--code);
+      }
+      .rail nav a:hover,
+      .rail nav a[aria-current="location"],
+      .mobile-toc a:hover {
+        background: var(--raised);
+        color: var(--violet-deep);
+      }
+      .rail-footer {
+        margin-block-start: var(--s8);
+        padding-block-start: var(--s4);
+        border-block-start: 1px solid var(--rule);
+        color: var(--ink-faint);
+        font-size: 0.68rem;
+        line-height: 1.5;
+      }
+      .book {
+        min-inline-size: 0;
+        background: var(--sheet);
+        box-shadow: -1.2rem 0 3.5rem color-mix(in oklch, var(--ink) 4%,
+          transparent);
+      }
+      .hero {
+        position: relative;
+        display: grid;
+        min-block-size: min(55rem, 95vh);
+        padding: clamp(2rem, 7vw, 7rem);
+        border-block-end: 1px solid var(--rule);
+        background:
+          linear-gradient(135deg, transparent 0 56%, color-mix(in oklch,
+          var(--signal-wash) 62%, transparent) 56% 70%, transparent 70%),
+          var(--sheet);
+        overflow: hidden;
+      }
+      .hero::after {
+        position: absolute;
+        inset: 8% -9rem auto auto;
+        inline-size: clamp(17rem, 40vw, 40rem);
+        aspect-ratio: 1;
+        border: clamp(2rem, 7vw, 7rem) solid var(--violet-wash);
+        border-radius: 50%;
+        content: "";
+        opacity: 0.62;
+        pointer-events: none;
+      }
+      .hero-inner {
+        position: relative;
+        z-index: 1;
+        display: grid;
+        align-content: space-between;
+        gap: var(--s16);
+        max-inline-size: 72rem;
+      }
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--s2);
+        inline-size: fit-content;
+        min-block-size: 2.25rem;
+        padding-inline: var(--s3);
+        border: 1px solid var(--rule-strong);
+        border-radius: 999px;
+        color: var(--ink-soft);
+        font: 690 0.75rem var(--interface);
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+      }
+      .eyebrow::before {
+        inline-size: 0.48rem;
+        block-size: 0.48rem;
+        border-radius: 50%;
+        background: var(--signal);
+        box-shadow: 0 0 0 0.24rem color-mix(in oklch, var(--signal) 18%,
+          transparent);
+        content: "";
+      }
+      .hero h1 {
+        max-inline-size: 8ch;
+        margin-block-start: var(--s6);
+        font-size: clamp(3.7rem, 11vw, 8.75rem);
+        font-weight: 520;
+        letter-spacing: -0.075em;
+        line-height: 0.82;
+      }
+      .hero h1 span {
+        display: block;
+        margin-inline-start: 0.72em;
+        color: var(--violet);
+        font-style: italic;
+        font-weight: 430;
+      }
+      .hero-bottom {
+        display: grid;
+        grid-template-columns: minmax(0, 42rem) minmax(14rem, 19rem);
+        gap: var(--s12);
+        align-items: end;
+      }
+      .hero-lead {
+        color: var(--ink-soft);
+        font-size: clamp(1.18rem, 1.5vw, 1.42rem);
+        line-height: 1.52;
+      }
+      .edition-note {
+        padding-block-start: var(--s3);
+        border-block-start: 1px solid var(--rule-strong);
+        color: var(--ink-faint);
+        font: 0.75rem/1.55 var(--interface);
+      }
+      .mobile-toc {
+        display: none;
+        margin: var(--s6);
+        border: 1px solid var(--rule);
+        border-radius: var(--radius);
+        background: var(--raised);
+        font-family: var(--interface);
+      }
+      .mobile-toc summary {
+        min-block-size: 3.25rem;
+        padding: var(--s4);
+        cursor: pointer;
+        font-weight: 700;
+      }
+      .mobile-toc ol {
+        padding: 0 var(--s3) var(--s3);
+      }
+      .chapter {
+        display: grid;
+        grid-template-columns: minmax(8rem, 11rem) minmax(0, 48rem);
+        gap: clamp(2rem, 6vw, 7rem);
+        padding: clamp(4rem, 8vw, 8rem) clamp(1.5rem, 7vw, 7rem);
+        border-block-end: 1px solid var(--rule);
+        scroll-margin-block-start: 1rem;
+      }
+      .chapter-marker {
+        position: sticky;
+        inset-block-start: var(--s8);
+        align-self: start;
+        display: grid;
+        gap: var(--s3);
+        color: var(--ink-faint);
+        font-family: var(--interface);
+      }
+      .chapter-number {
+        color: var(--violet);
+        font: 410 clamp(2.6rem, 5vw, 4.5rem)/0.9 var(--code);
+        letter-spacing: -0.08em;
+      }
+      .chapter-kicker {
+        padding-block-start: var(--s3);
+        border-block-start: 1px solid var(--rule);
+        font-size: 0.75rem;
+        font-weight: 700;
+        letter-spacing: 0.09em;
+        line-height: 1.4;
+        text-transform: uppercase;
+      }
+      .chapter-body {
+        min-inline-size: 0;
+      }
+      .chapter h2 {
+        max-inline-size: 14ch;
+        margin-block-end: var(--s6);
+        font-size: clamp(2rem, 4.5vw, 3.25rem);
+        font-weight: 520;
+        letter-spacing: -0.045em;
+        line-height: 1.04;
+      }
+      .chapter h3 {
+        margin-block: var(--s12) var(--s4);
+        font: 720 clamp(1.2rem, 2vw, 1.5rem)/1.16 var(--interface);
+        letter-spacing: -0.025em;
+      }
+      .chapter p + p {
+        margin-block-start: var(--s4);
+      }
+      .lede {
+        margin-block-end: var(--s8);
+        color: var(--ink-soft);
+        font-size: clamp(1.18rem, 1.5vw, 1.42rem);
+        line-height: 1.55;
+      }
+      .feature-ledger {
+        margin-block: var(--s10);
+        border-block: 1px solid var(--rule-strong);
+      }
+      .feature-row {
+        display: grid;
+        grid-template-columns: minmax(9rem, 0.75fr) minmax(0, 1.55fr);
+        gap: var(--s6);
+        padding-block: var(--s4);
+        border-block-end: 1px solid var(--rule);
+      }
+      .feature-row:last-child {
+        border-block-end: 0;
+      }
+      .feature-row dt {
+        color: var(--violet-deep);
+        font: 730 0.875rem var(--interface);
+      }
+      .feature-row dd {
+        color: var(--ink-soft);
+        font-size: 0.98rem;
+        line-height: 1.55;
+      }
+      .circuit {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(7.5rem, 1fr));
+        margin-block: var(--s10);
+        border: 1px solid var(--rule-strong);
+        border-radius: var(--radius);
+        background: var(--raised);
+        overflow: hidden;
+      }
+      .circuit-step {
+        position: relative;
+        min-block-size: 8rem;
+        padding: var(--s4);
+        border-inline-end: 1px solid var(--rule);
+      }
+      .circuit-step:last-child {
+        border-inline-end: 0;
+      }
+      .circuit-step::after {
+        position: absolute;
+        z-index: 1;
+        inset: 50% -0.45rem auto auto;
+        inline-size: 0.85rem;
+        block-size: 0.85rem;
+        border-block-start: 1px solid var(--violet);
+        border-inline-end: 1px solid var(--violet);
+        background: var(--raised);
+        content: "";
+        transform: translateY(-50%) rotate(45deg);
+      }
+      .circuit-step:last-child::after {
+        display: none;
+      }
+      .circuit-step b {
+        display: block;
+        color: var(--violet);
+        font: 650 0.75rem var(--code);
+        letter-spacing: 0.05em;
+      }
+      .circuit-step span {
+        display: block;
+        margin-block-start: var(--s3);
+        font: 700 0.875rem/1.3 var(--interface);
+      }
+      .circuit-step small {
+        display: block;
+        margin-block-start: var(--s2);
+        color: var(--ink-faint);
+        font: 0.75rem/1.4 var(--interface);
+      }
+      .code-frame {
+        position: relative;
+        margin-block: var(--s8);
+        border: 1px solid color-mix(in oklch, var(--terminal) 84%, white);
+        border-radius: var(--radius);
+        background: var(--terminal);
+        color: var(--terminal-text);
+        box-shadow: inset 0 1px color-mix(in oklch, white 7%, transparent);
+        overflow: hidden;
+      }
+      .code-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-block-size: 2.8rem;
+        padding-inline: var(--s4);
+        border-block-end: 1px solid color-mix(in oklch, white 9%, transparent);
+        background: var(--terminal-top);
+        color: var(--terminal-muted);
+        font: 670 0.75rem var(--interface);
+        letter-spacing: 0.04em;
+      }
+      .code-head span::before {
+        display: inline-block;
+        inline-size: 0.48rem;
+        block-size: 0.48rem;
+        margin-inline-end: var(--s2);
+        border-radius: 50%;
+        background: var(--terminal-accent);
+        content: "";
+        box-shadow: 0 0 0 0.2rem color-mix(in oklch, var(--terminal-accent) 12%,
+          transparent);
+      }
+      pre {
+        max-inline-size: 100%;
+        margin: 0;
+        padding: var(--s6);
+        font: clamp(0.73rem, 1.25vw, 0.88rem)/1.65 var(--code);
+        tab-size: 2;
+        overflow-x: auto;
+      }
+      pre code {
+        font-size: inherit;
+      }
+      .copy-button {
+        min-inline-size: 4.1rem;
+        min-block-size: 2.75rem;
+        border: 1px solid color-mix(in oklch, white 15%, transparent);
+        border-radius: var(--radius-sm);
+        background: color-mix(in oklch, white 5%, transparent);
+        color: var(--terminal-text);
+        cursor: pointer;
+        font: 690 0.75rem var(--interface);
+      }
+      .copy-button:hover {
+        background: color-mix(in oklch, white 10%, transparent);
+      }
+      .copy-button:active {
+        transform: translateY(1px);
+      }
+      .note {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: var(--s4);
+        margin-block: var(--s8);
+        padding: 1.25rem var(--s6);
+        border-inline-start: 0.22rem solid var(--violet);
+        background: color-mix(in oklch, var(--violet-wash) 58%, var(--sheet));
+      }
+      .note[data-tone="signal"] {
+        border-inline-start-color: var(--signal-deep);
+        background: color-mix(in oklch, var(--signal-wash) 70%, var(--sheet));
+      }
+      .note[data-tone="warning"] {
+        border-inline-start-color: var(--warning);
+        background: color-mix(in oklch, var(--warning) 8%, var(--sheet));
+      }
+      .note-mark {
+        color: var(--violet-deep);
+        font: 800 0.75rem/1.7 var(--code);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      .note[data-tone="signal"] .note-mark {
+        color: var(--signal-deep);
+      }
+      .note[data-tone="warning"] .note-mark {
+        color: color-mix(in oklch, var(--warning) 80%, var(--ink));
+      }
+      .note p {
+        color: var(--ink-soft);
+        font-size: 0.98rem;
+        line-height: 1.62;
+      }
+      .note > * {
+        min-inline-size: 0;
+      }
+      .decision-table {
+        inline-size: 100%;
+        margin-block: var(--s8);
+        border-collapse: collapse;
+        font: 0.875rem var(--interface);
+      }
+      .decision-table th,
+      .decision-table td {
+        padding: var(--s3) var(--s2);
+        border-block-end: 1px solid var(--rule);
+        text-align: start;
+        vertical-align: top;
+      }
+      .decision-table th {
+        color: var(--ink-faint);
+        font-size: 0.75rem;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+      }
+      .decision-table td {
+        color: var(--ink-soft);
+        line-height: 1.5;
+      }
+      .decision-table td:first-child {
+        color: var(--ink);
+        font-weight: 720;
+      }
+      .package-map {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1px;
+        margin-block: var(--s8);
+        border: 1px solid var(--rule);
+        border-radius: var(--radius);
+        background: var(--rule);
+        overflow: hidden;
+      }
+      .package {
+        min-block-size: 8rem;
+        padding: 1.25rem;
+        background: var(--raised);
+      }
+      .package code {
+        color: var(--violet-deep);
+        font-weight: 700;
+      }
+      .package p {
+        margin-block-start: var(--s2);
+        color: var(--ink-soft);
+        font: 0.875rem/1.5 var(--interface);
+      }
+      .checklist {
+        display: grid;
+        padding: 0;
+        margin-block: var(--s8);
+        border-block: 1px solid var(--rule-strong);
+        list-style: none;
+        counter-reset: check;
+      }
+      .checklist li {
+        display: grid;
+        grid-template-columns: 2rem minmax(0, 1fr);
+        gap: var(--s3);
+        padding-block: var(--s4);
+        border-block-end: 1px solid var(--rule);
+        counter-increment: check;
+      }
+      .checklist li:last-child {
+        border-block-end: 0;
+      }
+      .checklist li::before {
+        display: grid;
+        place-items: center;
+        inline-size: 1.7rem;
+        block-size: 1.7rem;
+        margin-block-start: 0.18rem;
+        border: 1px solid var(--rule-strong);
+        border-radius: 50%;
+        color: var(--violet-deep);
+        content: counter(check);
+        font: 700 0.68rem var(--code);
+      }
+      .book-end {
+        min-block-size: 30rem;
+        padding: clamp(4rem, 10vw, 9rem) clamp(1.5rem, 7vw, 7rem);
+        background: var(--ink);
+        color: var(--sheet);
+      }
+      .book-end > div {
+        max-inline-size: 52rem;
+      }
+      .book-end small {
+        color: var(--terminal-accent);
+        font: 0.75rem var(--code);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      .book-end h2 {
+        margin-block: var(--s4) var(--s6);
+        font-size: clamp(2rem, 4.5vw, 3.25rem);
+        font-weight: 490;
+        letter-spacing: -0.045em;
+        line-height: 1.04;
+      }
+      .book-end p {
+        color: color-mix(in oklch, var(--sheet) 72%, var(--ink));
+        font-size: clamp(1.18rem, 1.5vw, 1.42rem);
+        line-height: 1.55;
+      }
+    }
+
+    @layer responsive {
+      @media (max-width: 68rem) {
+        .book-shell {
+          grid-template-columns: 1fr;
+        }
+        .rail {
+          display: none;
+        }
+        .mobile-toc {
+          display: block;
+        }
+        .hero-bottom {
+          grid-template-columns: 1fr;
+        }
+      }
+      @media (max-width: 48rem) {
+        .hero {
+          min-block-size: 43rem;
+          padding: var(--s8) var(--s6);
+        }
+        .hero::after {
+          inset: 7rem -10rem auto auto;
+        }
+        .hero h1 {
+          font-size: clamp(3.6rem, 20vw, 6rem);
+        }
+        .chapter {
+          grid-template-columns: 1fr;
+          gap: var(--s8);
+          padding: var(--s16) var(--s6);
+        }
+        .chapter-marker {
+          position: static;
+          grid-template-columns: auto 1fr;
+          align-items: end;
+        }
+        .chapter-kicker {
+          padding-block: 0 var(--s2);
+          padding-inline-start: var(--s3);
+          border-block-start: 0;
+          border-inline-start: 1px solid var(--rule);
+        }
+        .feature-row,
+        .note {
+          grid-template-columns: 1fr;
+          gap: var(--s2);
+        }
+        .circuit {
+          grid-template-columns: 1fr;
+        }
+        .circuit-step {
+          min-block-size: auto;
+          border-inline-end: 0;
+          border-block-end: 1px solid var(--rule);
+        }
+        .circuit-step:last-child {
+          border-block-end: 0;
+        }
+        .circuit-step::after {
+          inset: auto auto -0.45rem 50%;
+          transform: translateX(-50%) rotate(135deg);
+        }
+        .package-map {
+          grid-template-columns: 1fr;
+        }
+        .decision-table {
+          display: block;
+          overflow-x: auto;
+        }
+        :not(pre) > code {
+          white-space: normal;
+          overflow-wrap: anywhere;
+        }
+        pre {
+          padding: var(--s4);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+        *,
+        *::before,
+        *::after {
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+        }
+      }
+      @media print {
+        @page {
+          margin: 1.6cm;
+        }
+        html,
+        body,
+        .book {
+          background: white;
+          color: black;
+        }
+        body::before,
+        .rail,
+        .mobile-toc,
+        .copy-button {
+          display: none !important;
+        }
+        .book-shell,
+        .chapter {
+          display: block;
+        }
+        .hero,
+        .chapter,
+        .book-end {
+          min-block-size: 0;
+          padding: 1.2cm 0;
+          break-inside: avoid;
+        }
+        .hero::after {
+          display: none;
+        }
+        .chapter-marker {
+          position: static;
+          margin-block-end: 0.5cm;
+        }
+        .code-frame,
+        .note,
+        .circuit,
+        .package-map {
+          break-inside: avoid;
+        }
+        .book-end {
+          background: white;
+          color: black;
+        }
+        a {
+          color: inherit;
+        }
+      }
+    }
+    </style>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to the book</a>
+    <div class="book-shell">
+      <aside class="rail" aria-label="Book navigation">
+        <a class="rail-brand" href="#cover">
+          <span class="rail-mark" aria-hidden="true">hx</span>
+          <span class="rail-title">HSX <small>The small book</small></span>
+        </a>
+        <nav aria-label="Chapters">
+          <ol>
+            <li><a href="#why-hsx">The useful idea</a></li>
+            <li><a href="#mental-model">The mental model</a></li>
+            <li><a href="#first-component">Your first component</a></li>
+            <li><a href="#routes-hypermedia">Routes and hypermedia</a></li>
+            <li><a href="#component-model">The component contract</a></li>
+            <li><a href="#pages-events">Pages, events, and streams</a></li>
+            <li><a href="#widgets">Portable widgets</a></li>
+            <li><a href="#agentic">Agent-operable apps</a></li>
+            <li><a href="#genui">Generative UI</a></li>
+            <li><a href="#mcp-lens">MCP and Lens</a></li>
+            <li><a href="#production">Production habits</a></li>
+            <li><a href="#map">Where to go next</a></li>
+          </ol>
+        </nav>
+        <p class="rail-footer">Working-tree edition<br>30 August 2026</p>
+      </aside>
+
+      <main class="book" id="main">
+        <header class="hero" id="cover">
+          <div class="hero-inner">
+            <div>
+              <span class="eyebrow">A field guide to server-owned UI</span>
+              <h1>HSX <span>the small book</span></h1>
+            </div>
+            <div class="hero-bottom">
+              <p class="hero-lead">
+                Build typed hypermedia applications in TSX, keep rendering on
+                the server, and expose the same application components to
+                people, embedded hosts, and agents.
+              </p>
+              <p class="edition-note">
+                This edition follows the live repository contracts for
+                <code>@srdjan/hsx</code> 2.0.0 and the current workspace package
+                APIs. It favors the component model over the low-level renderer.
+              </p>
+            </div>
+          </div>
+        </header>
+
+        <details class="mobile-toc">
+          <summary>Open the chapter list</summary>
+          <ol>
+            <li><a href="#why-hsx">The useful idea</a></li>
+            <li><a href="#mental-model">The mental model</a></li>
+            <li><a href="#first-component">Your first component</a></li>
+            <li><a href="#routes-hypermedia">Routes and hypermedia</a></li>
+            <li><a href="#component-model">The component contract</a></li>
+            <li><a href="#pages-events">Pages, events, and streams</a></li>
+            <li><a href="#widgets">Portable widgets</a></li>
+            <li><a href="#agentic">Agent-operable apps</a></li>
+            <li><a href="#genui">Generative UI</a></li>
+            <li><a href="#mcp-lens">MCP and Lens</a></li>
+            <li><a href="#production">Production habits</a></li>
+            <li><a href="#map">Where to go next</a></li>
+          </ol>
+        </details>
+
+        <section class="chapter" id="why-hsx">
+          <div class="chapter-marker">
+            <span class="chapter-number">01</span>
+            <span class="chapter-kicker">The useful idea</span>
+          </div>
+          <div class="chapter-body">
+            <h2>HTML is the application boundary</h2>
+            <p class="lede">
+              HSX is an SSR-only TSX renderer for Deno. You write semantic HTML
+              with typed hypermedia attributes. The server turns it into plain
+              HTML and <code>hx-*</code> attributes that a browser can use.
+            </p>
+            <p>
+              The browser does not run an HSX component framework. It receives
+              HTML, HTMX when the page needs it, and a small client bus when you
+              opt into browser events or SSE. Your request handlers and render
+              functions stay in TypeScript on the server.
+            </p>
+
+            <dl class="feature-ledger">
+              <div class="feature-row">
+                <dt>Server-rendered TSX</dt>
+                <dd>Components produce HTML strings and responses without hydration.</dd>
+              </div>
+              <div class="feature-row">
+                <dt>Typed hypermedia</dt>
+                <dd>
+                  Write <code>post</code>, <code>target</code>,
+                  <code>swap</code>, and related attributes in TSX. HSX emits
+                  the corresponding HTMX attributes.
+                </dd>
+              </div>
+              <div class="feature-row">
+                <dt>Bound routes and IDs</dt>
+                <dd>
+                  Route templates infer their parameters. Branded IDs keep
+                  update targets consistent.
+                </dd>
+              </div>
+              <div class="feature-row">
+                <dt>Co-located components</dt>
+                <dd>
+                  One definition owns a route, allowed methods, request handler,
+                  and pure render function.
+                </dd>
+              </div>
+              <div class="feature-row">
+                <dt>Guarded pages</dt>
+                <dd>
+                  <code>hsxPage()</code> checks the document skeleton and keeps
+                  semantic elements free of inline styling hooks.
+                </dd>
+              </div>
+              <div class="feature-row">
+                <dt>Agent-ready contracts</dt>
+                <dd>
+                  Opt-in component metadata becomes validated AI tools. Your
+                  application still owns authorization and execution.
+                </dd>
+              </div>
+            </dl>
+
+            <div class="note">
+              <span class="note-mark">Rule</span>
+              <p>
+                Choose <code>hsxComponent()</code> for application work. Reach
+                for <code>render()</code>, <code>renderHtml()</code>, and
+                <code>route()</code> directly when you need a lower-level
+                boundary, not as a parallel style inside the same app.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section class="chapter" id="mental-model">
+          <div class="chapter-marker">
+            <span class="chapter-number">02</span>
+            <span class="chapter-kicker">The mental model</span>
+          </div>
+          <div class="chapter-body">
+            <h2>A short circuit from request to HTML</h2>
+            <p class="lede">
+              HSX components keep the application path visible. A request
+              matches a typed route, the handler returns props, the renderer
+              turns props into a VNode tree, and HSX writes HTML.
+            </p>
+
+            <figure class="circuit"
+              aria-label="HSX request and render pipeline">
+              <div class="circuit-step">
+                <b>01</b><span>Route</span><small>Match a path and decode parameters.</small>
+              </div>
+              <div class="circuit-step">
+                <b>02</b><span>Handler</span><small>Validate input, run effects, return props.</small>
+              </div>
+              <div class="circuit-step">
+                <b>03</b><span>Render</span><small>Pure props-to-TSX projection.</small>
+              </div>
+              <div class="circuit-step">
+                <b>04</b><span>Response</span><small>Escaped HTML with normalized attributes.</small>
+              </div>
+            </figure>
+
+            <p>
+              TypeScript links the handler output to the renderer input. The
+              route template controls both URL construction and path matching.
+              HSX escapes text and attribute values, enforces render limits when
+              configured, and adds its browser scripts only when the rendered
+              tree needs them.
+            </p>
+
+            <h3>What the browser receives</h3>
+            <div class="code-frame">
+              <div class="code-head"><span>Author-time TSX</span></div>
+              <pre><code>&lt;form post={TodoList.bind()} target={ids.app} swap="innerHTML"&gt;
+  &lt;input name="text" required /&gt;
+  &lt;button type="submit"&gt;Add&lt;/button&gt;
+&lt;/form&gt;</code></pre>
+            </div>
+            <div class="code-frame">
+              <div class="code-head"><span>Rendered HTML</span></div>
+              <pre><code>&lt;form hx-post="/todos" hx-target="#todo-app" hx-swap="innerHTML"&gt;
+  &lt;input name="text" required&gt;
+  &lt;button type="submit"&gt;Add&lt;/button&gt;
+&lt;/form&gt;</code></pre>
+            </div>
+            <p>
+              Manual <code>hx-*</code> attributes are rejected. That rule keeps
+              the typed authoring surface and emitted browser contract aligned.
+            </p>
+          </div>
+        </section>
+
+        <section class="chapter" id="first-component">
+          <div class="chapter-marker">
+            <span class="chapter-number">03</span>
+            <span class="chapter-kicker">First component</span>
+          </div>
+          <div class="chapter-body">
+            <h2>Build one vertical slice</h2>
+            <p class="lede">
+              Start with a fragment that can answer its own request. The
+              component definition becomes a route value in markup and a
+              handler at the server edge.
+            </p>
+
+            <h3>Install and configure TSX</h3>
+            <div class="code-frame">
+              <div class="code-head"><span>Terminal</span></div>
+              <pre><code>deno add jsr:@srdjan/hsx</code></pre>
+            </div>
+            <div class="code-frame">
+              <div class="code-head"><span>deno.json</span></div>
+              <pre><code>{
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "@srdjan/hsx"
+  }
+}</code></pre>
+            </div>
+
+            <h3>Define the slice</h3>
+            <div class="code-frame">
+              <div class="code-head"><span>components.tsx</span></div>
+              <pre><code>import { hsxComponent, id } from "jsr:@srdjan/hsx";
+
+const appId = id("todo-app");
+
+export const TodoList = hsxComponent("/todos", {
+  methods: ["GET", "POST"],
+
+  async handler(request) {
+    if (request.method === "POST") {
+      const form = await request.formData();
+      await addTodo(String(form.get("text") ?? ""));
+    }
+    return { todos: await listTodos() };
+  },
+
+  render: ({ todos }) =&gt; (
+    &lt;section id="todo-app"&gt;
+      &lt;form post={TodoList.bind()} target={appId} swap="outerHTML"&gt;
+        &lt;input name="text" required /&gt;
+        &lt;button type="submit"&gt;Add&lt;/button&gt;
+      &lt;/form&gt;
+      &lt;ul&gt;
+        {todos.map((todo) =&gt; &lt;li key={todo.id}&gt;{todo.text}&lt;/li&gt;)}
+      &lt;/ul&gt;
+    &lt;/section&gt;
+  ),
+});</code></pre>
+            </div>
+
+            <p>
+              The handler decides what data the view may see. The renderer is a
+              pure projection of those props. Keeping the effectful step above
+              the render function makes the component easy to test and easy to
+              expose through other transports later.
+            </p>
+
+            <h3>Mount it at the server edge</h3>
+            <div class="code-frame">
+              <div class="code-head"><span>server.tsx</span></div>
+              <pre><code>Deno.serve((request) =&gt; {
+  const { pathname } = new URL(request.url);
+
+  if (TodoList.match(pathname)) {
+    return TodoList.handle(request);
+  }
+
+  return new Response("Not found", { status: 404 });
+});</code></pre>
+            </div>
+
+            <div class="note" data-tone="signal">
+              <span class="note-mark">Type link</span>
+              <p>
+                Change the handler’s return shape and TypeScript checks the
+                renderer against it. A route such as <code>/todos/:id</code>
+                also gives the handler a typed <code>params.id</code> string.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section class="chapter" id="routes-hypermedia">
+          <div class="chapter-marker">
+            <span class="chapter-number">04</span>
+            <span class="chapter-kicker">Routes and hypermedia</span>
+          </div>
+          <div class="chapter-body">
+            <h2>Bind first, then render</h2>
+            <p class="lede">
+              A route template is not a URL. Binding supplies every path
+              parameter, encodes each value, and produces a concrete route that
+              HSX can serialize.
+            </p>
+
+            <div class="code-frame">
+              <div class="code-head"><span>Typed route binding</span></div>
+              <pre><code>const ToggleTodo = hsxComponent("/todos/:id/toggle", {
+  methods: ["POST"],
+  handler: (_request, params) =&gt; toggleTodo(Number(params.id)),
+  render: ({ todos }) =&gt; &lt;TodoListView todos={todos} /&gt;,
+});
+
+&lt;button
+  post={ToggleTodo.bind({ id: todo.id })}
+  target={id("todo-app")}
+  swap="innerHTML"
+&gt;
+  Toggle
+&lt;/button&gt;;</code></pre>
+            </div>
+
+            <p>
+              <code>bind()</code> rejects missing and extra parameters. Matching
+              decodes values at the request edge. The renderer accepts concrete
+              strings too, which is useful for third-party URLs and simple
+              static paths.
+            </p>
+
+            <h3>The everyday attribute set</h3>
+            <table class="decision-table">
+              <thead>
+                <tr>
+                  <th scope="col">HSX</th>
+                  <th scope="col">Purpose</th>
+                  <th scope="col">Emitted HTML</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>get</code>, <code>post</code></td>
+                  <td>Issue a request</td>
+                  <td><code>hx-get</code>, <code>hx-post</code></td>
+                </tr>
+                <tr>
+                  <td><code>target</code></td>
+                  <td>Choose the update target</td>
+                  <td><code>hx-target</code></td>
+                </tr>
+                <tr>
+                  <td><code>swap</code></td>
+                  <td>Choose the insertion strategy</td>
+                  <td><code>hx-swap</code></td>
+                </tr>
+                <tr>
+                  <td><code>trigger</code></td>
+                  <td>Choose the initiating event</td>
+                  <td><code>hx-trigger</code></td>
+                </tr>
+                <tr>
+                  <td><code>vals</code>, <code>headers</code></td>
+                  <td>Attach structured data</td>
+                  <td>JSON-valued attributes</td>
+                </tr>
+                <tr>
+                  <td><code>statusSwap</code></td>
+                  <td>Handle selected response codes</td>
+                  <td><code>hx-status:*</code></td>
+                </tr>
+              </tbody>
+            </table>
+
+            <p>
+              HTMX 4 disables implicit inheritance. HSX makes inherited
+              behavior explicit with attributes such as
+              <code>targetInherited</code> and <code>swapInherited</code>. Use
+              the plain form for the current element.
+            </p>
+
+            <div class="note" data-tone="warning">
+              <span class="note-mark">Status</span>
+              <p>
+                <code>hsxPage()</code> adds a default HTMX configuration that
+                prevents 4xx and 5xx bodies from replacing page content. Use an
+                exact status mapping such as <code>statusSwap={{ "422":
+                "target:#errors" }}</code> when validation HTML should land in
+                the document.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section class="chapter" id="component-model">
+          <div class="chapter-marker">
+            <span class="chapter-number">05</span>
+            <span class="chapter-kicker">Component contract</span>
+          </div>
+          <div class="chapter-body">
+            <h2>One definition, several capabilities</h2>
+            <p class="lede">
+              <code>hsxComponent()</code> returns a value with route,
+              rendering, HTTP, event, and optional agent capabilities. Callers
+              use only the capability they need.
+            </p>
+
+            <table class="decision-table">
+              <thead>
+                <tr>
+                  <th scope="col">Capability</th>
+                  <th scope="col">Use</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>.path</code></td>
+                  <td>Read the route template.</td>
+                </tr>
+                <tr>
+                  <td><code>.bind(params)</code></td>
+                  <td>Create a concrete URL value for markup.</td>
+                </tr>
+                <tr>
+                  <td><code>.match(pathname)</code></td>
+                  <td>Decode a request path or return <code>null</code>.</td>
+                </tr>
+                <tr>
+                  <td><code>.handle(request)</code></td>
+                  <td>Run the handler and render an HTTP response.</td>
+                </tr>
+                <tr>
+                  <td><code>.Component</code></td>
+                  <td>Render directly from known props in a page or test.</td>
+                </tr>
+                <tr>
+                  <td><code>.methods</code></td>
+                  <td>Inspect the allowed HTTP methods.</td>
+                </tr>
+                <tr>
+                  <td><code>.events</code></td>
+                  <td>Describe published and consumed client-bus events.</td>
+                </tr>
+                <tr>
+                  <td><code>.agent</code></td>
+                  <td>Describe an opt-in agent tool.</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <h3>Expected and unexpected failures</h3>
+            <p>
+              Throw <code>HsxHttpError</code> for a deliberate boundary
+              response such as invalid input or a missing record. Unexpected
+              failures become a generic 500 response, which keeps internal
+              details out of the browser. Pass <code>reportError</code> to send
+              the raw cause to your own private telemetry sink.
+            </p>
+
+            <div class="code-frame">
+              <div
+                class="code-head"><span>Explicit boundary failure</span></div>
+              <pre><code>import { HsxHttpError } from "jsr:@srdjan/hsx/components";
+
+handler: async (request) =&gt; {
+  const form = await request.formData();
+  const text = String(form.get("text") ?? "").trim();
+
+  if (text.length === 0) {
+    throw new HsxHttpError(422, "Todo text is required");
+  }
+
+  return { todos: await addAndList(text) };
+}</code></pre>
+            </div>
+
+            <h3>Keep the handler thin</h3>
+            <p>
+              Parse and validate the request, call an injected application
+              capability, then return view props. Keep persistence, external
+              APIs, and authorization out of the renderer. This shape lets a
+              browser request, an app agent, or an MCP client reuse the same
+              operation without duplicating business logic.
+            </p>
+          </div>
+        </section>
+
+        <section class="chapter" id="pages-events">
+          <div class="chapter-marker">
+            <span class="chapter-number">06</span>
+            <span class="chapter-kicker">Pages and streams</span>
+          </div>
+          <div class="chapter-body">
+            <h2>Compose a document, then add motion</h2>
+            <p class="lede">
+              <code>hsxPage()</code> owns the full document boundary. It checks
+              the HTML skeleton, keeps styles in <code>&lt;head&gt;</code>, and
+              injects browser support based on the tree it renders.
+            </p>
+
+            <div class="code-frame">
+              <div class="code-head"><span>A guarded page</span></div>
+              <pre><code>const Page = hsxPage(() =&gt; (
+  &lt;html lang="en"&gt;
+    &lt;head&gt;
+      &lt;meta charSet="utf-8" /&gt;
+      &lt;meta name="viewport" content="width=device-width, initial-scale=1" /&gt;
+      &lt;title&gt;Todos&lt;/title&gt;
+      &lt;style&gt;{styles}&lt;/style&gt;
+    &lt;/head&gt;
+    &lt;body&gt;
+      &lt;main&gt;
+        &lt;TodoList.Component todos={initialTodos} /&gt;
+      &lt;/main&gt;
+    &lt;/body&gt;
+  &lt;/html&gt;
+));
+
+Deno.serve(() =&gt; Page.render());</code></pre>
+            </div>
+
+            <p>
+              Semantic elements such as <code>main</code>,
+              <code>section</code>, and headings cannot carry classes or inline
+              styles inside an HSX page. Put visual hooks on neutral containers
+              or use data attributes and a stylesheet in the head.
+            </p>
+
+            <h3>Events between fragments</h3>
+            <p>
+              The client bus connects independently swapped fragments. Create a
+              branded event with <code>event&lt;Detail&gt;()</code>, emit it from one
+              element, and consume it from another. A component can list
+              <code>emits</code> and <code>consumes</code> so Lens can inspect the
+              relationship.
+            </p>
+
+            <div class="code-frame">
+              <div class="code-head"><span>Typed client-bus event</span></div>
+              <pre><code>const todoChanged = event&lt;{ id: number }&gt;("todo:changed");
+
+const Toggle = hsxComponent("/todos/:id/toggle", {
+  methods: ["POST"],
+  emits: [todoChanged],
+  handler: toggleHandler,
+  render: ({ id }) =&gt; (
+    &lt;button emit={todoChanged} emitDetail={{ id }}&gt;Updated&lt;/button&gt;
+  ),
+});
+
+&lt;output on={todoChanged} act="set-text $detail.id"&gt;&lt;/output&gt;</code></pre>
+            </div>
+
+            <h3>SSE without the old HTMX extension</h3>
+            <p>
+              HTMX 4 no longer owns SSE. HSX’s client bus opens the
+              <code>EventSource</code> and applies incoming fragments. Use
+              <code>sseConnect</code>, <code>sseSwap</code>, and optional
+              <code>sseResume</code>. Force <code>injectBus: true</code> on the
+              page when the first bus-enabled element arrives only after a
+              later swap.
+            </p>
+          </div>
+        </section>
+
+        <section class="chapter" id="widgets">
+          <div class="chapter-marker">
+            <span class="chapter-number">07</span>
+            <span class="chapter-kicker">Portable widgets</span>
+          </div>
+          <div class="chapter-body">
+            <h2>Define a visual unit once</h2>
+            <p class="lede">
+              A widget is a validated props contract, scoped CSS, and a pure
+              renderer. HSX can serve it as an SSR component or compile it for
+              embedding on another site.
+            </p>
+
+            <div class="code-frame">
+              <div class="code-head"><span>A widget protocol value</span></div>
+              <pre><code>const statusWidget: Widget&lt;StatusProps&gt; = {
+  tag: "hsx-status",
+  props: { validate: validateStatusProps },
+  styles: ".status { display: grid; gap: .5rem; }",
+  render: ({ label, state }) =&gt; (
+    &lt;div class="status" data-state={state}&gt;
+      &lt;strong&gt;{label}&lt;/strong&gt;
+      &lt;span&gt;{state}&lt;/span&gt;
+    &lt;/div&gt;
+  ),
+};</code></pre>
+            </div>
+
+            <p>
+              <code>widgetToHsxComponent()</code> adapts the widget to the same
+              route, handler, and render path as an ordinary HSX component. The
+              embed path serves an iframe shell and a compiled custom element.
+              Declarative Shadow DOM can isolate markup and CSS during SSR.
+            </p>
+
+            <table class="decision-table">
+              <thead>
+                <tr>
+                  <th scope="col">Use a component when</th>
+                  <th scope="col">Use a widget when</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>The UI belongs to one application and owns an endpoint.</td>
+                  <td>The UI needs a portable props contract or third-party embed.</td>
+                </tr>
+                <tr>
+                  <td>The handler is central to the unit.</td>
+                  <td>Validation, rendering, and style isolation are central.</td>
+                </tr>
+                <tr>
+                  <td>You want agent tools to operate application state.</td>
+                  <td>You want a model to select from approved display units.</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <div class="note">
+              <span class="note-mark">Styles</span>
+              <p>
+                When widgets appear inside <code>hsxPage()</code>, collect their
+                styles and render <code>&lt;WidgetStyles /&gt;</code> in the document
+                head. That preserves the page rule that style tags belong in
+                <code>&lt;head&gt;</code>.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section class="chapter" id="agentic">
+          <div class="chapter-marker">
+            <span class="chapter-number">08</span>
+            <span class="chapter-kicker">Agent-operable apps</span>
+          </div>
+          <div class="chapter-body">
+            <h2>Turn components into governed tools</h2>
+            <p class="lede">
+              Add a description and JSON Schema to a component to make it
+              discoverable. HSX builds the tool definition, validates model
+              arguments, and sends authorized calls through the component’s
+              real HTTP path.
+            </p>
+
+            <div class="circuit" aria-label="Agent tool execution path">
+              <div class="circuit-step">
+                <b>01</b><span>Propose</span><small>The model chooses a declared tool.</small>
+              </div>
+              <div class="circuit-step">
+                <b>02</b><span>Validate</span><small>The registry enforces its JSON Schema.</small>
+              </div>
+              <div class="circuit-step">
+                <b>03</b><span>Authorize</span><small>Your invoker checks the caller and action.</small>
+              </div>
+              <div class="circuit-step">
+                <b>04</b><span>Execute</span><small>The component handles a synthesized request.</small>
+              </div>
+            </div>
+
+            <h3>Declare an agent-callable component</h3>
+            <div class="code-frame">
+              <div
+                class="code-head"><span>Agent metadata stays beside the endpoint</span></div>
+              <pre><code>const AddTodo = hsxComponent("/todos", {
+  methods: ["POST"],
+  agentName: "add_todo",
+  describe: "Add one todo and return the updated list.",
+  input: {
+    schema: {
+      type: "object",
+      properties: {
+        text: { type: "string", minLength: 1, maxLength: 160 },
+      },
+      required: ["text"],
+      additionalProperties: false,
+    },
+  },
+  handler: addTodoHandler,
+  render: TodoListView,
+});</code></pre>
+            </div>
+
+            <p>
+              Both <code>describe</code> and <code>input</code> are required.
+              Components without that pair remain invisible to agents. The
+              registry compiles schemas once, rejects duplicate tool names, and
+              returns a tagged resolution for unknown tools, invalid arguments,
+              or an executable call.
+            </p>
+
+            <h3>Own the execution boundary</h3>
+            <div class="code-frame">
+              <div
+                class="code-head"><span>Application-owned invoker</span></div>
+              <pre><code>import {
+  createAppAgent,
+  toRequest,
+  type AgentToolInvoker,
+} from "jsr:@srdjan/hsx-agent";
+
+const invokeTool: AgentToolInvoker = async (invocation) =&gt; {
+  const actor = await authenticate(invocation.sourceRequest);
+  const tool = invocation.component.agent?.name;
+
+  if (!actor || !tool || !canInvoke(actor, tool)) {
+    return new Response("Forbidden", { status: 403 });
+  }
+
+  const request = toRequest(
+    invocation.component,
+    invocation.args,
+    invocation.sourceRequest,
+  );
+  return invocation.component.handle(request);
+};
+
+const agent = createAppAgent({
+  components: [AddTodo, ToggleTodo, ClearDone],
+  provider,
+  invokeTool,
+});</code></pre>
+            </div>
+
+            <div class="note" data-tone="warning">
+              <span class="note-mark">Security</span>
+              <p>
+                <code>toRequest()</code> copies only the source URL origin. It
+                does not forward cookies or credentials. Authenticate the
+                source request and authorize each tool inside
+                <code>invokeTool</code>. Treat the model as a proposer, not an
+                authority.
+              </p>
+            </div>
+
+            <p>
+              Mutation arguments become a URL-encoded body. GET and DELETE
+              fields become query parameters. Path arguments bind into the
+              route. The component returns the same HTML fragment a person
+              would see, and the agent receives the response status plus a
+              capped copy of that HTML as its observation.
+            </p>
+          </div>
+        </section>
+
+        <section class="chapter" id="genui">
+          <div class="chapter-marker">
+            <span class="chapter-number">09</span>
+            <span class="chapter-kicker">Generative UI</span>
+          </div>
+          <div class="chapter-body">
+            <h2>Let a model choose approved views</h2>
+            <p class="lede">
+              GenUI and app agents share a provider-neutral tool loop, but they
+              execute different things. GenUI renders cataloged widgets. An app
+              agent invokes application components that may change state.
+            </p>
+
+            <table class="decision-table">
+              <thead>
+                <tr>
+                  <th scope="col">Layer</th>
+                  <th scope="col">Tool call does</th>
+                  <th scope="col">Best fit</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>GenUI</td>
+                  <td>Validates props and renders a catalog widget.</td>
+                  <td>Charts, status panels, forms, and structured explanations.</td>
+                </tr>
+                <tr>
+                  <td>App agent</td>
+                  <td>Passes through your invoker to a component endpoint.</td>
+                  <td>Stateful actions that already exist in the application.</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <h3>Build the GenUI path</h3>
+            <div class="code-frame">
+              <div
+                class="code-head"><span>Catalog, handler, repository, routes</span></div>
+              <pre><code>const catalog = createCatalog([statusWidget, chartWidget]);
+const handler = createGenUIHandler({ catalog, provider });
+const repository = createInMemoryConversationRepository();
+
+const { page, send, stream } = createGenUIRoutes({
+  handler,
+  repository,
+  basePath: "/assistant",
+});
+
+Deno.serve((request) =&gt; {
+  const { pathname } = new URL(request.url);
+  if (page.match(pathname)) return page.handle(request);
+  if (send.match(pathname)) return send.handle(request);
+  if (stream.match(pathname)) return stream.handle(request);
+  return new Response("Not found", { status: 404 });
+});</code></pre>
+            </div>
+
+            <p>
+              The POST route creates a conversation turn. The SSE route claims
+              that turn, streams frames, records the transcript, and supports
+              replay through <code>Last-Event-ID</code>. The repository is an
+              explicit port, so production code can replace the in-memory
+              implementation with durable storage.
+            </p>
+
+            <div class="note" data-tone="signal">
+              <span class="note-mark">Boundary</span>
+              <p>
+                Catalog rendering accepts only registered widgets and validated
+                props. There is no raw HTML tool. This keeps the model inside a
+                reviewable visual vocabulary.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section class="chapter" id="mcp-lens">
+          <div class="chapter-marker">
+            <span class="chapter-number">10</span>
+            <span class="chapter-kicker">MCP and Lens</span>
+          </div>
+          <div class="chapter-body">
+            <h2>Expose and inspect the contract</h2>
+            <p class="lede">
+              MCP makes agent-callable components available to external
+              clients. Lens describes the application’s pages, targets,
+              interactions, widgets, events, warnings, and tools.
+            </p>
+
+            <h3>Mount MCP with the same invoker</h3>
+            <div class="code-frame">
+              <div class="code-head"><span>A guarded MCP endpoint</span></div>
+              <pre><code>const mcp = createMcpHandler({
+  components: todoComponents,
+  invokeTool,
+  bearerToken: Deno.env.get("MCP_TOKEN"),
+  manifest,
+});
+
+Deno.serve((request) =&gt; {
+  const response = mcp.handle(request);
+  if (response) return response;
+  return app(request);
+});</code></pre>
+            </div>
+
+            <p>
+              The endpoint supports tool discovery and calls over stateless MCP
+              Streamable HTTP. It can expose the Lens manifest as the
+              <code>hsx://manifest</code> resource. Browser-origin checks defend
+              against DNS rebinding, while <code>bearerToken</code> or a custom
+              <code>authorize</code> callback protects the transport.
+            </p>
+
+            <h3>Use Lens during development</h3>
+            <div class="code-frame">
+              <div class="code-head"><span>A hypermedia manifest</span></div>
+              <pre><code>const pages = [
+  { name: "Home", path: "/", render: () =&gt; &lt;Page.Component /&gt; },
+];
+
+const manifest = createHsxManifest({
+  appName: "Todos",
+  pages,
+  components: todoComponents,
+  widgets: [statusWidget],
+});
+
+const lens = createHsxLens({
+  appName: "Todos",
+  pages,
+  components: todoComponents,
+  widgets: [statusWidget],
+});</code></pre>
+            </div>
+
+            <p>
+              Lens observes rendered page samples. It does not call component
+              handlers, which keeps inspection free of application effects. Add
+              one explicit sample per state you want Lens to see. Open
+              <code>/__hsx</code> for the workbench or
+              <code>/__hsx/manifest.json</code> for machine-readable output.
+            </p>
+
+            <div class="note">
+              <span class="note-mark">Division</span>
+              <p>
+                Lens describes. MCP transports. The registry validates. Your
+                invoker authorizes and executes. Keeping those jobs separate
+                makes the agent boundary easier to audit.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section class="chapter" id="production">
+          <div class="chapter-marker">
+            <span class="chapter-number">11</span>
+            <span class="chapter-kicker">Production habits</span>
+          </div>
+          <div class="chapter-body">
+            <h2>Keep the boundary boring</h2>
+            <p class="lede">
+              HSX gives you a short request path. Production quality comes from
+              keeping each edge explicit, validating inputs, and testing the
+              rendered behavior a user or agent will actually exercise.
+            </p>
+
+            <ol class="checklist">
+              <li>Parse and validate forms, query strings, route parameters, and agent arguments before business logic runs.</li>
+              <li>Use <code>HsxHttpError</code> for expected client failures and a private <code>reportError</code> sink for unexpected causes.</li>
+              <li>Keep authorization in application capabilities and the agent invoker. A tool description is not a permission.</li>
+              <li>Set <code>maxDepth</code> and <code>maxNodes</code> when rendering recursive or user-influenced structures through the low-level API.</li>
+              <li>Serve the vendored HTMX file and HSX bus from known local paths. Add the bus only for events or SSE.</li>
+              <li>Use a durable <code>ConversationRepository</code> when turns must survive restarts or run across multiple processes.</li>
+              <li>Protect public MCP endpoints with transport authorization and keep the per-tool invoker check in place.</li>
+              <li>Test the complete browser exchange: submit, response status, target selection, swap result, focus, and failure state.</li>
+            </ol>
+
+            <h3>Tests that pay for themselves</h3>
+            <p>
+              Test handlers with real <code>Request</code> values and assert the
+              resulting status, headers, and HTML. Test renderers directly
+              through <code>.Component</code> when you only need view coverage.
+              For agent tools, exercise schema rejection, authorization denial,
+              successful invocation, and capped observations. For streaming,
+              test reconnect and replay, not only the first frame.
+            </p>
+
+            <div class="code-frame">
+              <div class="code-head"><span>Repository gates</span></div>
+              <pre><code>deno fmt --check
+deno lint
+deno task check
+deno task test
+git diff --check</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="chapter" id="map">
+          <div class="chapter-marker">
+            <span class="chapter-number">12</span>
+            <span class="chapter-kicker">Where to go next</span>
+          </div>
+          <div class="chapter-body">
+            <h2>Pick the smallest package that owns the job</h2>
+            <p class="lede">
+              The core package is enough for most server-rendered applications.
+              Add a neighboring package only when the product needs its specific
+              boundary.
+            </p>
+
+            <div class="package-map">
+              <div
+                class="package"><code>@srdjan/hsx</code><p>Renderer, routes, IDs, components, pages, SSE, and the client bus.</p></div>
+              <div
+                class="package"><code>@srdjan/hsx-styles</code><p>Optional Auras-based defaults and the HSX brand layer.</p></div>
+              <div
+                class="package"><code>@srdjan/hsx-widgets</code><p>Validated, styled units for SSR, embeds, and GenUI catalogs.</p></div>
+              <div
+                class="package"><code>@srdjan/hsx-genui</code><p>Provider port, tool loop, conversation repository, and SSE chat routes.</p></div>
+              <div
+                class="package"><code>@srdjan/hsx-agent</code><p>Component tool registry, request synthesis, and app-agent projection.</p></div>
+              <div
+                class="package"><code>@srdjan/hsx-mcp</code><p>Stateless MCP transport for the same governed component tools.</p></div>
+              <div
+                class="package"><code>@srdjan/hsx-lens</code><p>Development workbench and machine-readable hypermedia manifest.</p></div>
+            </div>
+
+            <h3>A practical reading path</h3>
+            <p>
+              Run <code>examples/hsx-components</code> to learn the core model,
+              then <code>examples/todos</code> for a complete page and partial
+              updates. Use <code>examples/event-bus</code> for cross-fragment
+              events, <code>examples/hsx-widget</code> for portable UI, and
+              <code>examples/todos-copilot</code> for the app-agent and MCP path.
+            </p>
+
+            <div class="code-frame">
+              <div
+                class="code-head"><span>Run an example from the repository</span></div>
+              <pre><code>deno task example:hsx-components
+deno task example:todos
+deno task example:todos-copilot</code></pre>
+            </div>
+
+            <div class="note" data-tone="signal">
+              <span class="note-mark">Shortcut</span>
+              <p>
+                If you remember one design rule, make it this: define the
+                application operation once, render its result as HTML, and let
+                each caller reach it through an explicit adapter.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <footer class="book-end">
+          <div>
+            <small>End of the small book</small>
+            <h2>Keep the server in charge.</h2>
+            <p>
+              HSX works best when routes are concrete, handlers are narrow,
+              renderers are pure, and every effect crosses a boundary you can
+              name. The result is ordinary HTML with an unusually clear origin.
+            </p>
+          </div>
+        </footer>
+      </main>
+    </div>
+
+    <script>
+    const codeText = (frame) => frame.querySelector("code")?.textContent ?? "";
+    const copyCode = async (button, frame) => {
+      const original = button.textContent;
+      try {
+        await navigator.clipboard.writeText(codeText(frame));
+        button.textContent = "Copied";
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(frame.querySelector("code"));
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        button.textContent = "Selected";
+      }
+      window.setTimeout(() => {
+        button.textContent = original;
+      }, 1600);
+    };
+    const addCopyButton = (frame) => {
+      const header = frame.querySelector(".code-head");
+      if (!header) return;
+      const button = document.createElement("button");
+      button.className = "copy-button";
+      button.type = "button";
+      button.textContent = "Copy";
+      button.setAttribute("aria-label", "Copy code example");
+      button.setAttribute("aria-live", "polite");
+      button.addEventListener("click", () => copyCode(button, frame));
+      header.append(button);
+    };
+    document.querySelectorAll(".code-frame").forEach(addCopyButton);
+
+    const chapterLinks = [...document.querySelectorAll(".rail nav a")];
+    const chapters = chapterLinks
+      .map((link) => document.querySelector(link.getAttribute("href")))
+      .filter(Boolean);
+    const updateCurrentChapter = (entries) => {
+      const visible = entries
+        .filter((entry) => entry.isIntersecting)
+        .sort((left, right) => right.intersectionRatio - left.intersectionRatio)[0];
+      if (!visible) return;
+      chapterLinks.forEach((link) => {
+        const current = link.getAttribute("href") === `#${visible.target.id}`;
+        if (current) link.setAttribute("aria-current", "location");
+        else link.removeAttribute("aria-current");
+      });
+    };
+    if ("IntersectionObserver" in window) {
+      const observer = new IntersectionObserver(updateCurrentChapter, {
+        rootMargin: "-15% 0px -65%",
+        threshold: [0, 0.25, 0.5],
+      });
+      chapters.forEach((chapter) => observer.observe(chapter));
+    }
+    </script>
+  </body>
+</html>

@@ -119,7 +119,7 @@ function TabButton(props: { tab: Tab; current: Tab; label: string }) {
       type="button"
       class="tab"
       data-variant="ghost"
-      get={routeMap[props.tab]}
+      get={routeMap[props.tab].bind()}
       target={ids.tabContent}
       swap="innerHTML"
       aria-selected={isActive ? "true" : "false"}
@@ -170,7 +170,7 @@ function OverviewContent() {
         <button
           type="button"
           data-variant="solid"
-          get={ModalOpen}
+          get={ModalOpen.bind()}
           target="body"
           swap="beforeend"
         >
@@ -230,7 +230,7 @@ function ModalDialog() {
           <button
             type="button"
             data-variant="ghost"
-            get={ModalClose}
+            get={ModalClose.bind()}
             target="#modal-overlay"
             swap="outerHTML"
           >
@@ -239,7 +239,7 @@ function ModalDialog() {
           <button
             type="button"
             data-variant="solid"
-            post={ModalConfirm}
+            post={ModalConfirm.bind()}
             target={ids.modalContainer}
             swap="innerHTML"
           >

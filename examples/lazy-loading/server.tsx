@@ -209,7 +209,7 @@ function LoadMoreTrigger(props: { page: number }) {
   return (
     <div
       class="load-more"
-      get={LoadMore}
+      get={LoadMore.bind()}
       vals={{ page: props.page }}
       trigger="revealed"
       swap="outerHTML"
@@ -304,11 +304,11 @@ const Page = hsxPage(() => (
       <main data-layout="container stack" data-gap="6">
         <h1>Dashboard</h1>
         <Subtitle>Content loads lazily as it appears in viewport</Subtitle>
-        <Card get={Stats} trigger="load" swap="innerHTML">
+        <Card get={Stats.bind()} trigger="load" swap="innerHTML">
           <h2>Statistics</h2>
           <LoadingSkeleton type="stats" />
         </Card>
-        <Card get={Chart} trigger="load" swap="innerHTML">
+        <Card get={Chart.bind()} trigger="load" swap="innerHTML">
           <h2>Activity</h2>
           <LoadingSkeleton type="chart" />
         </Card>

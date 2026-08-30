@@ -5,6 +5,11 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing vMAJOR.MINOR.PATCH tag that points at the release commit
+        required: true
+        type: string
 
 jobs:
   publish:
@@ -15,17 +20,19 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event_name == 'push' && github.ref || inputs.release_tag }}
 
       - name: Setup Deno
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
 
-      - name: Type check
-        run: deno task check
-
-      - name: Run tests
-        run: deno task test
+      - name: Release checks
+        run: deno task release:check
+        env:
+          HSX_RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.release_tag }}
 
       - name: Publish to JSR
         run: deno publish

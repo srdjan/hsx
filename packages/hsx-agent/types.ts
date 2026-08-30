@@ -9,15 +9,32 @@ import type { AgentDescriptor, HttpMethod } from "@srdjan/hsx";
 /**
  * The structural subset of an HsxComponent that the agent runner needs.
  *
- * Any concrete `hsxComponent(...)` satisfies this: `build`/`handle` use
+ * Any concrete `hsxComponent(...)` satisfies this: `bind`/`handle` use
  * method syntax (bivariant), so their concrete parameter types are
  * assignable here without resorting to `any`. The agent only ever reads
- * `agent`, `path`, `methods`, `build`, and `handle`.
+ * `agent`, `path`, `methods`, `bind`, and `handle`.
  */
 export type AgentComponent = {
   readonly path: string;
   readonly methods: readonly HttpMethod[];
   readonly agent?: AgentDescriptor;
-  build(params: Record<string, unknown>): string;
+  bind(params: Record<string, string | number>): { readonly path: string };
   handle(req: Request): Promise<Response>;
 };
+
+/** An authorized request to invoke one validated agent tool. */
+export type AgentToolInvocation = {
+  readonly args: Record<string, unknown>;
+  readonly component: AgentComponent;
+  readonly sourceRequest: Request;
+};
+
+/** Application-owned authorization and execution boundary for agent tools. */
+export type AgentToolInvoker = (
+  invocation: AgentToolInvocation,
+) => Promise<Response>;
+
+/** Optional private sink for raw operational failures. */
+export type AgentErrorReporter = (
+  cause: unknown,
+) => void | Promise<void>;

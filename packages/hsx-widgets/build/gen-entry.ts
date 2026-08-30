@@ -44,7 +44,7 @@ export function generateEmbedEntry(options: GenEntryOptions): string {
   const importPath = JSON.stringify(options.widgetImportPath);
 
   return `// Auto-generated HSX Widgets embed entry point
-import { render, h } from "npm:preact@10.25.4";
+import { render, h } from "npm:preact@10.29.8";
 import { ${options.widgetExportName} as widget } from ${importPath};
 
 const root = document.getElementById("root");

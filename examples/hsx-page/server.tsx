@@ -75,7 +75,7 @@ const Page = hsxPage(() => (
           <section>
             <div data-surface="card" data-layout="stack" data-gap="4">
               <h2>Todos</h2>
-              <form post={TodoList} target={ids.list} swap="outerHTML">
+              <form post={TodoList.bind()} target={ids.list} swap="outerHTML">
                 <input
                   type="text"
                   name="text"

@@ -1,272 +1,470 @@
-/**
- * GenUI Chat Components - Pre-built HSX components for chat interfaces.
- *
- * Provides route handlers that wire up HTMX + SSE plumbing for a
- * generative UI chat interface. The send route renders the user bubble
- * and an SSE-connected div; the stream route returns the AI's SSE response.
- *
- * @module components
- */
+/** Durable GenUI POST and replayable SSE route adapters. */
 
-import { hsxComponent } from "@srdjan/hsx/components";
+import { hsxComponent, HsxHttpError } from "@srdjan/hsx/components";
+import {
+  createSSEResponse,
+  encodeSSEFrame,
+  escapeHtml,
+  route,
+  SSE_CLOSE_EVENT,
+} from "@srdjan/hsx/core";
 import type { Renderable } from "@srdjan/hsx/core";
-import type { GenUIHandler } from "./handler.ts";
-import type { ConversationStore } from "./conversation.ts";
-import { createConversation } from "./conversation.ts";
-
-// =============================================================================
-// Types
-// =============================================================================
+import {
+  type ConversationId,
+  type ConversationRepository,
+  type FrameDraft,
+  FutureReplayCursorError,
+  parseConversationId,
+  parseTurnId,
+  ReplayGapError,
+  type StoredFrame,
+  type TurnId,
+} from "./conversation.ts";
+import {
+  assistantPlaceholderId,
+  assistantTextId,
+  type GenUIErrorReporter,
+  type GenUIHandler,
+} from "./handler.ts";
+import type { Message } from "./provider.ts";
 
 export type GenUIChatOptions = {
   readonly handler: GenUIHandler;
-  readonly store: ConversationStore;
-  /** Base path for all GenUI routes. Defaults to "/genui". */
+  readonly repository: ConversationRepository;
   readonly basePath?: string;
+  readonly conversationFieldId?: string;
+  readonly reportError?: GenUIErrorReporter;
+  readonly claimRetry?: GenUIClaimRetryOptions;
 };
 
-/** Minimal route interface for GenUI routes. */
+export type GenUIClaimRetryOptions = {
+  readonly maxAttempts?: number;
+  readonly wait?: (failedAttempt: number) => Promise<void>;
+};
+
 export type GenUIRoute = {
-  readonly handle: (req: Request) => Promise<Response>;
+  readonly handle: (request: Request) => Promise<Response>;
   readonly match: (pathname: string) => Record<string, string> | null;
 };
 
 export type GenUIRoutes = {
-  /** GET basePath - renders the chat page shell */
   readonly page: GenUIRoute;
-  /** POST basePath/send - accepts user input, renders user bubble with SSE div */
   readonly send: GenUIRoute;
-  /** GET basePath/stream/:id - SSE endpoint returning AI response stream */
   readonly stream: GenUIRoute;
 };
 
-// =============================================================================
-// Chat Styles
-// =============================================================================
+export type GenUIConversationFieldProps = {
+  readonly conversationId?: ConversationId;
+  readonly id?: string;
+  readonly oob?: boolean;
+};
+
+export const DEFAULT_CONVERSATION_FIELD_ID = "genui-conversation-id";
+
+/** Hidden field shared by built-in and custom GenUI forms. */
+export function GenUIConversationField(
+  props: GenUIConversationFieldProps = {},
+): Renderable {
+  return (
+    <input
+      id={props.id ?? DEFAULT_CONVERSATION_FIELD_ID}
+      type="hidden"
+      name="conversation_id"
+      value={props.conversationId ?? ""}
+      swapOob={props.oob ? "outerHTML" : undefined}
+    />
+  );
+}
 
 const CHAT_STYLES = `
-.genui-chat {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  max-width: 48rem;
-  margin: 0 auto;
-  font-family: system-ui, -apple-system, sans-serif;
-}
-.genui-messages {
-  flex: 1;
-  overflow-y: auto;
-  padding: 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-.genui-input-form {
-  display: flex;
-  gap: 0.5rem;
-  padding: 1rem;
-  border-top: 1px solid var(--border, #e5e7eb);
-}
-.genui-input {
-  flex: 1;
-  padding: 0.625rem 0.875rem;
-  border: 1px solid var(--border, #e5e7eb);
-  border-radius: 0.5rem;
-  font-size: 0.9375rem;
-  font-family: inherit;
-  background: var(--surface, #ffffff);
-  color: var(--text, #1f2937);
-}
-.genui-input:focus {
-  outline: none;
-  border-color: var(--primary, #4f46e5);
-}
-.genui-submit {
-  padding: 0.625rem 1.25rem;
-  border: none;
-  border-radius: 0.5rem;
-  background: var(--primary, #4f46e5);
-  color: #ffffff;
-  font-size: 0.9375rem;
-  font-weight: 500;
-  cursor: pointer;
-}
-.genui-submit:hover {
-  opacity: 0.9;
-}
-.genui-user-message {
-  align-self: flex-end;
-  background: var(--primary, #4f46e5);
-  color: #ffffff;
-  padding: 0.5rem 0.875rem;
-  border-radius: 1rem 1rem 0.25rem 1rem;
-  max-width: 80%;
-}
-.genui-text p {
-  margin: 0;
-  line-height: 1.5;
-}
-.genui-widget {
-  width: 100%;
-}
-.genui-error {
-  color: var(--color-error, #dc2626);
-  font-size: 0.875rem;
-  padding: 0.5rem;
-}
+.genui-chat { display:flex; flex-direction:column; height:100%; max-width:48rem; margin:0 auto; font-family:system-ui,-apple-system,sans-serif; }
+.genui-messages { flex:1; overflow-y:auto; padding:1rem; display:flex; flex-direction:column; gap:.75rem; }
+.genui-input-form { display:flex; gap:.5rem; padding:1rem; border-top:1px solid var(--border,#e5e7eb); }
+.genui-input { flex:1; padding:.625rem .875rem; border:1px solid var(--border,#e5e7eb); border-radius:.5rem; }
+.genui-submit { padding:.625rem 1.25rem; border:0; border-radius:.5rem; background:var(--primary,#4f46e5); color:#fff; }
+.genui-user-message { align-self:flex-end; background:var(--primary,#4f46e5); color:#fff; padding:.5rem .875rem; border-radius:1rem 1rem .25rem 1rem; max-width:80%; }
+.genui-error { color:var(--color-error,#dc2626); }
 `;
 
-// =============================================================================
-// Public API
-// =============================================================================
+const report = (
+  reporter: GenUIErrorReporter | undefined,
+  cause: unknown,
+): void => {
+  if (!reporter) return;
+  try {
+    void Promise.resolve(reporter(cause)).catch(() => {});
+  } catch { /* reporting cannot change public behavior */ }
+};
 
-/**
- * Create routes for a complete GenUI chat interface.
- *
- * Returns three routes:
- * - `page`: GET - renders the chat shell
- * - `send`: POST - accepts user messages, renders user bubble with SSE div
- * - `stream`: GET - SSE endpoint returning AI response stream
- *
- * @example
- * ```ts
- * const { page, send, stream } = createGenUIRoutes({ handler, store });
- *
- * Deno.serve((req) => {
- *   const { pathname } = new URL(req.url);
- *   if (page.match(pathname)) return page.handle(req);
- *   if (send.match(pathname)) return send.handle(req);
- *   if (stream.match(pathname)) return stream.handle(req);
- *   return new Response("Not Found", { status: 404 });
- * });
- * ```
- */
-export function createGenUIRoutes(
-  options: GenUIChatOptions,
-): GenUIRoutes {
-  const { handler, store } = options;
+const failureFrames = (
+  turnId: TurnId,
+  publicMessage: string,
+): ReadonlyArray<FrameDraft> => [{
+  event: "message",
+  data: `<div hx-swap-oob="beforeend:#${
+    assistantPlaceholderId(turnId)
+  }"><div class="genui-error"><p>Error: ${
+    escapeHtml(publicMessage)
+  }</p></div></div>`,
+}, {
+  event: SSE_CLOSE_EVENT,
+  data: "",
+}];
+
+const appendFailure = async (
+  repository: ConversationRepository,
+  conversationId: ConversationId,
+  turnId: TurnId,
+  publicMessage: string,
+): Promise<void> => {
+  await repository.failTurn(
+    conversationId,
+    turnId,
+    failureFrames(turnId, publicMessage),
+  );
+};
+
+const executeTurn = async (
+  repository: ConversationRepository,
+  handler: GenUIHandler,
+  conversationId: ConversationId,
+  turnId: TurnId,
+  userMessageIndex: number,
+  messages: ReadonlyArray<Message>,
+  sourceRequest: Request,
+  reporter: GenUIErrorReporter | undefined,
+): Promise<void> => {
+  const userMessage = messages[userMessageIndex];
+  if (!userMessage || userMessage.role !== "user") {
+    await appendFailure(
+      repository,
+      conversationId,
+      turnId,
+      "Agent turn failed.",
+    );
+    return;
+  }
+
+  let terminal = false;
+  try {
+    const events = handler.handleTurn({
+      turnId,
+      message: userMessage.content,
+      history: messages.slice(0, userMessageIndex),
+      sourceRequest,
+    });
+    for await (const event of events) {
+      switch (event.tag) {
+        case "frame":
+          await repository.appendFrame(conversationId, turnId, event.frame);
+          break;
+        case "transcript":
+          await repository.appendTranscript(
+            conversationId,
+            turnId,
+            event.message,
+          );
+          break;
+        case "completed":
+          await repository.appendFrame(conversationId, turnId, {
+            event: SSE_CLOSE_EVENT,
+            data: "",
+          });
+          await repository.completeTurn(conversationId, turnId);
+          terminal = true;
+          return;
+        case "failed":
+          await appendFailure(
+            repository,
+            conversationId,
+            turnId,
+            event.error.message,
+          );
+          terminal = true;
+          return;
+      }
+    }
+    await appendFailure(
+      repository,
+      conversationId,
+      turnId,
+      "Agent turn failed.",
+    );
+    terminal = true;
+  } catch (cause) {
+    report(reporter, cause);
+    if (!terminal) {
+      try {
+        await appendFailure(
+          repository,
+          conversationId,
+          turnId,
+          "Agent turn failed.",
+        );
+      } catch (failureCause) {
+        report(reporter, failureCause);
+        try {
+          await repository.failTurn(conversationId, turnId);
+        } catch (terminalCause) {
+          report(reporter, terminalCause);
+        }
+      }
+    }
+  }
+};
+
+const responseFromFrames = (
+  frames: AsyncIterable<StoredFrame>,
+  reporter?: GenUIErrorReporter,
+): Response => {
+  const iterator = frames[Symbol.asyncIterator]();
+  const finalize = (): void => {
+    try {
+      void Promise.resolve(iterator.return?.()).catch((cause) =>
+        report(reporter, cause)
+      );
+    } catch (cause) {
+      report(reporter, cause);
+    }
+  };
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const next = await iterator.next();
+        if (next.done) {
+          controller.close();
+          return;
+        }
+        controller.enqueue(encodeSSEFrame({
+          id: next.value.id,
+          event: next.value.event,
+          data: next.value.data,
+        }));
+      } catch (cause) {
+        finalize();
+        report(reporter, cause);
+        controller.error(new Error("SSE subscription failed."));
+      }
+    },
+    cancel() {
+      finalize();
+    },
+  }, { highWaterMark: 0 });
+  return createSSEResponse(stream);
+};
+
+const parseCursor = (request: Request, turnId: TurnId): number | undefined => {
+  const value = request.headers.get("last-event-id");
+  if (value === null || value === "") return 0;
+  const prefix = `${turnId}:`;
+  if (!value.startsWith(prefix)) return undefined;
+  const sequence = Number(value.slice(prefix.length));
+  return Number.isSafeInteger(sequence) && sequence >= 0 ? sequence : undefined;
+};
+
+export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
+  const { handler, repository } = options;
   const basePath = options.basePath ?? "/genui";
+  const fieldId = options.conversationFieldId ?? DEFAULT_CONVERSATION_FIELD_ID;
+  const maxClaimAttempts = options.claimRetry?.maxAttempts ?? 3;
+  if (
+    !Number.isSafeInteger(maxClaimAttempts) || maxClaimAttempts < 1 ||
+    maxClaimAttempts > 10
+  ) {
+    throw new TypeError("claimRetry.maxAttempts must be between 1 and 10.");
+  }
+  const waitForClaimRetry = options.claimRetry?.wait ??
+    ((failedAttempt: number) =>
+      new Promise<void>((resolve) =>
+        setTimeout(resolve, Math.min(250, 25 * 2 ** (failedAttempt - 1)))
+      ));
+  const streamTemplate = route(
+    `${basePath}/stream/:conversationId/:turnId` as `${string}/stream/:conversationId/:turnId`,
+  );
+
+  const claimAndStart = async (
+    conversationId: ConversationId,
+    turnId: TurnId,
+    sourceRequest: Request,
+  ): Promise<void> => {
+    let uncertainClaim = false;
+    for (let attempt = 1; attempt <= maxClaimAttempts; attempt++) {
+      try {
+        const claim = await repository.claimTurn(conversationId, turnId);
+        const recoverAmbiguousClaim = claim.tag === "existing" &&
+          uncertainClaim && claim.turn.state.tag === "running";
+        if (claim.tag === "claimed" || recoverAmbiguousClaim) {
+          void executeTurn(
+            repository,
+            handler,
+            conversationId,
+            turnId,
+            claim.turn.userMessageIndex,
+            claim.conversation.messages,
+            sourceRequest,
+            options.reportError,
+          );
+          return;
+        }
+        if (claim.tag !== "existing" || claim.turn.state.tag !== "pending") {
+          return;
+        }
+        throw new Error("Pending turn was not claimed.");
+      } catch (cause) {
+        uncertainClaim = true;
+        report(options.reportError, cause);
+        if (attempt === maxClaimAttempts) break;
+        try {
+          await waitForClaimRetry(attempt);
+        } catch (waitCause) {
+          report(options.reportError, waitCause);
+        }
+      }
+    }
+
+    try {
+      await appendFailure(
+        repository,
+        conversationId,
+        turnId,
+        "Agent turn failed.",
+      );
+    } catch (cause) {
+      report(options.reportError, cause);
+      try {
+        await repository.failTurn(conversationId, turnId);
+      } catch (terminalCause) {
+        report(options.reportError, terminalCause);
+      }
+    }
+  };
 
   const page = hsxComponent(basePath, {
     methods: ["GET"],
-    handler(_req: Request) {
-      return {};
-    },
-    render(): Renderable {
-      return (
-        <div class="genui-chat">
-          <style>{CHAT_STYLES}</style>
-          <div id="genui-messages" class="genui-messages">
-          </div>
-          <form
-            class="genui-input-form"
-            post={`${basePath}/send`}
-            target="#genui-messages"
-            swap="beforeend"
-          >
-            <input
-              class="genui-input"
-              type="text"
-              name="message"
-              placeholder="Ask something..."
-              autocomplete="off"
-            />
-            <button class="genui-submit" type="submit">Send</button>
-          </form>
-        </div>
-      );
-    },
+    handler: () => ({}),
+    render: (): Renderable => (
+      <div class="genui-chat">
+        <style>{CHAT_STYLES}</style>
+        <div id="genui-messages" class="genui-messages"></div>
+        <form
+          class="genui-input-form"
+          post={`${basePath}/send`}
+          target="#genui-messages"
+          swap="beforeend"
+        >
+          <GenUIConversationField id={fieldId} />
+          <input
+            class="genui-input"
+            type="text"
+            name="message"
+            placeholder="Ask something..."
+            autocomplete="off"
+          />
+          <button class="genui-submit" type="submit">Send</button>
+        </form>
+      </div>
+    ),
   });
 
   const send = hsxComponent(`${basePath}/send`, {
     methods: ["POST"],
-    async handler(req: Request) {
-      const formData = await req.formData();
-      const message = formData.get("message");
-      const conversationId = formData.get("conversation_id");
+    async handler(request) {
+      const form = await request.formData();
+      const rawMessage = form.get("message");
+      const message = typeof rawMessage === "string" ? rawMessage.trim() : "";
+      if (message === "") throw new HsxHttpError(400, "Message is required.");
 
-      const userMessage = typeof message === "string" ? message.trim() : "";
-      const convId = typeof conversationId === "string"
-        ? conversationId
+      const rawConversationId = form.get("conversation_id");
+      const requestedId = typeof rawConversationId === "string"
+        ? parseConversationId(rawConversationId)
         : undefined;
-
-      let conversation = convId ? store.get(convId) : undefined;
-      if (!conversation) {
-        conversation = createConversation();
-      }
-
-      conversation = conversation.append({
-        role: "user",
-        content: userMessage,
-      });
-      store.set(conversation.id, conversation);
-
-      return { userMessage, conversationId: conversation.id };
+      const existing = requestedId
+        ? await repository.getConversation(requestedId)
+        : undefined;
+      const conversation = existing ?? await repository.createConversation();
+      const created = await repository.createTurn(conversation.id, message);
+      void claimAndStart(conversation.id, created.turn.id, request);
+      return {
+        message,
+        conversationId: conversation.id,
+        turnId: created.turn.id,
+      };
     },
-    render(
-      { userMessage, conversationId }: {
-        userMessage: string;
-        conversationId: string;
-      },
-    ): Renderable {
+    render({ message, conversationId, turnId }): Renderable {
       return (
-        <div>
-          <div class="genui-user-message">{userMessage}</div>
+        <div class="genui-turn" id={`genui-turn-${turnId}`}>
+          <div class="genui-user-message">{message}</div>
           <div
-            sseConnect={`${basePath}/stream/${conversationId}`}
+            id={assistantPlaceholderId(turnId)}
+            class="genui-assistant-placeholder"
+          >
+            <div id={assistantTextId(turnId)} class="genui-text"></div>
+          </div>
+          <div
+            class="genui-stream"
+            sseConnect={streamTemplate.bind({ conversationId, turnId }).path}
             sseSwap="message"
+            sseResume
             swap="beforeend"
           >
           </div>
+          <GenUIConversationField
+            id={fieldId}
+            conversationId={conversationId}
+            oob
+          />
         </div>
       );
     },
   });
 
-  // SSE stream endpoint - returns AI response as Server-Sent Events.
-  // This is a raw route handler, not an hsxComponent, because it returns
-  // an SSE response rather than rendered HTML.
   const streamRoute: GenUIRoute = {
-    match(pathname: string): Record<string, string> | null {
-      const prefix = `${basePath}/stream/`;
-      if (!pathname.startsWith(prefix)) return null;
-      const id = pathname.slice(prefix.length);
-      if (!id || id.includes("/")) return null;
-      return { id };
+    match(pathname) {
+      return streamTemplate.match(pathname);
     },
-
-    // Keep async so synchronous handler failures become promise rejections.
-    // deno-lint-ignore require-await
-    async handle(req: Request): Promise<Response> {
-      const url = new URL(req.url);
-      const params = streamRoute.match(url.pathname);
-      if (!params) {
-        return new Response("Not Found", { status: 404 });
+    async handle(request) {
+      if (request.method !== "GET") {
+        return new Response("Method Not Allowed", { status: 405 });
+      }
+      const params = streamRoute.match(new URL(request.url).pathname);
+      if (!params) return new Response("Not Found", { status: 404 });
+      const conversationId = parseConversationId(params.conversationId);
+      const turnId = parseTurnId(params.turnId);
+      if (!conversationId || !turnId) {
+        return new Response("Invalid conversation turn", { status: 400 });
+      }
+      const cursor = parseCursor(request, turnId);
+      if (cursor === undefined) {
+        return new Response("Invalid Last-Event-ID", { status: 400 });
       }
 
-      const conversation = store.get(params.id);
-      if (!conversation) {
-        return new Response("Conversation not found", { status: 404 });
+      const lookup = await repository.getTurn(conversationId, turnId);
+      if (!lookup) {
+        return new Response("Conversation turn not found", { status: 404 });
       }
-
-      // Find the last user message to send to the AI
-      const msgs = conversation.messages;
-      let lastUserMsg: typeof msgs[number] | undefined;
-      for (let i = msgs.length - 1; i >= 0; i--) {
-        if (msgs[i].role === "user") {
-          lastUserMsg = msgs[i];
-          break;
+      try {
+        const subscription = await repository.subscribe(
+          conversationId,
+          turnId,
+          cursor,
+        );
+        return responseFromFrames(subscription, options.reportError);
+      } catch (cause) {
+        if (cause instanceof FutureReplayCursorError) {
+          return new Response("Invalid Last-Event-ID", { status: 400 });
         }
+        if (cause instanceof ReplayGapError) {
+          return new Response("Replay window expired", {
+            status: 409,
+            headers: {
+              "cache-control": "no-store",
+              "x-hsx-oldest-event-id":
+                `${turnId}:${cause.oldestAvailableSequence}`,
+            },
+          });
+        }
+        throw cause;
       }
-
-      if (!lastUserMsg) {
-        return new Response("No user message", { status: 400 });
-      }
-
-      // Get history (all messages except the last user message)
-      const history = conversation.messages.slice(0, -1);
-
-      return handler.handleMessage(lastUserMsg.content, history);
     },
   };
 

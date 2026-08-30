@@ -5,8 +5,9 @@
  * POST-only, plain JSON responses, stateless (no Mcp-Session-Id). GET gets a
  * 405 because this server never initiates messages, which the spec permits.
  * The handshake is lenient - tools/call before initialize is allowed, since
- * without sessions there is nothing to enforce it against; access control is
- * the job of `authorize`/`bearerToken`, not protocol ceremony.
+ * without sessions there is nothing to enforce it against. Transport access
+ * is guarded by `authorize`/`bearerToken`; per-tool authorization belongs to
+ * the required tool invoker.
  *
  * SECURITY: tools mutate real application state. Do not mount the endpoint
  * on a publicly reachable server without `authorize` or `bearerToken`.
@@ -15,6 +16,7 @@
  */
 
 import {
+  JSONRPC_INTERNAL_ERROR,
   JSONRPC_INVALID_REQUEST,
   JSONRPC_PARSE_ERROR,
   parseMessage,
@@ -22,6 +24,20 @@ import {
 } from "./jsonrpc.ts";
 import { createProtocolContext, dispatch } from "./protocol.ts";
 import type { McpHandler, McpHandlerOptions } from "./types.ts";
+import {
+  resolveProtocolVersion,
+  SUPPORTED_PROTOCOL_VERSIONS,
+} from "./versions.ts";
+
+function reportFailure(
+  reporter: McpHandlerOptions["reportError"],
+  cause: unknown,
+): void {
+  if (!reporter) return;
+  try {
+    void Promise.resolve(reporter(cause)).catch(() => {});
+  } catch { /* reporters cannot change public behavior */ }
+}
 
 function normalizeBasePath(path: string): string {
   const withLead = path.startsWith("/") ? path : `/${path}`;
@@ -51,13 +67,16 @@ function timingSafeEqual(a: string, b: string): boolean {
 function makeAuthorizer(
   options: McpHandlerOptions,
 ): (req: Request) => boolean | Promise<boolean> {
-  if (options.authorize && options.bearerToken !== undefined) {
+  const hasBearerToken = Object.hasOwn(options, "bearerToken");
+  if (options.authorize && hasBearerToken) {
     throw new Error("Provide either `authorize` or `bearerToken`, not both.");
   }
   if (options.authorize) return options.authorize;
   const token = options.bearerToken;
-  if (token === undefined) return () => true;
-  if (token.length === 0) throw new Error("bearerToken must not be empty.");
+  if (!hasBearerToken) return () => true;
+  if (typeof token !== "string" || token.length === 0) {
+    throw new Error("bearerToken must be a non-empty string.");
+  }
   return (req) => {
     const header = req.headers.get("authorization") ?? "";
     const prefix = "Bearer ";
@@ -79,7 +98,7 @@ function originAllowed(
   if (!origin) return true;
   if (allowed.has(origin)) return true;
   try {
-    return new URL(origin).host === new URL(req.url).host;
+    return new URL(origin).origin === new URL(req.url).origin;
   } catch {
     return false;
   }
@@ -98,7 +117,17 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
   const ctx = createProtocolContext(options);
 
   async function respond(req: Request): Promise<Response> {
-    if (!(await authorize(req))) {
+    let authorized: boolean;
+    try {
+      authorized = await authorize(req);
+    } catch (cause) {
+      reportFailure(options.reportError, cause);
+      return json(
+        rpcError(null, JSONRPC_INTERNAL_ERROR, "Internal error"),
+        500,
+      );
+    }
+    if (!authorized) {
       return new Response("Unauthorized", {
         status: 401,
         headers: { "www-authenticate": "Bearer" },
@@ -112,6 +141,24 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
         status: 405,
         headers: { allow: "POST" },
       });
+    }
+
+    const protocolVersion = resolveProtocolVersion(
+      req.headers.get("mcp-protocol-version"),
+    );
+    if (protocolVersion.tag === "unsupported") {
+      return json(
+        rpcError(
+          null,
+          JSONRPC_INVALID_REQUEST,
+          "Unsupported MCP protocol version",
+          {
+            requested: protocolVersion.requested,
+            supported: [...SUPPORTED_PROTOCOL_VERSIONS],
+          },
+        ),
+        400,
+      );
     }
 
     let body: unknown;
@@ -139,7 +186,13 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
         return json(rpcError(null, message.code, message.message), 400);
       case "request":
         return json(
-          await dispatch(ctx, message.id, message.method, message.params),
+          await dispatch(
+            ctx,
+            message.id,
+            message.method,
+            message.params,
+            req,
+          ),
           200,
         );
     }

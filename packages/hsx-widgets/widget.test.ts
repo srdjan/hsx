@@ -162,14 +162,15 @@ Deno.test("props validation returns error for invalid count", () => {
 // SSR Adapter Tests
 // =============================================================================
 
-Deno.test("widgetToHsxComponent returns HsxComponent with handle() and match()", () => {
+Deno.test("widgetToHsxComponent returns a bound-route HsxComponent", () => {
   const component = widgetToHsxComponent(testWidget, {
     path: "/widgets/test/:name",
   });
 
   assertEquals(typeof component.handle, "function");
   assertEquals(typeof component.match, "function");
-  assertEquals(typeof component.build, "function");
+  assertEquals(typeof component.bind, "function");
+  assertEquals(component.bind({ name: "Ada" }).path, "/widgets/test/Ada");
   assertEquals(component.path, "/widgets/test/:name");
   assertEquals(component.methods, ["GET"]);
 });

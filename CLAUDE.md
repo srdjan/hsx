@@ -8,7 +8,7 @@ code in this repository.
 HSX is an SSR-only JSX/TSX renderer for Deno that treats HTMX-style interactions
 as native HTML attributes. It compiles `get`, `post`, `target`, `swap`,
 `trigger`, `vals`, `headers` attributes to `hx-*` attributes on the server. The
-browser never sees HSX attributes—only standard HTML with HTMX.
+browser never sees HSX attributes, only standard HTML with HTMX.
 
 ## Commands
 
@@ -38,8 +38,8 @@ HSX is a monorepo with seven packages:
 **Packages:**
 
 - `@srdjan/hsx` (packages/hsx/) - Core JSX renderer, `render()`, `renderHtml()`,
-  `renderSSE()`, `route()`, `id()`, `Fragment`, `hsxComponent()`, `hsxPage()`,
-  `Loading`
+  `renderSSE()`, object-form `encodeSSEFrame()`, `route()`, `id()`, `Fragment`,
+  `hsxComponent()`, `hsxPage()`, `Loading`
 - `@srdjan/hsx-styles` (packages/hsx-styles/) - `hsxStyles`, `HSX_STYLES_PATH`
   (Auras Elements + HSX brand layer)
 - `@srdjan/hsx-widgets` (packages/hsx-widgets/) - Widget protocol,
@@ -49,9 +49,9 @@ HSX is a monorepo with seven packages:
   `createGenUIHandler()`, `createGenUIRoutes()`, `AIProvider` port, Claude
   adapter
 - `@srdjan/hsx-agent` (packages/hsx-agent/) - Agent-operable apps:
-  `createAppAgent()`, `componentsToTools()`, `toRequest()`. Turns agent-callable
-  `hsxComponent`s into AI tools that drive the app's real endpoints, reusing the
-  genui provider/SSE plumbing
+  `createAppAgent()`, `createAgentRegistry()`, `toRequest()`. Turns
+  agent-callable `hsxComponent`s into validated AI tools behind an
+  application-owned invocation boundary
 - `@srdjan/hsx-lens` (packages/hsx-lens/) - Development workbench:
   `createHsxManifest()`, `createHsxLens()`. Maps explicit page samples,
   components, widgets, targets, and agent tools into a hypermedia manifest
@@ -71,10 +71,13 @@ HSX is a monorepo with seven packages:
 
 **Type System:**
 
-- `hsx-types.ts` - `Route<Path, Params>` for type-safe URLs, `Id<Name>` branded
-  `#name` strings, `HsxSwap`/`HsxTrigger` unions
+- `hsx-types.ts` - `Route<Path>` templates with typed `bind()` and `match()`,
+  `BoundRoute<Path>` URL values, `Id<Name>` branded `#name` strings, and
+  `HsxSwap`/`HsxTrigger` unions
 - `jsx-runtime.ts` - Contains `JSX.IntrinsicElements` definitions for `form`,
-  `button`, `a`, `div` with HSX attributes
+  `button`, `a`, `div` with HSX attributes. `Renderable` includes
+  `PageRenderable`, so `Page.render()` and `<Page.Component />` enforce the same
+  page policies
 
 **Rule:** Manual `hx-*` attributes are not allowed; render throws if they are
 present. Always use HSX aliases (`get/post/put/patch/delete`, `target`, `swap`,
@@ -112,12 +115,13 @@ import {
 import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
 import { createCatalog, type GenUIWidget } from "@srdjan/hsx-widgets";
 import {
-  createConversationStore,
   createGenUIHandler,
   createGenUIRoutes,
+  createInMemoryConversationRepository,
 } from "@srdjan/hsx-genui";
 import { claudeProvider } from "@srdjan/hsx-genui/claude";
-import { createAppAgent } from "@srdjan/hsx-agent";
+import { createAppAgent, toRequest } from "@srdjan/hsx-agent";
+import type { AgentToolInvoker } from "@srdjan/hsx-agent";
 import { createMcpHandler } from "@srdjan/hsx-mcp";
 ```
 
@@ -136,12 +140,13 @@ tool calling, streamed to the browser via SSE + HTMX.
   `StreamEvent` types
 - `providers/claude.ts` - Concrete Claude adapter using raw fetch + SSE (no SDK
   dependency)
-- `handler.ts` - `createGenUIHandler()` orchestrates the AI conversation loop
-  with multi-turn tool calls
-- `conversation.ts` - Append-only `Conversation` type and in-memory
-  `ConversationStore` with LRU eviction (maxSize, TTL)
-- `components.tsx` - `createGenUIRoutes()` provides pre-built chat page, send,
-  and stream routes
+- `agent-loop.ts` - Shared provider and tool-execution loop
+- `handler.ts` - `createGenUIHandler()` exposes typed `handleTurn()` events
+- `conversation.ts` - Async `ConversationRepository` port plus an in-memory
+  adapter with branded IDs, atomic turn claims, immutable snapshots, and bounded
+  frame replay
+- `components.tsx` - `createGenUIRoutes()` provides the chat page, send route,
+  and replayable SSE stream route
 
 **GenUI Widget Catalog (packages/hsx-widgets/):**
 
@@ -149,10 +154,6 @@ tool calling, streamed to the browser via SSE + HTMX.
   (description, JSON schema, examples, category)
 - `catalog.ts` - `createCatalog()` registers widgets, generates AI tool
   definitions, renders widgets from tool calls
-- `raw-widget.ts` - Raw HTML escape hatch: validates, sanitizes via allowlist,
-  renders in closed Shadow DOM
-- `sanitize.ts` - Allowlist-based HTML sanitizer (strips disallowed tags, event
-  handlers, dangerous URI schemes)
 - `design-guidelines.ts` - `createDesignGuidelines()` and `formatForAI()` for AI
   system prompts
 - `widget-wrapper.ts` - Shared wrapping logic for SSR and catalog rendering
@@ -163,22 +164,21 @@ tool calling, streamed to the browser via SSE + HTMX.
 Lets an AI drive the application's real `hsxComponent`s (not inert widgets). A
 component is agent-callable only when it declares both `describe` and `input` in
 its `hsxComponent` options; this produces a pure-metadata `.agent` descriptor on
-the component (`{ name, description, schema, method, assert? }`). Components
-without it are invisible to the agent (opt-in by declaration).
+the component (`{ name, description, schema, method }`). Components without it
+are invisible to the agent (opt-in by declaration).
 
 - `hsx-component.ts` (in `@srdjan/hsx`) - `describe`/`input`/`agentName` options
   and the derived `.agent` descriptor (`AgentDescriptor`, `AgentInputSchema`)
-- `component-tools.ts` - `componentsToTools()` derives AI tool definitions from
-  `.agent` descriptors (mirrors `widgetToToolDefinition`)
+- `registry.ts` - `createAgentRegistry()` compiles schemas with Ajv's JSON
+  Schema 2020-12 validator, rejects invalid schemas at construction, and
+  validates each tool call before effects
 - `request-build.ts` - `toRequest()` splits tool-call args into path params vs
-  body, synthesizes a `Request` that drives the component's own `handle()`
-- `app-agent.ts` - `createAppAgent()` runs the multi-turn loop (a near-copy of
-  `createGenUIHandler`); each tool call invokes the real component, streams the
-  rendered HTML to the browser, and feeds it back to the model as its
-  observation. `AppAgent` is structurally a `GenUIHandler`, so it drops into
-  `createGenUIRoutes` directly
+  body and uses the originating request only for its URL origin
+- `app-agent.ts` - `createAppAgent()` adapts the shared loop to real components.
+  It requires `invokeTool`, the application's authorization and execution
+  boundary, and exposes `handleTurn()` for `createGenUIRoutes`
 - `types.ts` - `AgentComponent`, the structural subset of `HsxComponent` the
-  runner needs (no `any`; `build`/`handle` are bivariant method signatures)
+  runner needs, plus `AgentToolInvoker` and private error-reporting types
 
 The `examples/todos-copilot/` example wires this end to end: the same mutating
 components serve the human form and the agent, and render the list with
@@ -187,15 +187,17 @@ path. It also mounts `/mcp` so external MCP clients drive the same components.
 
 **MCP Server (packages/hsx-mcp/):**
 
-`createMcpHandler({ components, basePath?, serverName?, serverVersion?,
-instructions?, origin?, observationCap?, authorize?, bearerToken?,
-allowedOrigins?, manifest? })`
+`createMcpHandler({ components, invokeTool, basePath?, serverName?,
+serverVersion?, instructions?, observationCap?, reportError?, authorize?,
+bearerToken?, allowedOrigins?, manifest? })`
 returns `{ tools, handle(req) }`; `handle` returns `null` when the path does not
-match (mounts like the lens). Tools come from `componentsToTools()`; execution
-goes through `toRequest()` + `component.handle()`; tool results carry
-`HTTP <status>` plus the capped rendered HTML. Passing a lens manifest exposes
-it as MCP resource `hsx://manifest`. Tools mutate real app state - never mount
-publicly without `authorize` or `bearerToken`. Connect with
+match. The shared Ajv registry validates every call before the required
+application-owned `invokeTool` boundary. Passing a lens manifest exposes it as
+MCP resource `hsx://manifest`. The HTTP boundary accepts exactly `2025-11-25`,
+`2025-06-18`, and `2025-03-26`; a missing `MCP-Protocol-Version` defaults to
+`2025-03-26`, while invalid or unsupported values return HTTP 400 before
+dispatch. Tools mutate real app state - never mount publicly without `authorize`
+or `bearerToken`. Connect with
 `claude mcp add --transport http <name> http://localhost:8000/mcp`.
 
 ## Key Patterns
@@ -213,7 +215,7 @@ const TodoList = hsxComponent("/todos", {
   render: ({ todos }) => <ul>...</ul>,
 });
 
-<form post={TodoList}>...</form>  // → hx-post="/todos"
+<form post={TodoList.bind()}>...</form>  // → hx-post="/todos"
 ```
 
 ### Low-Level API Style
@@ -221,8 +223,8 @@ const TodoList = hsxComponent("/todos", {
 Manual `route()` definitions, separate handlers. For simple cases or learning:
 
 ```ts
-const routes = { todos: route("/todos", () => "/todos") };
-<form post={routes.todos}>...</form>; // → hx-post="/todos"
+const routes = { todos: route("/todos") };
+<form post={routes.todos.bind()}>...</form>; // → hx-post="/todos"
 ```
 
 ### Shared Patterns

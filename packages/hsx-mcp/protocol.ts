@@ -7,9 +7,8 @@
  * behind capabilities this server does not declare, so a conforming client
  * never asks for it; unknown methods get -32601.
  *
- * Tool calls drive the app's real components: toRequest() synthesizes the
- * same Request a human's HTMX interaction would produce, the component's own
- * handle() serves it, and the rendered HTML comes back as the tool result -
+ * Tool calls cross an application-owned invoker that authorizes and executes
+ * validated arguments. The rendered HTML comes back as the tool result, so
  * the agent observes the same hypermedia a human sees.
  *
  * @module protocol
@@ -17,8 +16,10 @@
 
 import {
   type AgentComponent,
-  componentsToTools,
-  toRequest,
+  type AgentErrorReporter,
+  type AgentRegistry,
+  type AgentToolInvoker,
+  createAgentRegistry,
 } from "@srdjan/hsx-agent";
 import type { ToolDefinition } from "@srdjan/hsx-widgets";
 import {
@@ -30,6 +31,11 @@ import {
   rpcError,
   rpcOk,
 } from "./jsonrpc.ts";
+import {
+  isSupportedProtocolVersion,
+  MCP_SERVER_VERSION,
+  SUPPORTED_PROTOCOL_VERSIONS,
+} from "./versions.ts";
 
 // =============================================================================
 // Context
@@ -38,7 +44,8 @@ import {
 /** Inputs the dispatcher needs; resolved once at handler creation. */
 export type ProtocolOptions = {
   readonly components: ReadonlyArray<AgentComponent>;
-  readonly origin?: string;
+  readonly invokeTool: AgentToolInvoker;
+  readonly reportError?: AgentErrorReporter;
   readonly observationCap?: number;
   readonly serverName?: string;
   readonly serverVersion?: string;
@@ -49,8 +56,9 @@ export type ProtocolOptions = {
 /** Resolved dispatch context. */
 export type ProtocolContext = {
   readonly tools: ReadonlyArray<ToolDefinition>;
-  readonly byName: ReadonlyMap<string, AgentComponent>;
-  readonly origin: string;
+  readonly registry: AgentRegistry;
+  readonly invokeTool: AgentToolInvoker;
+  readonly reportError?: AgentErrorReporter;
   readonly observationCap: number;
   readonly serverName: string;
   readonly serverVersion: string;
@@ -62,18 +70,15 @@ export type ProtocolContext = {
 export function createProtocolContext(
   options: ProtocolOptions,
 ): ProtocolContext {
-  const tools = componentsToTools(options.components);
-  const byName = new Map<string, AgentComponent>();
-  for (const component of options.components) {
-    if (component.agent) byName.set(component.agent.name, component);
-  }
+  const registry = createAgentRegistry(options.components);
   return {
-    tools,
-    byName,
-    origin: options.origin ?? "http://localhost",
+    tools: registry.tools,
+    registry,
+    invokeTool: options.invokeTool,
+    reportError: options.reportError,
     observationCap: options.observationCap ?? 4096,
     serverName: options.serverName ?? "hsx-mcp",
-    serverVersion: options.serverVersion ?? "0.1.0",
+    serverVersion: options.serverVersion ?? MCP_SERVER_VERSION,
     instructions: options.instructions,
     manifest: options.manifest,
   };
@@ -83,12 +88,6 @@ export function createProtocolContext(
 // Dispatch
 // =============================================================================
 
-/** Newest first. Echo the client's version when supported, else reply newest. */
-const SUPPORTED_PROTOCOL_VERSIONS: readonly string[] = [
-  "2025-06-18",
-  "2025-03-26",
-];
-
 const MANIFEST_URI = "hsx://manifest";
 
 /** Answer one JSON-RPC request with a JSON-RPC response envelope. */
@@ -97,6 +96,7 @@ export async function dispatch(
   id: JsonRpcId,
   method: string,
   params: Record<string, unknown>,
+  sourceRequest: Request,
 ): Promise<Record<string, unknown>> {
   switch (method) {
     case "initialize":
@@ -112,7 +112,7 @@ export async function dispatch(
         })),
       });
     case "tools/call":
-      return await callTool(ctx, id, params);
+      return await callTool(ctx, id, params, sourceRequest);
     case "resources/list":
       return rpcOk(id, { resources: listResources(ctx) });
     case "resources/read":
@@ -133,7 +133,7 @@ function initializeResult(
   const requested = typeof params.protocolVersion === "string"
     ? params.protocolVersion
     : "";
-  const protocolVersion = SUPPORTED_PROTOCOL_VERSIONS.includes(requested)
+  const protocolVersion = isSupportedProtocolVersion(requested)
     ? requested
     : SUPPORTED_PROTOCOL_VERSIONS[0];
 
@@ -161,6 +161,7 @@ async function callTool(
   ctx: ProtocolContext,
   id: JsonRpcId,
   params: Record<string, unknown>,
+  sourceRequest: Request,
 ): Promise<Record<string, unknown>> {
   const name = params.name;
   if (typeof name !== "string") {
@@ -178,14 +179,23 @@ async function callTool(
       "tools/call `arguments` must be an object",
     );
   }
-  const component = ctx.byName.get(name);
-  if (!component) {
-    return rpcError(id, JSONRPC_INVALID_PARAMS, `Unknown tool: ${name}`);
+  const resolution = ctx.registry.resolve(name, args ?? {});
+  if (resolution.tag === "unknown_tool") {
+    return rpcError(id, JSONRPC_INVALID_PARAMS, "Unknown tool");
+  }
+  if (resolution.tag === "invalid_arguments") {
+    return rpcOk(id, {
+      content: [{ type: "text", text: "Tool arguments are invalid." }],
+      isError: true,
+    });
   }
 
   try {
-    const request = toRequest(component, args ?? {}, ctx.origin);
-    const response = await component.handle(request);
+    const response = await ctx.invokeTool({
+      args: resolution.args,
+      component: resolution.component,
+      sourceRequest,
+    });
     const html = await response.text();
     const result: Record<string, unknown> = {
       content: [{
@@ -198,12 +208,22 @@ async function callTool(
     if (response.status >= 400) result.isError = true;
     return rpcOk(id, result);
   } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
+    reportFailure(ctx.reportError, error);
     return rpcOk(id, {
-      content: [{ type: "text", text: `Error: ${msg}` }],
+      content: [{ type: "text", text: "Tool call failed." }],
       isError: true,
     });
   }
+}
+
+function reportFailure(
+  reporter: AgentErrorReporter | undefined,
+  cause: unknown,
+): void {
+  if (!reporter) return;
+  try {
+    void Promise.resolve(reporter(cause)).catch(() => {});
+  } catch { /* reporters cannot change public behavior */ }
 }
 
 function listResources(ctx: ProtocolContext): Array<Record<string, unknown>> {

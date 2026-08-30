@@ -1,0 +1,466 @@
+import {
+  assertEquals,
+  assertInstanceOf,
+  assertStringIncludes,
+  assertThrows,
+} from "@std/assert";
+import type { Message, StreamEvent } from "../provider.ts";
+import { createClaudeCodecState, decodeClaudeStream } from "./claude-codec.ts";
+import {
+  ClaudeProtocolError,
+  claudeProvider,
+  ClaudeProviderError,
+} from "./claude.ts";
+
+const encode = (value: string): Uint8Array => new TextEncoder().encode(value);
+
+const responseFromChunks = (
+  chunks: ReadonlyArray<Uint8Array>,
+): Response =>
+  new Response(
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(chunk);
+        controller.close();
+      },
+    }),
+    { status: 200 },
+  );
+
+const collect = async (
+  chunks: ReadonlyArray<Uint8Array>,
+): Promise<ReadonlyArray<StreamEvent>> => {
+  const provider = claudeProvider({
+    getEnv: () => "test-key",
+    fetch: () => Promise.resolve(responseFromChunks(chunks)),
+  });
+  const events: StreamEvent[] = [];
+  for await (const event of provider.stream([], [])) events.push(event);
+  return events;
+};
+
+const frame = (value: Record<string, unknown>, newline = "\n"): string =>
+  `data: ${JSON.stringify(value)}${newline}${newline}`;
+
+const fixture = (newline = "\n"): string =>
+  [
+    `data: {"type":${newline}data: "message_start","message":{}}${newline}${newline}`,
+    frame({
+      type: "content_block_start",
+      index: 0,
+      content_block: { type: "text", text: "" },
+    }, newline),
+    frame({
+      type: "content_block_delta",
+      index: 0,
+      delta: { type: "text_delta", text: "Héj 🌍" },
+    }, newline),
+    frame({ type: "content_block_stop", index: 0 }, newline),
+    frame({
+      type: "content_block_start",
+      index: 1,
+      content_block: { type: "tool_use", id: "a", name: "first", input: {} },
+    }, newline),
+    frame({
+      type: "content_block_start",
+      index: 2,
+      content_block: { type: "tool_use", id: "b", name: "second", input: {} },
+    }, newline),
+    frame({
+      type: "content_block_delta",
+      index: 2,
+      delta: { type: "input_json_delta", partial_json: '{"n":2}' },
+    }, newline),
+    frame({
+      type: "content_block_delta",
+      index: 1,
+      delta: { type: "input_json_delta", partial_json: '{"n":1}' },
+    }, newline),
+    frame({ type: "content_block_stop", index: 2 }, newline),
+    frame({ type: "content_block_stop", index: 1 }, newline),
+    `data: {"type":"message_stop"}`,
+  ].join("");
+
+const expected: ReadonlyArray<StreamEvent> = [
+  { tag: "text", content: "Héj 🌍" },
+  {
+    tag: "tool_call",
+    call: { id: "b", name: "second", arguments: { n: 2 } },
+  },
+  {
+    tag: "tool_call",
+    call: { id: "a", name: "first", arguments: { n: 1 } },
+  },
+  { tag: "done" },
+];
+
+Deno.test("claudeProvider survives every two-part byte partition and split UTF-8", async () => {
+  const bytes = encode(fixture());
+  for (let split = 0; split <= bytes.length; split++) {
+    assertEquals(
+      await collect([bytes.slice(0, split), bytes.slice(split)]),
+      expected,
+      `partition ${split}`,
+    );
+  }
+  assertEquals(
+    await collect([...bytes].map((byte) => Uint8Array.of(byte))),
+    expected,
+  );
+});
+
+Deno.test("claudeProvider accepts LF, CRLF, and CR SSE lines with EOF flush", async () => {
+  for (const newline of ["\n", "\r\n", "\r"]) {
+    assertEquals(await collect([encode(fixture(newline))]), expected);
+  }
+});
+
+Deno.test("claudeProvider cancels and unlocks a body after message_stop", async () => {
+  let cancellations = 0;
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encode([
+        frame({ type: "message_start", message: {} }),
+        frame({ type: "message_stop" }),
+      ].join("")));
+    },
+    cancel() {
+      cancellations++;
+    },
+  });
+  const provider = claudeProvider({
+    apiKey: "key",
+    fetch: () => Promise.resolve(new Response(body)),
+  });
+
+  for await (const event of provider.stream([], [])) {
+    if (event.tag === "done") break;
+  }
+
+  assertEquals(cancellations, 1);
+  assertEquals(body.locked, false);
+});
+
+const assertProtocolFailure = async (
+  source: string,
+  code: ClaudeProtocolError["code"],
+): Promise<void> => {
+  try {
+    await collect([encode(source)]);
+    throw new Error("Expected a protocol failure.");
+  } catch (error) {
+    assertInstanceOf(error, ClaudeProtocolError);
+    assertEquals(error.code, code);
+  }
+};
+
+Deno.test("claudeProvider rejects malformed events and illegal transitions", async () => {
+  await assertProtocolFailure("data: {\n\n", "malformed_sse");
+  await assertProtocolFailure(
+    frame({
+      type: "content_block_delta",
+      index: 0,
+      delta: { type: "text_delta", text: "bad" },
+    }),
+    "invalid_transition",
+  );
+});
+
+Deno.test("Claude codec rejects malformed fields and every illegal lifecycle transition", async () => {
+  const started = frame({ type: "message_start", message: {} });
+  const textStart = frame({
+    type: "content_block_start",
+    index: 0,
+    content_block: { type: "text", text: "" },
+  });
+  const toolStart = frame({
+    type: "content_block_start",
+    index: 0,
+    content_block: { type: "tool_use", id: "call", name: "save", input: {} },
+  });
+  const cases: ReadonlyArray<readonly [string, ClaudeProtocolError["code"]]> = [
+    ["data: []\n\n", "invalid_event"],
+    [frame({ type: 1 }), "invalid_event"],
+    [frame({ type: "message_start", message: [] }), "invalid_event"],
+    [
+      started + frame({ type: "message_start", message: {} }),
+      "invalid_transition",
+    ],
+    [
+      frame({ type: "content_block_start", index: 0, content_block: {} }),
+      "invalid_transition",
+    ],
+    [
+      started +
+      frame({ type: "content_block_start", index: -1, content_block: {} }),
+      "invalid_event",
+    ],
+    [started + textStart + textStart, "invalid_transition"],
+    [
+      started + frame({
+        type: "content_block_start",
+        index: 0,
+        content_block: { type: "unsupported" },
+      }),
+      "invalid_event",
+    ],
+    [
+      frame({ type: "content_block_delta", index: 0, delta: {} }),
+      "invalid_transition",
+    ],
+    [
+      started + frame({ type: "content_block_delta", index: 0, delta: {} }),
+      "invalid_transition",
+    ],
+    [
+      started + textStart + frame({
+        type: "content_block_delta",
+        index: 0,
+        delta: { type: "input_json_delta", partial_json: "{}" },
+      }),
+      "invalid_transition",
+    ],
+    [frame({ type: "content_block_stop", index: 0 }), "invalid_transition"],
+    [
+      started + frame({ type: "content_block_stop", index: 0 }),
+      "invalid_transition",
+    ],
+    [frame({ type: "message_delta", delta: {} }), "invalid_transition"],
+    [frame({ type: "message_stop" }), "invalid_transition"],
+    [
+      started + textStart + frame({ type: "message_stop" }),
+      "invalid_transition",
+    ],
+    [started + frame({ type: "something_new" }), "invalid_event"],
+    [
+      started + frame({ type: "message_stop" }) + frame({ type: "ping" }),
+      "invalid_transition",
+    ],
+    [
+      started + toolStart + frame({
+        type: "content_block_delta",
+        index: 0,
+        delta: { type: "input_json_delta", partial_json: "[]" },
+      }) + frame({ type: "content_block_stop", index: 0 }),
+      "invalid_tool_arguments",
+    ],
+  ];
+
+  for (const [source, code] of cases) {
+    await assertProtocolFailure(source, code);
+  }
+});
+
+Deno.test("Claude codec accepts comments, metadata, pings, and initial tool input", () => {
+  const source = [
+    ": keepalive\n",
+    "event: message\n",
+    "\n",
+    frame({ type: "message_start", message: {} }),
+    frame({ type: "ping" }),
+    frame({
+      type: "content_block_start",
+      index: 0,
+      content_block: {
+        type: "tool_use",
+        id: "initial",
+        name: "save",
+        input: { preserved: true },
+      },
+    }),
+    frame({ type: "content_block_stop", index: 0 }),
+    frame({ type: "message_delta", delta: {} }),
+    frame({ type: "message_stop" }),
+  ].join("");
+
+  const result = decodeClaudeStream(createClaudeCodecState(), source, true);
+
+  assertEquals(result.events, [
+    {
+      tag: "tool_call",
+      call: {
+        id: "initial",
+        name: "save",
+        arguments: { preserved: true },
+      },
+    },
+    { tag: "done" },
+  ]);
+});
+
+Deno.test("Claude codec carries a trailing CR into the next chunk", () => {
+  const first = decodeClaudeStream(createClaudeCodecState(), "data: {\r");
+  assertEquals(first.state.lineBuffer, "data: {\r");
+  try {
+    decodeClaudeStream(first.state, "\n", true);
+    throw new Error("Expected malformed SSE.");
+  } catch (error) {
+    assertInstanceOf(error, ClaudeProtocolError);
+    assertEquals(error.code, "malformed_sse");
+  }
+});
+
+Deno.test("claudeProvider rejects malformed tool arguments and truncated EOF", async () => {
+  const invalidTool = [
+    frame({ type: "message_start", message: {} }),
+    frame({
+      type: "content_block_start",
+      index: 0,
+      content_block: { type: "tool_use", id: "a", name: "tool", input: {} },
+    }),
+    frame({
+      type: "content_block_delta",
+      index: 0,
+      delta: { type: "input_json_delta", partial_json: "{" },
+    }),
+    frame({ type: "content_block_stop", index: 0 }),
+  ].join("");
+  await assertProtocolFailure(invalidTool, "invalid_tool_arguments");
+  await assertProtocolFailure(
+    frame({ type: "message_start", message: {} }),
+    "truncated_stream",
+  );
+});
+
+Deno.test("claudeProvider injects capabilities and preserves transcript arguments", async () => {
+  let request: Request | undefined;
+  const provider = claudeProvider({
+    getEnv(name) {
+      assertEquals(name, "ANTHROPIC_API_KEY");
+      return "capability-key";
+    },
+    fetch(input, init) {
+      request = new Request(input, init);
+      return Promise.resolve(responseFromChunks([encode(fixture())]));
+    },
+  });
+  const messages: ReadonlyArray<Message> = [{
+    role: "assistant",
+    content: "using tool",
+    toolCalls: [{ id: "original", name: "save", arguments: { value: 42 } }],
+  }];
+  for await (const _event of provider.stream(messages, [])) { /* consume */ }
+
+  assertEquals(request?.headers.get("x-api-key"), "capability-key");
+  const body = JSON.parse(await request!.text());
+  assertEquals(body.messages[0].content[1].input, { value: 42 });
+});
+
+Deno.test("claudeProvider converts every transcript role and tool definition", async () => {
+  let body: Record<string, unknown> | undefined;
+  const provider = claudeProvider({
+    apiKey: "key",
+    model: "chosen-model",
+    maxTokens: 123,
+    baseUrl: "https://claude.example.test",
+    fetch(input, init) {
+      assertEquals(input, "https://claude.example.test/v1/messages");
+      body = JSON.parse(String(init?.body));
+      return Promise.resolve(responseFromChunks([encode(fixture())]));
+    },
+  });
+  const messages: ReadonlyArray<Message> = [
+    { role: "system", content: "System policy" },
+    { role: "user", content: "Please save" },
+    { role: "assistant", content: "Plain answer" },
+    {
+      role: "assistant",
+      content: "Calling save",
+      toolCalls: [{ id: "call-1", name: "save", arguments: { n: 1 } }],
+    },
+    { role: "tool_result", toolCallId: "call-1", content: "saved" },
+  ];
+  const tools = [{
+    name: "save",
+    description: "Save a value.",
+    parameters: { type: "object" },
+  }];
+
+  for await (const _event of provider.stream(messages, tools)) { /* consume */ }
+
+  assertEquals(body, {
+    model: "chosen-model",
+    max_tokens: 123,
+    messages: [
+      { role: "user", content: "Please save" },
+      { role: "assistant", content: "Plain answer" },
+      {
+        role: "assistant",
+        content: [
+          { type: "text", text: "Calling save" },
+          { type: "tool_use", id: "call-1", name: "save", input: { n: 1 } },
+        ],
+      },
+      {
+        role: "user",
+        content: [{
+          type: "tool_result",
+          tool_use_id: "call-1",
+          content: "saved",
+        }],
+      },
+    ],
+    stream: true,
+    system: "System policy",
+    tools: [{
+      name: "save",
+      description: "Save a value.",
+      input_schema: { type: "object" },
+    }],
+  });
+});
+
+Deno.test("claudeProvider rejects missing credentials and a missing response body", async () => {
+  assertThrows(
+    () => claudeProvider({ getEnv: () => undefined }),
+    ClaudeProviderError,
+    "Anthropic API key is required",
+  );
+
+  const provider = claudeProvider({
+    apiKey: "key",
+    fetch: () => Promise.resolve(new Response(null, { status: 200 })),
+  });
+  try {
+    for await (const _event of provider.stream([], [])) { /* consume */ }
+    throw new Error("Expected missing body failure.");
+  } catch (error) {
+    assertInstanceOf(error, ClaudeProviderError);
+    assertEquals(error.code, "missing_body");
+  }
+});
+
+Deno.test("claudeProvider failures never include response bodies or credentials", async () => {
+  const secret = "super-secret-credential";
+  const provider = claudeProvider({
+    apiKey: secret,
+    fetch: () =>
+      Promise.resolve(new Response(`body ${secret}`, { status: 401 })),
+  });
+  try {
+    for await (const _event of provider.stream([], [])) { /* consume */ }
+    throw new Error("Expected provider failure.");
+  } catch (error) {
+    assertInstanceOf(error, ClaudeProviderError);
+    assertEquals(error.code, "http_failure");
+    assertStringIncludes(error.message, "401");
+    assertEquals(error.message.includes(secret), false);
+    assertEquals(error.message.includes("body"), false);
+  }
+
+  const transportProvider = claudeProvider({
+    apiKey: secret,
+    fetch: () => Promise.reject(new Error(`transport ${secret}`)),
+  });
+  try {
+    for await (const _event of transportProvider.stream([], [])) {
+      /* consume */
+    }
+    throw new Error("Expected transport failure.");
+  } catch (error) {
+    assertInstanceOf(error, ClaudeProviderError);
+    assertEquals(error.code, "transport_failure");
+    assertEquals(error.message.includes(secret), false);
+    assertEquals(error.cause, undefined);
+  }
+});

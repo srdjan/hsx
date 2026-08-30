@@ -42,12 +42,17 @@ export function hsxPage(): never {
 // Type re-exports (types are erased at compile time, these are for completeness)
 export type Renderable = unknown;
 export type VNode = unknown;
-export type Route<_P extends string, _Params = unknown> = {
+export type BoundRoute<_P extends string = string> = {
+  readonly tag: "bound-route";
+  readonly template: _P;
+  readonly path: string;
+};
+export type Route<_P extends string> = {
   path: _P;
-  build: (params: _Params) => string;
+  bind: (...args: unknown[]) => BoundRoute<_P>;
+  match: (pathname: string) => Record<string, string> | null;
 };
 export type HsxComponent<
   _P extends string,
-  _Params = unknown,
   _Props = unknown,
 > = unknown;

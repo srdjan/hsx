@@ -5,8 +5,9 @@
  * Run with: deno test --allow-read packages/hsx/render.test.ts
  */
 
+import { DOMParser } from "@b-fuze/deno-dom";
 import { assertEquals, assertThrows } from "@std/assert";
-import { Fragment, renderHtml } from "./mod.ts";
+import { Fragment, render, renderHtml } from "./mod.ts";
 import { jsx } from "./jsx-runtime.ts";
 
 // =============================================================================
@@ -31,6 +32,94 @@ Deno.test("escapes HTML entities in attribute values", () => {
     html,
     '<div title="&quot;&gt;&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;"></div>',
   );
+});
+
+Deno.test("invalid attribute names cannot create parsed event handlers", () => {
+  assertThrows(
+    () =>
+      renderHtml(
+        jsx("div", { 'title" onmouseover="alert(1)': "injected" }),
+      ),
+    TypeError,
+    "Invalid HTML attribute name",
+  );
+
+  const html = renderHtml(jsx("div", {
+    "custom-attribute": "safe",
+    "data-state": "ready",
+    "aria-live": "polite",
+  }));
+  const document = new DOMParser().parseFromString(html, "text/html");
+  const element = document?.querySelector("div");
+
+  assertEquals(element?.getAttribute("onmouseover"), null);
+  assertEquals(element?.getAttribute("custom-attribute"), "safe");
+});
+
+Deno.test("invalid element names cannot create parsed event handlers", () => {
+  const malicious = 'div><img src=x onerror="alert(1)"><div';
+
+  assertThrows(
+    () => renderHtml(jsx(malicious, { children: "unsafe" })),
+    TypeError,
+    "Invalid HTML element name",
+  );
+});
+
+Deno.test("inherited props are not rendered as attributes", () => {
+  const props = Object.create({
+    onmouseover: "globalThis.compromised = true",
+  }) as Record<string, unknown>;
+  props.children = "safe";
+
+  const html = renderHtml(jsx("div", props));
+  const document = new DOMParser().parseFromString(html, "text/html");
+
+  assertEquals(html, "<div>safe</div>");
+  assertEquals(
+    document?.querySelector("div")?.getAttribute("onmouseover"),
+    null,
+  );
+});
+
+Deno.test("inline event-handler attributes cannot create executable DOM", () => {
+  for (
+    const props of [
+      { onmouseover: "globalThis.compromised = true", children: "unsafe" },
+      {
+        ...{ ONCLICK: "globalThis.compromised = true" },
+        children: "unsafe",
+      },
+    ]
+  ) {
+    assertThrows(
+      () => renderHtml(jsx("div", props)),
+      TypeError,
+      "Inline event-handler attributes are not supported",
+    );
+  }
+});
+
+Deno.test("render preserves every HeadersInit form and explicit content type", () => {
+  const cases: readonly HeadersInit[] = [
+    { "x-source": "record" },
+    [["x-source", "tuples"]],
+    new Headers({ "x-source": "headers" }),
+  ];
+
+  for (const headers of cases) {
+    const response = render(jsx("p", { children: "ok" }), { headers });
+    assertEquals(response.headers.get("x-source") !== null, true);
+    assertEquals(
+      response.headers.get("content-type"),
+      "text/html; charset=utf-8",
+    );
+  }
+
+  const response = render(jsx("p", { children: "ok" }), {
+    headers: new Headers({ "content-type": "application/xhtml+xml" }),
+  });
+  assertEquals(response.headers.get("content-type"), "application/xhtml+xml");
 });
 
 Deno.test("escapes ampersands correctly", () => {
@@ -456,6 +545,17 @@ Deno.test("normalizes sseConnect attribute to data-hsx-sse-connect", () => {
 Deno.test("normalizes sseSwap attribute to data-hsx-sse-swap", () => {
   const html = renderHtml(jsx("div", { sseSwap: "message" }));
   assertEquals(html, '<div data-hsx-sse-swap="message"></div>');
+});
+
+Deno.test("normalizes sseResume as an explicit bus capability", () => {
+  assertEquals(
+    renderHtml(jsx("div", { sseConnect: "/events", sseResume: true })),
+    '<div data-hsx-sse-connect="/events" data-hsx-sse-resume></div>',
+  );
+  assertEquals(
+    renderHtml(jsx("div", { sseConnect: "/events", sseResume: false })),
+    '<div data-hsx-sse-connect="/events"></div>',
+  );
 });
 
 Deno.test("sseConnect injects the bus runtime, not the HTMX script", () => {

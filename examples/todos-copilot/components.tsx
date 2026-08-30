@@ -13,6 +13,7 @@
 
 import { hsxComponent } from "@srdjan/hsx";
 import type { Renderable } from "@srdjan/hsx";
+import { GenUIConversationField } from "@srdjan/hsx-genui";
 
 // =============================================================================
 // In-memory domain (module state, like the todos example)
@@ -40,27 +41,6 @@ function clearDone(): void {
 }
 
 // =============================================================================
-// Input guards (read `unknown` without `any` or assertions)
-// =============================================================================
-
-function readString(raw: unknown, key: string): string | undefined {
-  if (typeof raw !== "object" || raw === null) return undefined;
-  const value: unknown = Reflect.get(raw, key);
-  return typeof value === "string" ? value : undefined;
-}
-
-function assertText(raw: unknown): void {
-  const text = readString(raw, "text");
-  if (!text || !text.trim()) {
-    throw new Error("A non-empty 'text' field is required.");
-  }
-}
-
-function assertId(raw: unknown): void {
-  if (!readString(raw, "id")) throw new Error("An 'id' field is required.");
-}
-
-// =============================================================================
 // View - the canonical list, always rendered as an out-of-band swap
 // =============================================================================
 
@@ -74,7 +54,7 @@ export function TodoListView(): Renderable {
             <button
               type="button"
               class="toggle"
-              post={ToggleTodo.build({ id: t.id })}
+              post={ToggleTodo.bind({ id: t.id })}
               swap="none"
             >
               toggle
@@ -102,7 +82,6 @@ export const AddTodo = hsxComponent("/todos", {
       },
       required: ["text"],
     },
-    assert: assertText,
   },
   async handler(req) {
     const form = await req.formData();
@@ -124,7 +103,6 @@ export const ToggleTodo = hsxComponent("/todos/:id/toggle", {
       },
       required: ["id"],
     },
-    assert: assertId,
   },
   handler(_req, params) {
     toggleTodo(String(params.id));
@@ -137,7 +115,9 @@ export const ClearDone = hsxComponent("/todos/clear", {
   methods: ["POST"],
   agentName: "clear_done",
   describe: "Remove every todo that is marked done.",
-  input: { schema: { type: "object", properties: {} }, assert: () => {} },
+  input: {
+    schema: { type: "object", properties: {}, additionalProperties: false },
+  },
   handler() {
     clearDone();
     return {};
@@ -163,6 +143,7 @@ export function CopilotPanel(): Renderable {
         target="#genui-messages"
         swap="beforeend"
       >
+        <GenUIConversationField />
         <input
           class="copilot-input"
           type="text"

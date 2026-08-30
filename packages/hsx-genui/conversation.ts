@@ -1,129 +1,673 @@
-/**
- * Conversation State - In-memory conversation management.
- *
- * Provides an append-only conversation model and an in-memory store
- * with configurable max size and TTL eviction.
- *
- * @module conversation
- */
+/** Durable conversation repository port and in-memory adapter. */
 
-import type { Message } from "./provider.ts";
+import type { Message, ToolCall } from "./provider.ts";
 
-// =============================================================================
-// Types
-// =============================================================================
+declare const conversationIdBrand: unique symbol;
+declare const turnIdBrand: unique symbol;
 
-/** An append-only conversation with message history. */
-export type Conversation = {
+export type ConversationId = string & {
+  readonly [conversationIdBrand]: "ConversationId";
+};
+export type TurnId = string & { readonly [turnIdBrand]: "TurnId" };
+
+const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._~-]{0,127}$/;
+
+const asId = <Id extends string>(value: string, label: string): Id => {
+  if (!ID_PATTERN.test(value)) throw new TypeError(`Invalid ${label}.`);
+  return value as Id;
+};
+
+export const asConversationId = (value: string): ConversationId =>
+  asId<ConversationId>(value, "conversation ID");
+
+export const asTurnId = (value: string): TurnId =>
+  asId<TurnId>(value, "turn ID");
+
+export const parseConversationId = (
+  value: string,
+): ConversationId | undefined =>
+  ID_PATTERN.test(value) ? value as ConversationId : undefined;
+
+export const parseTurnId = (value: string): TurnId | undefined =>
+  ID_PATTERN.test(value) ? value as TurnId : undefined;
+
+export type TurnState =
+  | { readonly tag: "pending" }
+  | { readonly tag: "running"; readonly claimedAt: number }
+  | { readonly tag: "completed"; readonly completedAt: number }
+  | { readonly tag: "failed"; readonly failedAt: number };
+
+export type StoredFrame = {
   readonly id: string;
+  readonly sequence: number;
+  readonly event: string;
+  readonly data: string;
+  readonly createdAt: number;
+};
+
+export type Turn = {
+  readonly id: TurnId;
+  readonly conversationId: ConversationId;
+  readonly userMessageIndex: number;
+  readonly state: TurnState;
+  readonly frames: ReadonlyArray<StoredFrame>;
+  readonly createdAt: number;
+  readonly updatedAt: number;
+};
+
+export type Conversation = {
+  readonly id: ConversationId;
   readonly messages: ReadonlyArray<Message>;
-  readonly append: (message: Message) => Conversation;
+  readonly turns: ReadonlyArray<Turn>;
+  readonly createdAt: number;
+  readonly updatedAt: number;
 };
 
-export type ConversationStoreOptions = {
-  /** Maximum stored conversations. Oldest evicted when exceeded. Default: 1000. */
-  readonly maxSize?: number;
-  /** TTL in milliseconds. Conversations expire after last access. Default: 1800000 (30 min). */
-  readonly ttlMs?: number;
+export type TurnLookup = {
+  readonly conversation: Conversation;
+  readonly turn: Turn;
 };
 
-export type ConversationStore = {
-  readonly get: (id: string) => Conversation | undefined;
-  readonly set: (id: string, conversation: Conversation) => void;
-  readonly delete: (id: string) => void;
+export type TurnClaim =
+  | ({ readonly tag: "claimed" } & TurnLookup)
+  | ({ readonly tag: "existing" } & TurnLookup)
+  | { readonly tag: "not_found" };
+
+export type FrameDraft = {
+  readonly event: string;
+  readonly data: string;
 };
 
-// =============================================================================
-// Conversation Factory
-// =============================================================================
+export type ConversationRepository = {
+  readonly createConversation: () => Promise<Conversation>;
+  readonly getConversation: (
+    id: ConversationId,
+  ) => Promise<Conversation | undefined>;
+  readonly createTurn: (
+    conversationId: ConversationId,
+    userMessage: string,
+  ) => Promise<TurnLookup>;
+  readonly getTurn: (
+    conversationId: ConversationId,
+    turnId: TurnId,
+  ) => Promise<TurnLookup | undefined>;
+  readonly claimTurn: (
+    conversationId: ConversationId,
+    turnId: TurnId,
+  ) => Promise<TurnClaim>;
+  readonly appendTranscript: (
+    conversationId: ConversationId,
+    turnId: TurnId,
+    message: Message,
+  ) => Promise<TurnLookup>;
+  readonly appendFrame: (
+    conversationId: ConversationId,
+    turnId: TurnId,
+    frame: FrameDraft,
+  ) => Promise<StoredFrame>;
+  readonly completeTurn: (
+    conversationId: ConversationId,
+    turnId: TurnId,
+  ) => Promise<TurnLookup>;
+  readonly failTurn: (
+    conversationId: ConversationId,
+    turnId: TurnId,
+    frames?: ReadonlyArray<FrameDraft>,
+  ) => Promise<TurnLookup>;
+  readonly subscribe: (
+    conversationId: ConversationId,
+    turnId: TurnId,
+    afterSequence: number,
+  ) => Promise<AsyncIterable<StoredFrame>>;
+};
 
-/**
- * Create a conversation. Uses a mutable backing array internally
- * for O(1) append; exposes ReadonlyArray for safety.
- */
-export function createConversation(
-  id?: string,
-  messages?: ReadonlyArray<Message>,
-): Conversation {
-  const conversationId = id ?? crypto.randomUUID();
-  const msgs: Message[] = messages ? [...messages] : [];
+export type ConversationIdCapabilities = {
+  readonly conversation: () => string;
+  readonly turn: () => string;
+};
 
-  const conversation: Conversation = {
-    id: conversationId,
-    get messages(): ReadonlyArray<Message> {
-      return msgs;
-    },
-    append(message: Message): Conversation {
-      msgs.push(message);
-      return conversation;
-    },
-  };
+export type InMemoryConversationRepositoryOptions = {
+  readonly clock?: () => number;
+  readonly ids?: ConversationIdCapabilities;
+  readonly replayMaxBytes?: number;
+  readonly replayTtlMs?: number;
+  readonly subscriberQueueSize?: number;
+};
 
-  return conversation;
+export class SlowSubscriberError extends Error {
+  readonly tag = "slow_subscriber";
+
+  constructor(
+    readonly conversationId: ConversationId,
+    readonly turnId: TurnId,
+  ) {
+    super("Conversation frame subscriber fell behind.");
+    this.name = "SlowSubscriberError";
+  }
 }
 
-// =============================================================================
-// In-Memory Store
-// =============================================================================
+export class ReplayGapError extends Error {
+  readonly tag = "replay_gap";
 
-type StoreEntry = {
-  conversation: Conversation;
-  lastAccessed: number;
+  constructor(
+    readonly conversationId: ConversationId,
+    readonly turnId: TurnId,
+    readonly oldestAvailableSequence: number,
+  ) {
+    super("Conversation replay cursor is outside the retained window.");
+    this.name = "ReplayGapError";
+  }
+}
+
+export class ReplayCapacityError extends Error {
+  readonly tag = "replay_capacity";
+
+  constructor(
+    readonly conversationId: ConversationId,
+    readonly turnId: TurnId,
+  ) {
+    super("Conversation frame exceeds the replay byte budget.");
+    this.name = "ReplayCapacityError";
+  }
+}
+
+export class FutureReplayCursorError extends Error {
+  readonly tag = "future_replay_cursor";
+
+  constructor(
+    readonly conversationId: ConversationId,
+    readonly turnId: TurnId,
+    readonly newestSequence: number,
+  ) {
+    super("Conversation replay cursor is newer than the stored turn.");
+    this.name = "FutureReplayCursorError";
+  }
+}
+
+type TurnEntry = {
+  readonly id: TurnId;
+  readonly conversationId: ConversationId;
+  readonly messages: Message[];
+  state: TurnState;
+  frames: StoredFrame[];
+  frameBytes: number;
+  nextSequence: number;
+  readonly subscribers: Set<Subscriber>;
+  readonly createdAt: number;
+  updatedAt: number;
 };
 
-const DEFAULT_MAX_SIZE = 1000;
-const DEFAULT_TTL_MS = 30 * 60 * 1000; // 30 minutes
+type ConversationEntry = {
+  readonly id: ConversationId;
+  readonly turns: Map<TurnId, TurnEntry>;
+  readonly claimWaiters: Set<() => void>;
+  readonly createdAt: number;
+  updatedAt: number;
+};
 
-/**
- * Create an in-memory conversation store with max size and TTL eviction.
- *
- * - On `get()`: returns undefined if expired (lazy eviction)
- * - On `set()`: evicts oldest entry if over maxSize
- */
-export function createConversationStore(
-  options?: ConversationStoreOptions,
-): ConversationStore {
-  const maxSize = options?.maxSize ?? DEFAULT_MAX_SIZE;
-  const ttlMs = options?.ttlMs ?? DEFAULT_TTL_MS;
-  const store = new Map<string, StoreEntry>();
+type Subscriber = {
+  readonly replay: ReadonlyArray<StoredFrame>;
+  replayIndex: number;
+  readonly queue: StoredFrame[];
+  terminal: boolean;
+  closed: boolean;
+  failure?: SlowSubscriberError;
+  wake?: () => void;
+};
+
+const DEFAULT_REPLAY_MAX_BYTES = 1024 * 1024;
+const MIN_REPLAY_MAX_BYTES = 1024;
+const DEFAULT_REPLAY_TTL_MS = 30 * 60 * 1000;
+const DEFAULT_SUBSCRIBER_QUEUE_SIZE = 64;
+const encoder = new TextEncoder();
+
+const deepFreeze = <Value>(
+  value: Value,
+  seen = new WeakSet<object>(),
+): Value => {
+  if (typeof value !== "object" || value === null || seen.has(value)) {
+    return value;
+  }
+  seen.add(value);
+  for (const nested of Object.values(value)) deepFreeze(nested, seen);
+  return Object.freeze(value);
+};
+
+const freezeToolCall = (call: ToolCall): ToolCall =>
+  Object.freeze({
+    ...call,
+    arguments: deepFreeze(structuredClone(call.arguments)),
+  });
+
+const freezeMessage = (message: Message): Message => {
+  if (message.role !== "assistant" || !message.toolCalls) {
+    return Object.freeze({ ...message });
+  }
+  return Object.freeze({
+    ...message,
+    toolCalls: Object.freeze(message.toolCalls.map(freezeToolCall)),
+  });
+};
+
+const freezeState = (state: TurnState): TurnState =>
+  Object.freeze({ ...state });
+
+const snapshotTurn = (entry: TurnEntry, userMessageIndex: number): Turn =>
+  Object.freeze({
+    id: entry.id,
+    conversationId: entry.conversationId,
+    userMessageIndex,
+    state: freezeState(entry.state),
+    frames: Object.freeze(
+      entry.frames.map((frame) => Object.freeze({ ...frame })),
+    ),
+    createdAt: entry.createdAt,
+    updatedAt: entry.updatedAt,
+  });
+
+const snapshotConversation = (entry: ConversationEntry): Conversation => {
+  let userMessageIndex = 0;
+  const turns = [...entry.turns.values()].map((turn) => {
+    const snapshot = snapshotTurn(turn, userMessageIndex);
+    userMessageIndex += turn.messages.length;
+    return snapshot;
+  });
+  return Object.freeze({
+    id: entry.id,
+    messages: Object.freeze(
+      [...entry.turns.values()].flatMap((turn) =>
+        turn.messages.map(freezeMessage)
+      ),
+    ),
+    turns: Object.freeze(turns),
+    createdAt: entry.createdAt,
+    updatedAt: entry.updatedAt,
+  });
+};
+
+const messageIndexOf = (
+  conversation: ConversationEntry,
+  target: TurnEntry,
+): number => {
+  let index = 0;
+  for (const turn of conversation.turns.values()) {
+    if (turn === target) return index;
+    index += turn.messages.length;
+  }
+  throw new TypeError("Conversation turn not found.");
+};
+
+const lookupSnapshot = (
+  conversation: ConversationEntry,
+  turn: TurnEntry,
+): TurnLookup =>
+  Object.freeze({
+    conversation: snapshotConversation(conversation),
+    turn: snapshotTurn(turn, messageIndexOf(conversation, turn)),
+  });
+
+const terminal = (state: TurnState): boolean =>
+  state.tag === "completed" || state.tag === "failed";
+
+const frameSize = (frame: StoredFrame): number =>
+  encoder.encode(`${frame.id}\n${frame.event}\n${frame.data}`).byteLength;
+
+const positiveInteger = (value: number, name: string): number => {
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    throw new TypeError(`${name} must be a positive integer.`);
+  }
+  return value;
+};
+
+const integerAtLeast = (
+  value: number,
+  minimum: number,
+  name: string,
+): number => {
+  if (!Number.isSafeInteger(value) || value < minimum) {
+    throw new TypeError(`${name} must be at least ${minimum}.`);
+  }
+  return value;
+};
+
+export function createInMemoryConversationRepository(
+  options: InMemoryConversationRepositoryOptions = {},
+): ConversationRepository {
+  const clock = options.clock ?? Date.now;
+  const ids = options.ids ?? {
+    conversation: () => crypto.randomUUID(),
+    turn: () => crypto.randomUUID(),
+  };
+  const replayMaxBytes = integerAtLeast(
+    options.replayMaxBytes ?? DEFAULT_REPLAY_MAX_BYTES,
+    MIN_REPLAY_MAX_BYTES,
+    "replayMaxBytes",
+  );
+  const replayTtlMs = positiveInteger(
+    options.replayTtlMs ?? DEFAULT_REPLAY_TTL_MS,
+    "replayTtlMs",
+  );
+  const subscriberQueueSize = positiveInteger(
+    options.subscriberQueueSize ?? DEFAULT_SUBSCRIBER_QUEUE_SIZE,
+    "subscriberQueueSize",
+  );
+  const entries = new Map<ConversationId, ConversationEntry>();
+
+  const cleanup = (now: number): void => {
+    for (const [id, entry] of entries) {
+      const hasRunningTurn = [...entry.turns.values()].some((turn) =>
+        turn.state.tag === "running"
+      );
+      if (
+        !hasRunningTurn && entry.claimWaiters.size === 0 &&
+        now - entry.updatedAt > replayTtlMs
+      ) {
+        entries.delete(id);
+      }
+    }
+  };
+
+  const find = (
+    conversationId: ConversationId,
+    turnId: TurnId,
+  ): { readonly conversation: ConversationEntry; readonly turn: TurnEntry } => {
+    const conversation = entries.get(conversationId);
+    const turn = conversation?.turns.get(turnId);
+    if (!conversation || !turn) {
+      throw new TypeError("Conversation turn not found.");
+    }
+    return { conversation, turn };
+  };
+
+  const trimFrames = (turn: TurnEntry, now: number): void => {
+    const cutoff = now - replayTtlMs;
+    while (
+      turn.frames.length > 0 &&
+      (turn.frames[0].createdAt < cutoff || turn.frameBytes > replayMaxBytes)
+    ) {
+      const removed = turn.frames.shift();
+      if (removed) turn.frameBytes -= frameSize(removed);
+    }
+  };
+
+  const notifyFrame = (turn: TurnEntry, frame: StoredFrame): void => {
+    for (const subscriber of turn.subscribers) {
+      if (subscriber.closed) continue;
+      if (subscriber.queue.length >= subscriberQueueSize) {
+        subscriber.failure = new SlowSubscriberError(
+          turn.conversationId,
+          turn.id,
+        );
+        subscriber.closed = true;
+        turn.subscribers.delete(subscriber);
+        subscriber.wake?.();
+        continue;
+      }
+      subscriber.queue.push(frame);
+      subscriber.wake?.();
+    }
+  };
+
+  const notifyTerminal = (turn: TurnEntry): void => {
+    for (const subscriber of turn.subscribers) {
+      subscriber.terminal = true;
+      subscriber.wake?.();
+    }
+  };
+
+  const prepareFrames = (
+    turn: TurnEntry,
+    drafts: ReadonlyArray<FrameDraft>,
+    now: number,
+  ): ReadonlyArray<StoredFrame> =>
+    drafts.map((draft, index) => {
+      const sequence = turn.nextSequence + index;
+      const frame = Object.freeze({
+        id: `${turn.id}:${sequence}`,
+        sequence,
+        event: draft.event,
+        data: draft.data,
+        createdAt: now,
+      });
+      if (frameSize(frame) > replayMaxBytes) {
+        throw new ReplayCapacityError(turn.conversationId, turn.id);
+      }
+      return frame;
+    });
+
+  const storeFrames = (
+    turn: TurnEntry,
+    frames: ReadonlyArray<StoredFrame>,
+    now: number,
+  ): void => {
+    for (const frame of frames) {
+      turn.nextSequence++;
+      turn.frames.push(frame);
+      turn.frameBytes += frameSize(frame);
+      trimFrames(turn, now);
+      notifyFrame(turn, frame);
+    }
+  };
+
+  const wakeClaimers = (conversation: ConversationEntry): void => {
+    for (const wake of conversation.claimWaiters) wake();
+    conversation.claimWaiters.clear();
+  };
+
+  const hasNonterminalPredecessor = (
+    conversation: ConversationEntry,
+    target: TurnEntry,
+  ): boolean => {
+    for (const turn of conversation.turns.values()) {
+      if (turn === target) return false;
+      if (!terminal(turn.state)) return true;
+    }
+    return false;
+  };
 
   return {
-    get(id: string): Conversation | undefined {
-      const entry = store.get(id);
-      if (!entry) return undefined;
-
-      const now = Date.now();
-      if (now - entry.lastAccessed > ttlMs) {
-        store.delete(id);
-        return undefined;
-      }
-
-      // Re-insert to maintain access-order for LRU eviction
-      entry.lastAccessed = now;
-      store.delete(id);
-      store.set(id, entry);
-      return entry.conversation;
+    createConversation(): Promise<Conversation> {
+      const now = clock();
+      cleanup(now);
+      const id = asConversationId(ids.conversation());
+      if (entries.has(id)) throw new TypeError("Duplicate conversation ID.");
+      const entry: ConversationEntry = {
+        id,
+        turns: new Map(),
+        claimWaiters: new Set(),
+        createdAt: now,
+        updatedAt: now,
+      };
+      entries.set(id, entry);
+      return Promise.resolve(snapshotConversation(entry));
     },
 
-    set(id: string, conversation: Conversation): void {
-      // Delete first so re-insertion moves to end of Map order
-      store.delete(id);
+    getConversation(id): Promise<Conversation | undefined> {
+      cleanup(clock());
+      const entry = entries.get(id);
+      return Promise.resolve(entry ? snapshotConversation(entry) : undefined);
+    },
 
-      if (store.size >= maxSize) {
-        const oldest = store.keys().next().value;
-        if (oldest !== undefined) {
-          store.delete(oldest);
+    createTurn(conversationId, userMessage): Promise<TurnLookup> {
+      const now = clock();
+      cleanup(now);
+      const conversation = entries.get(conversationId);
+      if (!conversation) throw new TypeError("Conversation not found.");
+      const id = asTurnId(ids.turn());
+      if (conversation.turns.has(id)) throw new TypeError("Duplicate turn ID.");
+      const turn: TurnEntry = {
+        id,
+        conversationId,
+        messages: [freezeMessage({ role: "user", content: userMessage })],
+        state: { tag: "pending" },
+        frames: [],
+        frameBytes: 0,
+        nextSequence: 1,
+        subscribers: new Set(),
+        createdAt: now,
+        updatedAt: now,
+      };
+      conversation.turns.set(id, turn);
+      conversation.updatedAt = now;
+      return Promise.resolve(lookupSnapshot(conversation, turn));
+    },
+
+    getTurn(conversationId, turnId): Promise<TurnLookup | undefined> {
+      cleanup(clock());
+      const conversation = entries.get(conversationId);
+      const turn = conversation?.turns.get(turnId);
+      return Promise.resolve(
+        conversation && turn ? lookupSnapshot(conversation, turn) : undefined,
+      );
+    },
+
+    async claimTurn(conversationId, turnId): Promise<TurnClaim> {
+      while (true) {
+        const now = clock();
+        cleanup(now);
+        const conversation = entries.get(conversationId);
+        const turn = conversation?.turns.get(turnId);
+        if (!conversation || !turn) return { tag: "not_found" };
+        if (turn.state.tag !== "pending") {
+          return {
+            tag: "existing",
+            ...lookupSnapshot(conversation, turn),
+          };
         }
+        if (!hasNonterminalPredecessor(conversation, turn)) {
+          turn.state = { tag: "running", claimedAt: now };
+          turn.updatedAt = now;
+          conversation.updatedAt = now;
+          return {
+            tag: "claimed",
+            ...lookupSnapshot(conversation, turn),
+          };
+        }
+        await new Promise<void>((resolve) =>
+          conversation.claimWaiters.add(resolve)
+        );
       }
-
-      store.set(id, {
-        conversation,
-        lastAccessed: Date.now(),
-      });
     },
 
-    delete(id: string): void {
-      store.delete(id);
+    appendTranscript(conversationId, turnId, message): Promise<TurnLookup> {
+      const now = clock();
+      const { conversation, turn } = find(conversationId, turnId);
+      if (turn.state.tag !== "running") {
+        throw new TypeError(
+          "Transcript can only be appended to a running turn.",
+        );
+      }
+      turn.messages.push(freezeMessage(message));
+      conversation.updatedAt = now;
+      turn.updatedAt = now;
+      return Promise.resolve(lookupSnapshot(conversation, turn));
+    },
+
+    appendFrame(conversationId, turnId, draft): Promise<StoredFrame> {
+      const now = clock();
+      const { conversation, turn } = find(conversationId, turnId);
+      if (turn.state.tag !== "running") {
+        throw new TypeError("Frames can only be appended to a running turn.");
+      }
+      const [frame] = prepareFrames(turn, [draft], now);
+      storeFrames(turn, [frame], now);
+      turn.updatedAt = now;
+      conversation.updatedAt = now;
+      return Promise.resolve(frame);
+    },
+
+    completeTurn(conversationId, turnId): Promise<TurnLookup> {
+      const now = clock();
+      const { conversation, turn } = find(conversationId, turnId);
+      if (turn.state.tag !== "running") {
+        throw new TypeError("Only a running turn can complete.");
+      }
+      turn.state = { tag: "completed", completedAt: now };
+      turn.updatedAt = now;
+      conversation.updatedAt = now;
+      notifyTerminal(turn);
+      wakeClaimers(conversation);
+      return Promise.resolve(lookupSnapshot(conversation, turn));
+    },
+
+    failTurn(conversationId, turnId, drafts = []): Promise<TurnLookup> {
+      const now = clock();
+      const { conversation, turn } = find(conversationId, turnId);
+      if (terminal(turn.state)) {
+        throw new TypeError("Only a pending or running turn can fail.");
+      }
+      const frames = prepareFrames(turn, drafts, now);
+      storeFrames(turn, frames, now);
+      turn.state = { tag: "failed", failedAt: now };
+      turn.updatedAt = now;
+      conversation.updatedAt = now;
+      notifyTerminal(turn);
+      wakeClaimers(conversation);
+      return Promise.resolve(lookupSnapshot(conversation, turn));
+    },
+
+    subscribe(conversationId, turnId, afterSequence) {
+      if (!Number.isSafeInteger(afterSequence) || afterSequence < 0) {
+        throw new TypeError("Invalid frame cursor.");
+      }
+      const now = clock();
+      const { turn } = find(conversationId, turnId);
+      trimFrames(turn, now);
+      const newestSequence = turn.nextSequence - 1;
+      if (afterSequence > newestSequence) {
+        throw new FutureReplayCursorError(
+          conversationId,
+          turnId,
+          newestSequence,
+        );
+      }
+      const oldestAvailableSequence = turn.frames[0]?.sequence ??
+        turn.nextSequence;
+      if (afterSequence < oldestAvailableSequence - 1) {
+        throw new ReplayGapError(
+          conversationId,
+          turnId,
+          oldestAvailableSequence,
+        );
+      }
+      const subscriber: Subscriber = {
+        replay: turn.frames.filter((frame) => frame.sequence > afterSequence),
+        replayIndex: 0,
+        queue: [],
+        terminal: terminal(turn.state),
+        closed: false,
+      };
+      if (!subscriber.terminal) turn.subscribers.add(subscriber);
+
+      const iterator: AsyncIterator<StoredFrame> = {
+        async next(): Promise<IteratorResult<StoredFrame>> {
+          while (true) {
+            if (subscriber.failure) throw subscriber.failure;
+            const replay = subscriber.replay[subscriber.replayIndex];
+            if (replay) {
+              subscriber.replayIndex++;
+              return { value: replay, done: false };
+            }
+            const live = subscriber.queue.shift();
+            if (live) return { value: live, done: false };
+            if (subscriber.terminal || subscriber.closed) {
+              turn.subscribers.delete(subscriber);
+              return { value: undefined, done: true };
+            }
+            await new Promise<void>((resolve) => subscriber.wake = resolve);
+            subscriber.wake = undefined;
+          }
+        },
+        return(): Promise<IteratorResult<StoredFrame>> {
+          subscriber.closed = true;
+          turn.subscribers.delete(subscriber);
+          subscriber.wake?.();
+          return Promise.resolve({ value: undefined, done: true });
+        },
+      };
+      return Promise.resolve({
+        [Symbol.asyncIterator]: () => iterator,
+      });
     },
   };
 }

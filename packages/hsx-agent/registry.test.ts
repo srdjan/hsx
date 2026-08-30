@@ -1,0 +1,124 @@
+import { assertEquals, assertThrows } from "@std/assert";
+import { hsxComponent } from "@srdjan/hsx";
+import { createAgentRegistry } from "./registry.ts";
+
+function componentWithSchema(
+  name: string,
+  schema: Record<string, unknown>,
+) {
+  return hsxComponent(`/${name}`, {
+    methods: ["POST"],
+    agentName: name,
+    describe: `Run ${name}.`,
+    input: { schema },
+    handler: () => ({}),
+    render: () => "ok",
+  });
+}
+
+Deno.test("agent registry discovers tools and validates their arguments", () => {
+  const registry = createAgentRegistry([
+    componentWithSchema("add_todo", {
+      type: "object",
+      properties: { text: { type: "string" } },
+      required: ["text"],
+      additionalProperties: false,
+    }),
+  ]);
+
+  assertEquals(registry.tools.map((tool) => tool.name), ["add_todo"]);
+  assertEquals(registry.resolve("add_todo", { text: "milk" }).tag, "ready");
+  assertEquals(
+    registry.resolve("add_todo", { text: 42 }).tag,
+    "invalid_arguments",
+  );
+  assertEquals(
+    registry.resolve("add_todo", { text: "milk", extra: true }).tag,
+    "invalid_arguments",
+  );
+  for (const args of [null, [], "not an object"]) {
+    assertEquals(registry.resolve("add_todo", args).tag, "invalid_arguments");
+  }
+});
+
+Deno.test("agent registry ignores components that do not advertise an agent tool", () => {
+  const Plain = hsxComponent("/plain", {
+    methods: ["GET"],
+    handler: () => ({}),
+    render: () => "plain",
+  });
+
+  const registry = createAgentRegistry([Plain]);
+
+  assertEquals(registry.tools, []);
+  assertEquals(registry.resolve("get_plain", {}), {
+    tag: "unknown_tool",
+    name: "get_plain",
+  });
+});
+
+Deno.test("agent registry does not coerce, default, or remove arguments", () => {
+  const args: Record<string, unknown> = { count: "2", extra: true };
+  const registry = createAgentRegistry([
+    componentWithSchema("count", {
+      type: "object",
+      properties: {
+        count: { type: "number" },
+        label: { type: "string", default: "items" },
+      },
+      required: ["count"],
+      additionalProperties: false,
+    }),
+  ]);
+
+  assertEquals(registry.resolve("count", args).tag, "invalid_arguments");
+  assertEquals(args, { count: "2", extra: true });
+});
+
+Deno.test("agent registry ignores inherited properties during validation", () => {
+  const registry = createAgentRegistry([
+    componentWithSchema("own_values", {
+      type: "object",
+      properties: { text: { type: "string" } },
+      required: ["text"],
+    }),
+  ]);
+  const inherited = Object.create({ text: "prototype value" });
+
+  assertEquals(registry.resolve("own_values", inherited), {
+    tag: "invalid_arguments",
+    name: "own_values",
+  });
+});
+
+Deno.test("agent registry rejects duplicate names at construction", () => {
+  assertThrows(
+    () =>
+      createAgentRegistry([
+        componentWithSchema("duplicate", { type: "object" }),
+        componentWithSchema("duplicate", { type: "object" }),
+      ]),
+    Error,
+    "Duplicate agent tool name: duplicate",
+  );
+});
+
+Deno.test("agent registry rejects invalid or unsupported schemas at construction", () => {
+  assertThrows(
+    () =>
+      createAgentRegistry([componentWithSchema("invalid", { type: "wat" })]),
+    Error,
+    "Invalid schema for agent tool invalid",
+  );
+  assertThrows(
+    () =>
+      createAgentRegistry([
+        componentWithSchema("unsupported", {
+          type: "object",
+          unsupportedKeyword: true,
+        }),
+      ]),
+    Error,
+    "Invalid schema for agent tool unsupported",
+  );
+});

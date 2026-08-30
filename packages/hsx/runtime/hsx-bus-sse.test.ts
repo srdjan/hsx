@@ -167,6 +167,25 @@ Deno.test("a frame of only out-of-band content leaves the panel empty", async ()
   assertEquals(doc.getElementById("panel").innerHTML, "");
 });
 
+Deno.test("non-outer OOB swaps insert wrapper children like HTMX", async () => {
+  const doc = await boot(
+    `<div id="slot"><i>old</i></div>` +
+      `<ul id="list"><li>first</li></ul>` +
+      `<div id="panel" data-hsx-sse-connect="/stream"></div>`,
+  );
+
+  opened[0].emit(
+    "message",
+    `<section hx-swap-oob="innerHTML:#slot"><span>new</span></section>` +
+      `<div hx-swap-oob="beforeend:#list"><li>second</li></div>`,
+  );
+
+  assertEquals(doc.getElementById("slot").innerHTML, "<span>new</span>");
+  assertEquals(doc.querySelectorAll("#slot section").length, 0);
+  assertEquals(doc.querySelectorAll("#list > li").length, 2);
+  assertEquals(doc.querySelectorAll("#list > div").length, 0);
+});
+
 // =============================================================================
 // Replay protection
 // =============================================================================
@@ -197,6 +216,46 @@ Deno.test("an error ends the stream instead of letting it retry", async () => {
   opened[0].emit("error");
 
   assertEquals(opened[0].closed, true);
+  doc.dispatchEvent(new CustomEvent("htmx:after:settle"));
+  assertEquals(opened.length, 1);
+});
+
+Deno.test("a resumable stream leaves network retry to EventSource", async () => {
+  const doc = await boot(
+    `<div id="panel" data-hsx-sse-connect="/stream" ` +
+      `data-hsx-sse-resume></div>`,
+  );
+
+  opened[0].readyState = FakeEventSource.CONNECTING;
+  opened[0].emit("error");
+
+  assertEquals(opened[0].closed, false);
+  assertEquals(
+    doc.getElementById("panel").hasAttribute("data-hsx-sse-error"),
+    false,
+  );
+  doc.dispatchEvent(new CustomEvent("htmx:after:settle"));
+  assertEquals(opened.length, 1);
+});
+
+Deno.test("a terminal resumable error exposes recovery and never reopens", async () => {
+  const doc = await boot(
+    `<div id="panel" data-hsx-sse-connect="/stream" ` +
+      `data-hsx-sse-resume></div>`,
+  );
+
+  opened[0].readyState = FakeEventSource.CLOSED;
+  opened[0].emit("error");
+
+  assertEquals(opened[0].closed, true);
+  assertEquals(
+    doc.getElementById("panel").hasAttribute("data-hsx-sse-error"),
+    true,
+  );
+  assertStringIncludes(
+    doc.getElementById("panel").textContent,
+    "Stream unavailable. Refresh to recover.",
+  );
   doc.dispatchEvent(new CustomEvent("htmx:after:settle"));
   assertEquals(opened.length, 1);
 });
@@ -235,4 +294,183 @@ Deno.test("a custom event name is honoured", async () => {
 
   opened[0].emit("chunk", "<p>taken</p>");
   assertEquals(doc.getElementById("panel").innerHTML, "<p>taken</p>");
+});
+
+// =============================================================================
+// Event publishing and declarative actions
+// =============================================================================
+
+Deno.test("field events publish parsed detail and the current value", async () => {
+  const doc = await boot(
+    `<meta name="hsx-bus-config" content='{"root":"#source"}'>` +
+      `<input id="source" value="milk" data-hsx-emit="changed" ` +
+      `data-hsx-detail='{"label":"Saved"}'>` +
+      `<p id="label" data-hsx-on="changed" ` +
+      `data-hsx-act="set-text $detail.label"></p>` +
+      `<p id="value" data-hsx-on="changed" ` +
+      `data-hsx-act="set-text $detail.value"></p>`,
+  );
+
+  doc.getElementById("source").value = "milk";
+  doc.getElementById("source").dispatchEvent(
+    new CustomEvent("change", { bubbles: true }),
+  );
+
+  assertEquals(doc.getElementById("label").textContent, "Saved");
+  assertEquals(doc.getElementById("value").textContent, "milk");
+});
+
+Deno.test("subscribers execute each fixed action against explicit targets", async () => {
+  const doc = await boot(
+    `<meta name="hsx-bus-config" content='{"root":"#source"}'>` +
+      `<button id="source" data-hsx-emit="changed"></button>` +
+      `<div id="actions" class="old" data-remove="yes" ` +
+      `data-hsx-on="changed" data-hsx-act="toggle-class active; ` +
+      `add-class added; remove-class old; set-attr data-label=$detail.label; ` +
+      `remove-attr data-remove; unknown ignored"></div>` +
+      `<div id="show" class="hsx-hidden" hidden></div>` +
+      `<div id="hide"></div><div id="remove"></div>` +
+      `<div data-hsx-on="changed" data-hsx-act="show on #show; ` +
+      `hide on #hide; remove on #remove"></div>`,
+  );
+
+  doc.getElementById("source").setAttribute(
+    "data-hsx-detail",
+    JSON.stringify({ label: "ready" }),
+  );
+  doc.getElementById("source").dispatchEvent(
+    new CustomEvent("click", { bubbles: true }),
+  );
+
+  const actions = doc.getElementById("actions");
+  assertEquals(actions.classList.contains("active"), true);
+  assertEquals(actions.classList.contains("added"), true);
+  assertEquals(actions.classList.contains("old"), false);
+  assertEquals(actions.getAttribute("data-label"), "ready");
+  assertEquals(actions.hasAttribute("data-remove"), false);
+  assertEquals(doc.getElementById("show").hasAttribute("hidden"), false);
+  assertEquals(
+    doc.getElementById("show").classList.contains("hsx-hidden"),
+    false,
+  );
+  assertEquals(
+    doc.getElementById("hide").classList.contains("hsx-hidden"),
+    true,
+  );
+  assertEquals(doc.getElementById("remove"), null);
+});
+
+Deno.test("custom triggers and templates register after startup", async () => {
+  const doc = await boot(
+    `<meta name="hsx-bus-config" content='{"root":"#source"}'>` +
+      `<template id="row"><li data-hsx-slot="label"></li></template>` +
+      `<ul id="list"><li>existing</li></ul>` +
+      `<button id="source" data-hsx-emit="added" ` +
+      `data-hsx-trigger="saved" data-hsx-detail='{"label":"new"}'></button>` +
+      `<div data-hsx-on="added" ` +
+      `data-hsx-act="clone-template #row into #list as prepend"></div>`,
+  );
+
+  doc.getElementById("source").dispatchEvent(
+    new CustomEvent("saved", { bubbles: true }),
+  );
+
+  assertEquals(doc.querySelector("#list > li").textContent, "new");
+  assertEquals(doc.querySelectorAll("#list > li").length, 2);
+});
+
+Deno.test("emit-only forms prevent navigation and tolerate invalid detail", async () => {
+  const doc = await boot(
+    `<meta name="hsx-bus-config" content='{"root":"#source"}'>` +
+      `<form id="source" data-hsx-emit="submitted" data-hsx-detail="not-json"></form>` +
+      `<p id="result" data-hsx-on="submitted" ` +
+      `data-hsx-act="set-text $detail.missing"></p>`,
+  );
+  const event = new CustomEvent("submit", { bubbles: true, cancelable: true });
+
+  doc.getElementById("source").dispatchEvent(event);
+
+  assertEquals(event.defaultPrevented, true);
+  assertEquals(doc.getElementById("result").textContent, "");
+});
+
+// =============================================================================
+// Remaining SSE swap and lifecycle modes
+// =============================================================================
+
+Deno.test("SSE supports text, deletion, outer, and sibling swaps", async () => {
+  const doc = await boot(
+    `<div id="text" data-hsx-sse-connect="/text" hx-swap="textContent"></div>` +
+      `<div id="delete" data-hsx-sse-connect="/delete" hx-swap="delete"></div>` +
+      `<div id="outer" data-hsx-sse-connect="/outer" hx-swap="outerHTML"></div>` +
+      `<div id="before" data-hsx-sse-connect="/before" hx-swap="beforebegin"></div>` +
+      `<div id="after" data-hsx-sse-connect="/after" hx-swap="afterend"></div>`,
+  );
+
+  opened[0].emit("message", "<b>literal</b>");
+  opened[1].emit("message", "ignored");
+  opened[2].emit("message", '<section id="outer-new">new</section>');
+  opened[3].emit("message", '<i id="before-new">before</i>');
+  opened[4].emit("message", '<i id="after-new">after</i>');
+
+  assertEquals(doc.getElementById("text").textContent, "<b>literal</b>");
+  assertEquals(doc.getElementById("delete"), null);
+  assertEquals(doc.getElementById("outer"), null);
+  assertEquals(doc.getElementById("outer-new").textContent, "new");
+  assertEquals(
+    doc.getElementById("before-new").nextElementSibling.id,
+    "before",
+  );
+  assertEquals(
+    doc.getElementById("after-new").previousElementSibling.id,
+    "after",
+  );
+});
+
+Deno.test("OOB supports text, delete, none, and missing selectors", async () => {
+  const doc = await boot(
+    `<div id="text">old</div><div id="delete">old</div>` +
+      `<div id="none">old</div>` +
+      `<div id="panel" data-hsx-sse-connect="/stream"></div>`,
+  );
+
+  opened[0].emit(
+    "message",
+    `<div hx-swap-oob="textContent:#text"><b>plain</b></div>` +
+      `<div hx-swap-oob="delete:#delete"></div>` +
+      `<div hx-swap-oob="none:#none">ignored</div>` +
+      `<div hx-swap-oob="true">orphan</div>`,
+  );
+
+  assertEquals(doc.getElementById("text").textContent, "plain");
+  assertEquals(doc.getElementById("delete"), null);
+  assertEquals(doc.getElementById("none").textContent, "old");
+  assertEquals(doc.getElementById("panel").textContent, "");
+});
+
+Deno.test("settle drops detached sources and discovers new streams", async () => {
+  const doc = await boot(
+    `<div id="old" data-hsx-sse-connect="/old"></div>` +
+      `<div id="host"></div>`,
+  );
+  const oldSource = opened[0];
+  doc.getElementById("old").remove();
+  doc.getElementById("host").innerHTML =
+    `<div id="new" data-hsx-sse-connect="/new"></div>`;
+
+  doc.dispatchEvent(new CustomEvent("htmx:after:settle"));
+
+  assertEquals(oldSource.closed, true);
+  assertEquals(opened.length, 2);
+  opened[1].emit("message", '<span id="inserted">ready</span>');
+  assertEquals(doc.getElementById("inserted").textContent, "ready");
+});
+
+Deno.test("invalid and empty SSE URLs do not open a connection", async () => {
+  await boot(
+    `<div data-hsx-sse-connect=""></div>` +
+      `<div data-hsx-sse-connect="http://["></div>` +
+      `<div data-hsx-sse-connect="/failed" data-hsx-sse-error></div>`,
+  );
+  assertEquals(opened.length, 0);
 });

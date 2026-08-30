@@ -230,7 +230,7 @@ const Page = hsxPage(() => (
               type="search"
               name="q"
               placeholder="Search contacts..."
-              get={Search}
+              get={Search.bind()}
               trigger="keyup changed delay:300ms, search"
               target={ids.results}
               swap="innerHTML"

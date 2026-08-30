@@ -31,6 +31,7 @@ export {
   type HsxComponent,
   hsxComponent,
   type HsxComponentOptions,
+  type HsxErrorReporter,
   HsxHttpError,
   type HttpMethod,
 } from "./hsx-component.ts";

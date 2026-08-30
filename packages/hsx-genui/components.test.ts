@@ -1,78 +1,725 @@
-import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
-import { createConversation, createConversationStore } from "./conversation.ts";
-import { createGenUIRoutes } from "./components.tsx";
-import { createGenUIHandler } from "./handler.ts";
-import type { AIProvider } from "./provider.ts";
-import { createCatalog } from "@srdjan/hsx-widgets";
+import {
+  assertEquals,
+  assertExists,
+  assertRejects,
+  assertStringIncludes,
+  assertThrows,
+} from "@std/assert";
 import { SSE_CLOSE_EVENT } from "@srdjan/hsx";
+import {
+  asConversationId,
+  asTurnId,
+  type ConversationRepository,
+  createInMemoryConversationRepository,
+} from "./conversation.ts";
+import { createGenUIRoutes, GenUIConversationField } from "./components.tsx";
 import type { GenUIHandler } from "./handler.ts";
+import { renderHtml } from "@srdjan/hsx/core";
 
-Deno.test("stream route turns synchronous handler failures into promise rejections", async () => {
-  const conversation = createConversation("conversation", [
-    { role: "user", content: "hello" },
+const createRepository = () => {
+  let conversation = 0;
+  let turn = 0;
+  return createInMemoryConversationRepository({
+    clock: () => 1_000,
+    ids: {
+      conversation: () => `conversation-${++conversation}`,
+      turn: () => `turn-${++turn}`,
+    },
+  });
+};
+
+const completeHandler = (): GenUIHandler => ({
+  tools: [],
+  async *handleTurn() {
+    yield { tag: "completed" };
+  },
+});
+
+const send = async (
+  route: ReturnType<typeof createGenUIRoutes>["send"],
+  message: string,
+  conversationId?: string,
+): Promise<{ readonly response: Response; readonly html: string }> => {
+  const body = new FormData();
+  body.set("message", message);
+  if (conversationId) body.set("conversation_id", conversationId);
+  const response = await route.handle(
+    new Request("http://localhost/genui/send", { method: "POST", body }),
+  );
+  return { response, html: await response.text() };
+};
+
+const streamIds = (
+  html: string,
+): { conversationId: string; turnId: string } => {
+  const match = html.match(/\/genui\/stream\/([^/"']+)\/([^/"']+)/);
+  assertExists(match);
+  return { conversationId: match[1], turnId: match[2] };
+};
+
+const streamRequest = (
+  conversationId: string,
+  turnId: string,
+  lastEventId?: string,
+): Request =>
+  new Request(
+    `http://localhost/genui/stream/${conversationId}/${turnId}`,
+    { headers: lastEventId ? { "last-event-id": lastEventId } : undefined },
+  );
+
+Deno.test("send rejects empty input with 400", async () => {
+  const routes = createGenUIRoutes({
+    handler: completeHandler(),
+    repository: createRepository(),
+  });
+  const result = await send(routes.send, "   ");
+  assertEquals(result.response.status, 400);
+});
+
+Deno.test("two sends retain one conversation and render one placeholder per turn", async () => {
+  const repository = createRepository();
+  const routes = createGenUIRoutes({ handler: completeHandler(), repository });
+  const first = await send(routes.send, "one");
+  const firstIds = streamIds(first.html);
+  const second = await send(routes.send, "two", firstIds.conversationId);
+  const secondIds = streamIds(second.html);
+
+  assertEquals(secondIds.conversationId, firstIds.conversationId);
+  assertEquals(first.html.match(/genui-assistant-placeholder/g)?.length, 1);
+  assertEquals(second.html.match(/genui-assistant-placeholder/g)?.length, 1);
+  assertStringIncludes(first.html, 'name="conversation_id"');
+  assertStringIncludes(first.html, 'hx-swap-oob="outerHTML"');
+  const conversation = await repository.getConversation(
+    asConversationId(firstIds.conversationId),
+  );
+  assertEquals(conversation?.messages, [
+    { role: "user", content: "one" },
+    { role: "user", content: "two" },
   ]);
-  const store = createConversationStore();
-  store.set(conversation.id, conversation);
+  assertEquals(conversation?.turns.length, 2);
+});
 
+Deno.test("queued turns execute even when no earlier stream is requested", async () => {
+  const calls: string[] = [];
   const handler: GenUIHandler = {
     tools: [],
-    handleMessage() {
-      throw new Error("synchronous provider failure");
+    async *handleTurn({ message }) {
+      calls.push(message);
+      yield {
+        tag: "transcript",
+        message: { role: "assistant", content: `answer-${message}` },
+      };
+      yield { tag: "completed" };
     },
   };
-  const { stream } = createGenUIRoutes({ handler, store });
+  const repository = createRepository();
+  const routes = createGenUIRoutes({ handler, repository });
+  const first = streamIds((await send(routes.send, "one")).html);
+  const second = streamIds(
+    (await send(routes.send, "two", first.conversationId)).html,
+  );
 
-  await assertRejects(
-    () =>
-      stream.handle(
-        new Request("http://localhost/genui/stream/conversation"),
-      ),
-    Error,
-    "synchronous provider failure",
+  const secondBody = await routes.stream.handle(
+    streamRequest(second.conversationId, second.turnId),
+  ).then((response) => response.text());
+
+  assertEquals(calls, ["one", "two"]);
+  assertStringIncludes(secondBody, SSE_CLOSE_EVENT);
+  assertEquals(
+    (await repository.getConversation(asConversationId(first.conversationId)))
+      ?.turns.map((turn) => turn.state.tag),
+    ["completed", "completed"],
   );
 });
 
-// HTMX 4 removed hx-ext and dropped SSE from core, so the streaming panel is
-// driven by the HSX client bus rather than an HTMX extension.
-Deno.test("send route renders a bus-driven SSE panel", async () => {
-  const store = createConversationStore();
+Deno.test("only the send request supplies turn execution context", async () => {
+  let releaseClaim: (() => void) | undefined;
+  const claimGate = new Promise<void>((resolve) => releaseClaim = resolve);
+  const inner = createRepository();
+  const repository: ConversationRepository = {
+    ...inner,
+    async claimTurn(conversationId, turnId) {
+      await claimGate;
+      return await inner.claimTurn(conversationId, turnId);
+    },
+  };
+  let sourceMethod = "";
   const handler: GenUIHandler = {
     tools: [],
-    handleMessage() {
-      return new Response("", {
-        headers: { "content-type": "text/event-stream" },
-      });
+    async *handleTurn({ sourceRequest }) {
+      sourceMethod = sourceRequest.method;
+      yield { tag: "completed" };
     },
   };
-  const { send } = createGenUIRoutes({ handler, store });
+  const routes = createGenUIRoutes({ handler, repository });
+  const ids = streamIds((await send(routes.send, "run")).html);
+  const streamed = await routes.stream.handle(
+    streamRequest(ids.conversationId, ids.turnId),
+  );
 
-  const body = new FormData();
-  body.set("message", "hello");
-  const html = await send.handle(
-    new Request("http://localhost/genui/send", { method: "POST", body }),
-  ).then((r) => r.text());
+  releaseClaim?.();
+  await streamed.text();
 
-  assertStringIncludes(html, 'data-hsx-sse-connect="/genui/stream/');
-  assertStringIncludes(html, 'data-hsx-sse-swap="message"');
-  assertStringIncludes(html, 'hx-swap="beforeend"');
-  assertEquals(html.includes("hx-ext"), false);
-  // The bare HTMX-2 extension attributes must be gone, not merely prefixed.
-  assertEquals(/(^|\s)sse-connect=/.test(html), false);
+  assertEquals(sourceMethod, "POST");
 });
 
-// The GenUI handler must close its stream the same way renderSSE does.
-Deno.test("genui handler ends its stream with the close frame", async () => {
-  const provider: AIProvider = {
-    async *stream() {
-      yield { tag: "text", content: "hello" } as const;
-      yield { tag: "done" } as const;
+Deno.test("a transient claim failure retries without stranding the turn", async () => {
+  const claimFailure = new Error("temporary claim outage");
+  const reported: unknown[] = [];
+  let claimAttempts = 0;
+  let handlerCalls = 0;
+  const inner = createRepository();
+  const repository: ConversationRepository = {
+    ...inner,
+    claimTurn(conversationId, turnId) {
+      claimAttempts++;
+      if (claimAttempts === 1) return Promise.reject(claimFailure);
+      return inner.claimTurn(conversationId, turnId);
     },
   };
-  const handler = createGenUIHandler({
-    provider,
-    catalog: createCatalog([]),
+  const handler: GenUIHandler = {
+    tools: [],
+    async *handleTurn() {
+      handlerCalls++;
+      yield { tag: "completed" };
+    },
+  };
+  const routes = createGenUIRoutes({
+    handler,
+    repository,
+    claimRetry: { wait: () => Promise.resolve() },
+    reportError(cause) {
+      reported.push(cause);
+    },
   });
+  const ids = streamIds((await send(routes.send, "run")).html);
 
-  const body = await handler.handleMessage("hi", []).text();
+  const body = await routes.stream.handle(
+    streamRequest(ids.conversationId, ids.turnId),
+  ).then((response) => response.text());
+
+  assertEquals(claimAttempts, 2);
+  assertEquals(handlerCalls, 1);
+  assertEquals(reported, [claimFailure]);
   assertStringIncludes(body, `event: ${SSE_CLOSE_EVENT}`);
+  assertEquals(
+    (await inner.getTurn(
+      asConversationId(ids.conversationId),
+      asTurnId(ids.turnId),
+    ))?.turn.state.tag,
+    "completed",
+  );
+});
+
+Deno.test("an ambiguous successful claim recovers without duplicate execution", async () => {
+  const responseFailure = new Error("claim response lost");
+  let claimAttempts = 0;
+  let handlerCalls = 0;
+  const inner = createRepository();
+  const repository: ConversationRepository = {
+    ...inner,
+    async claimTurn(conversationId, turnId) {
+      claimAttempts++;
+      const claim = await inner.claimTurn(conversationId, turnId);
+      if (claimAttempts === 1) throw responseFailure;
+      return claim;
+    },
+  };
+  const handler: GenUIHandler = {
+    tools: [],
+    async *handleTurn() {
+      handlerCalls++;
+      yield { tag: "completed" };
+    },
+  };
+  const routes = createGenUIRoutes({
+    handler,
+    repository,
+    claimRetry: { wait: () => Promise.resolve() },
+  });
+  const ids = streamIds((await send(routes.send, "run")).html);
+
+  await routes.stream.handle(
+    streamRequest(ids.conversationId, ids.turnId),
+  ).then((response) => response.text());
+
+  assertEquals(claimAttempts, 2);
+  assertEquals(handlerCalls, 1);
+});
+
+Deno.test("exhausted claim retries fail the pending turn and close readers", async () => {
+  const claimFailure = new Error("repository unavailable");
+  let claimAttempts = 0;
+  let handlerCalls = 0;
+  const inner = createRepository();
+  const repository: ConversationRepository = {
+    ...inner,
+    claimTurn() {
+      claimAttempts++;
+      return Promise.reject(claimFailure);
+    },
+  };
+  const handler: GenUIHandler = {
+    tools: [],
+    async *handleTurn() {
+      handlerCalls++;
+      yield { tag: "completed" };
+    },
+  };
+  const routes = createGenUIRoutes({
+    handler,
+    repository,
+    claimRetry: { maxAttempts: 2, wait: () => Promise.resolve() },
+  });
+  const ids = streamIds((await send(routes.send, "run")).html);
+
+  const body = await routes.stream.handle(
+    streamRequest(ids.conversationId, ids.turnId),
+  ).then((response) => response.text());
+
+  assertEquals(claimAttempts, 2);
+  assertEquals(handlerCalls, 0);
+  assertStringIncludes(body, "Agent turn failed.");
+  assertStringIncludes(body, `event: ${SSE_CLOSE_EVENT}`);
+  assertEquals(
+    (await inner.getTurn(
+      asConversationId(ids.conversationId),
+      asTurnId(ids.turnId),
+    ))?.turn.state.tag,
+    "failed",
+  );
+});
+
+Deno.test("claim retry limits are validated at route construction", () => {
+  for (const maxAttempts of [0, 11, 1.5]) {
+    assertThrows(
+      () =>
+        createGenUIRoutes({
+          handler: completeHandler(),
+          repository: createRepository(),
+          claimRetry: { maxAttempts },
+        }),
+      TypeError,
+      "between 1 and 10",
+    );
+  }
+});
+
+Deno.test("duplicate concurrent and sequential streams execute one provider turn and mutation", async () => {
+  let providerTurns = 0;
+  let mutations = 0;
+  const handler: GenUIHandler = {
+    tools: [],
+    async *handleTurn() {
+      providerTurns++;
+      mutations++;
+      yield {
+        tag: "transcript",
+        message: {
+          role: "assistant",
+          content: "",
+          toolCalls: [{ id: "tool-1", name: "mutate", arguments: { n: 1 } }],
+        },
+      };
+      yield {
+        tag: "transcript",
+        message: { role: "tool_result", toolCallId: "tool-1", content: "ok" },
+      };
+      yield { tag: "frame", frame: { event: "message", data: "done" } };
+      yield { tag: "completed" };
+    },
+  };
+  const repository = createRepository();
+  const routes = createGenUIRoutes({ handler, repository });
+  const sent = await send(routes.send, "mutate");
+  const ids = streamIds(sent.html);
+  const [first, duplicate] = await Promise.all([
+    routes.stream.handle(streamRequest(ids.conversationId, ids.turnId)),
+    routes.stream.handle(streamRequest(ids.conversationId, ids.turnId)),
+  ]);
+  const [firstBody, duplicateBody] = await Promise.all([
+    first.text(),
+    duplicate.text(),
+  ]);
+  const replay = await routes.stream.handle(
+    streamRequest(ids.conversationId, ids.turnId),
+  ).then((response) => response.text());
+
+  assertEquals(providerTurns, 1);
+  assertEquals(mutations, 1);
+  assertStringIncludes(firstBody, "done");
+  assertStringIncludes(firstBody, `id: ${ids.turnId}:1`);
+  assertStringIncludes(firstBody, `id: ${ids.turnId}:2`);
+  assertStringIncludes(duplicateBody, "done");
+  assertStringIncludes(replay, `event: ${SSE_CLOSE_EVENT}`);
+  const lookup = await repository.getTurn(
+    asConversationId(ids.conversationId),
+    asTurnId(ids.turnId),
+  );
+  assertEquals(lookup?.conversation.messages, [
+    { role: "user", content: "mutate" },
+    {
+      role: "assistant",
+      content: "",
+      toolCalls: [{ id: "tool-1", name: "mutate", arguments: { n: 1 } }],
+    },
+    { role: "tool_result", toolCallId: "tool-1", content: "ok" },
+  ]);
+});
+
+Deno.test("overlapping streams execute in conversation order with complete history", async () => {
+  let releaseFirst: (() => void) | undefined;
+  const firstGate = new Promise<void>((resolve) => releaseFirst = resolve);
+  const histories: Array<{ message: string; history: unknown }> = [];
+  const handler: GenUIHandler = {
+    tools: [],
+    async *handleTurn({ message, history }) {
+      histories.push({ message, history });
+      if (message === "one") await firstGate;
+      yield {
+        tag: "transcript",
+        message: { role: "assistant", content: `answer-${message}` },
+      };
+      yield { tag: "completed" };
+    },
+  };
+  const repository = createRepository();
+  const routes = createGenUIRoutes({ handler, repository });
+  const first = streamIds((await send(routes.send, "one")).html);
+  const second = streamIds(
+    (await send(routes.send, "two", first.conversationId)).html,
+  );
+
+  const firstResponse = await routes.stream.handle(
+    streamRequest(first.conversationId, first.turnId),
+  );
+  const secondResponse = routes.stream.handle(
+    streamRequest(second.conversationId, second.turnId),
+  );
+  releaseFirst?.();
+  await Promise.all([
+    firstResponse.text(),
+    secondResponse.then((response) => response.text()),
+  ]);
+
+  assertEquals(histories, [
+    { message: "one", history: [] },
+    {
+      message: "two",
+      history: [
+        { role: "user", content: "one" },
+        { role: "assistant", content: "answer-one" },
+      ],
+    },
+  ]);
+  assertEquals(
+    (await repository.getConversation(asConversationId(first.conversationId)))
+      ?.messages,
+    [
+      { role: "user", content: "one" },
+      { role: "assistant", content: "answer-one" },
+      { role: "user", content: "two" },
+      { role: "assistant", content: "answer-two" },
+    ],
+  );
+});
+
+Deno.test("a subscription failure cannot strand a claimed turn", async () => {
+  let calls = 0;
+  let rejectSubscription = true;
+  const inner = createRepository();
+  const repository: ConversationRepository = {
+    ...inner,
+    subscribe(conversationId, turnId, afterSequence) {
+      if (rejectSubscription) {
+        rejectSubscription = false;
+        return Promise.reject(new Error("temporary subscribe outage"));
+      }
+      return inner.subscribe(conversationId, turnId, afterSequence);
+    },
+  };
+  const handler: GenUIHandler = {
+    tools: [],
+    async *handleTurn() {
+      calls++;
+      yield { tag: "completed" };
+    },
+  };
+  const routes = createGenUIRoutes({ handler, repository });
+  const ids = streamIds((await send(routes.send, "run")).html);
+
+  await assertRejects(
+    () => routes.stream.handle(streamRequest(ids.conversationId, ids.turnId)),
+    Error,
+    "temporary subscribe outage",
+  );
+  const replay = await routes.stream.handle(
+    streamRequest(ids.conversationId, ids.turnId),
+  ).then((response) => response.text());
+
+  assertEquals(calls, 1);
+  assertStringIncludes(replay, `event: ${SSE_CLOSE_EVENT}`);
+  assertEquals(
+    (await inner.getTurn(
+      asConversationId(ids.conversationId),
+      asTurnId(ids.turnId),
+    ))?.turn.state.tag,
+    "completed",
+  );
+});
+
+Deno.test("failing subscriptions are finalized and expose only a generic error", async () => {
+  const secret = new Error("private subscription backend detail");
+  const reported: unknown[] = [];
+  let returns = 0;
+  const inner = createRepository();
+  const repository: ConversationRepository = {
+    ...inner,
+    subscribe: () =>
+      Promise.resolve({
+        [Symbol.asyncIterator]() {
+          return {
+            next: () => Promise.reject(secret),
+            return: () => {
+              returns++;
+              return new Promise<IteratorResult<never>>(() => {});
+            },
+          };
+        },
+      }),
+  };
+  const routes = createGenUIRoutes({
+    handler: completeHandler(),
+    repository,
+    reportError(cause) {
+      reported.push(cause);
+    },
+  });
+  const ids = streamIds((await send(routes.send, "run")).html);
+  const response = await routes.stream.handle(
+    streamRequest(ids.conversationId, ids.turnId),
+  );
+
+  await assertRejects(() => response.text(), Error, "SSE subscription failed");
+  assertEquals(returns, 1);
+  assertEquals(reported, [secret]);
+});
+
+Deno.test("stream returns 409 when the requested replay cursor was evicted", async () => {
+  let conversation = 0;
+  let turn = 0;
+  const repository = createInMemoryConversationRepository({
+    clock: () => 1_000,
+    ids: {
+      conversation: () => `conversation-${++conversation}`,
+      turn: () => `turn-${++turn}`,
+    },
+    replayMaxBytes: 1024,
+  });
+  const handler: GenUIHandler = {
+    tools: [],
+    async *handleTurn() {
+      yield {
+        tag: "frame",
+        frame: { event: "message", data: "a".repeat(700) },
+      };
+      yield {
+        tag: "frame",
+        frame: { event: "message", data: "b".repeat(700) },
+      };
+      yield { tag: "completed" };
+    },
+  };
+  const routes = createGenUIRoutes({ handler, repository });
+  const ids = streamIds((await send(routes.send, "run")).html);
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const state = (await repository.getTurn(
+      asConversationId(ids.conversationId),
+      asTurnId(ids.turnId),
+    ))?.turn.state.tag;
+    if (state === "completed" || state === "failed") break;
+    await Promise.resolve();
+  }
+
+  const response = await routes.stream.handle(
+    streamRequest(ids.conversationId, ids.turnId),
+  );
+
+  assertEquals(response.status, 409);
+  assertStringIncludes(
+    response.headers.get("x-hsx-oldest-event-id") ?? "",
+    `${ids.turnId}:`,
+  );
+});
+
+Deno.test("oversized UI output cannot leave a dangling tool call transcript", async () => {
+  let conversation = 0;
+  let turn = 0;
+  const repository = createInMemoryConversationRepository({
+    clock: () => 1_000,
+    ids: {
+      conversation: () => `conversation-${++conversation}`,
+      turn: () => `turn-${++turn}`,
+    },
+    replayMaxBytes: 1024,
+  });
+  const handler: GenUIHandler = {
+    tools: [],
+    async *handleTurn() {
+      yield {
+        tag: "transcript",
+        message: {
+          role: "assistant",
+          content: "",
+          toolCalls: [{ id: "call", name: "mutate", arguments: {} }],
+        },
+      };
+      yield {
+        tag: "transcript",
+        message: { role: "tool_result", toolCallId: "call", content: "ok" },
+      };
+      yield {
+        tag: "frame",
+        frame: { event: "message", data: "x".repeat(2_000) },
+      };
+      yield { tag: "completed" };
+    },
+  };
+  const routes = createGenUIRoutes({ handler, repository });
+  const ids = streamIds((await send(routes.send, "mutate")).html);
+
+  await routes.stream.handle(
+    streamRequest(ids.conversationId, ids.turnId),
+  ).then((response) => response.text());
+
+  const lookup = await repository.getTurn(
+    asConversationId(ids.conversationId),
+    asTurnId(ids.turnId),
+  );
+  assertEquals(lookup?.turn.state.tag, "failed");
+  assertEquals(lookup?.conversation.messages, [
+    { role: "user", content: "mutate" },
+    {
+      role: "assistant",
+      content: "",
+      toolCalls: [{ id: "call", name: "mutate", arguments: {} }],
+    },
+    { role: "tool_result", toolCallId: "call", content: "ok" },
+  ]);
+});
+
+Deno.test("handler failures persist a safe error and close frame before failing", async () => {
+  const secret = new Error("private provider credential");
+  const reported: unknown[] = [];
+  const handler: GenUIHandler = {
+    tools: [],
+    async *handleTurn() {
+      yield await Promise.reject(secret);
+    },
+  };
+  const repository = createRepository();
+  const routes = createGenUIRoutes({
+    handler,
+    repository,
+    reportError(cause) {
+      reported.push(cause);
+      return new Promise<void>(() => {});
+    },
+  });
+  const sent = await send(routes.send, "fail");
+  const ids = streamIds(sent.html);
+  const body = await routes.stream.handle(
+    streamRequest(ids.conversationId, ids.turnId),
+  ).then((response) => response.text());
+
+  assertStringIncludes(body, "Agent turn failed.");
+  assertStringIncludes(body, "event: message");
+  assertStringIncludes(body, `id: ${ids.turnId}:1`);
+  assertStringIncludes(body, `id: ${ids.turnId}:2`);
+  assertStringIncludes(body, `event: ${SSE_CLOSE_EVENT}`);
+  assertEquals(body.includes(secret.message), false);
+  assertEquals(reported, [secret]);
+  const lookup = await repository.getTurn(
+    asConversationId(ids.conversationId),
+    asTurnId(ids.turnId),
+  );
+  assertEquals(lookup?.turn.state.tag, "failed");
+  assertEquals(lookup?.turn.frames.map((frame) => frame.event), [
+    "message",
+    SSE_CLOSE_EVENT,
+  ]);
+});
+
+Deno.test("reader cancellation does not cancel work and reconnect resumes after Last-Event-ID", async () => {
+  let release: (() => void) | undefined;
+  const gate = new Promise<void>((resolve) => release = resolve);
+  const handler: GenUIHandler = {
+    tools: [],
+    async *handleTurn() {
+      yield { tag: "frame", frame: { event: "message", data: "first" } };
+      await gate;
+      yield { tag: "frame", frame: { event: "message", data: "second" } };
+      yield { tag: "completed" };
+    },
+  };
+  const repository = createRepository();
+  const routes = createGenUIRoutes({ handler, repository });
+  const sent = await send(routes.send, "continue");
+  const ids = streamIds(sent.html);
+  const response = await routes.stream.handle(
+    streamRequest(ids.conversationId, ids.turnId),
+  );
+  const reader = response.body!.getReader();
+  const first = new TextDecoder().decode((await reader.read()).value);
+  assertStringIncludes(first, "first");
+  await reader.cancel();
+  release?.();
+
+  const resumed = await routes.stream.handle(
+    streamRequest(ids.conversationId, ids.turnId, `${ids.turnId}:1`),
+  ).then((value) => value.text());
+  assertEquals(resumed.includes("first"), false);
+  assertStringIncludes(resumed, "second");
+  assertStringIncludes(resumed, `event: ${SSE_CLOSE_EVENT}`);
+  const lookup = await repository.getTurn(
+    asConversationId(ids.conversationId),
+    asTurnId(ids.turnId),
+  );
+  assertEquals(lookup?.turn.state.tag, "completed");
+});
+
+Deno.test("stream validates branded params and Last-Event-ID", async () => {
+  const routes = createGenUIRoutes({
+    handler: completeHandler(),
+    repository: createRepository(),
+  });
+  assertEquals(
+    (await routes.stream.handle(
+      new Request("http://localhost/genui/stream/bad%20id/turn"),
+    )).status,
+    400,
+  );
+  const sent = await send(routes.send, "hello");
+  const ids = streamIds(sent.html);
+  assertEquals(
+    (await routes.stream.handle(
+      streamRequest(ids.conversationId, ids.turnId, "other:1"),
+    )).status,
+    400,
+  );
+  assertEquals(
+    (await routes.stream.handle(
+      streamRequest(ids.conversationId, ids.turnId, `${ids.turnId}:999`),
+    )).status,
+    400,
+  );
+});
+
+Deno.test("hidden conversation field is reusable by custom forms", () => {
+  const html = renderHtml(
+    GenUIConversationField({ conversationId: asConversationId("custom-id") }),
+  );
+  assertStringIncludes(html, 'name="conversation_id"');
+  assertStringIncludes(html, 'value="custom-id"');
+  assertEquals(html.includes("hx-swap-oob"), false);
 });

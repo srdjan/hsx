@@ -136,7 +136,7 @@ const Page = hsxPage(() => (
 
         <div
           class="stats"
-          get={Stats}
+          get={Stats.bind()}
           trigger="filter-changed from:body"
           target={ids.stats}
           swap="innerHTML"

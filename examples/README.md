@@ -16,8 +16,9 @@ Use these to see common patterns. All tasks run with `deno task example:<name>`.
 - `low-level-api` - direct `render` / `renderHtml` with `route()`
 - `hsx-widget` - widget SSR route and iframe embed shell (HSX Widgets)
 - `ats` - Light DOM custom elements styled by host CSS, HTMX polling
-- `todos-copilot` - AI copilot + MCP server driving the same `hsxComponent`s
-  (the copilot needs `ANTHROPIC_API_KEY`; the `/mcp` endpoint does not)
+- `todos-copilot` - AI copilot + MCP server driving the same `hsxComponent`s on
+  `127.0.0.1` (the copilot needs `ANTHROPIC_API_KEY`; the `/mcp` endpoint does
+  not)
 
 ## Pick The Right Example
 

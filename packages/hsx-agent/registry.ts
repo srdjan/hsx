@@ -1,0 +1,91 @@
+import { Ajv2020, type ValidateFunction } from "ajv/dist/2020.js";
+import type { ToolDefinition } from "@srdjan/hsx-widgets";
+import type { AgentComponent } from "./types.ts";
+
+export type AgentToolFailure =
+  | { readonly tag: "unknown_tool"; readonly name: string }
+  | { readonly tag: "invalid_arguments"; readonly name: string };
+
+export type AgentToolResolution =
+  | {
+    readonly tag: "ready";
+    readonly args: Record<string, unknown>;
+    readonly component: AgentComponent;
+  }
+  | AgentToolFailure;
+
+export type AgentRegistry = {
+  readonly tools: ReadonlyArray<ToolDefinition>;
+  resolve(name: string, args: unknown): AgentToolResolution;
+};
+
+type RegisteredAgentTool = {
+  readonly component: AgentComponent;
+  readonly validate: ValidateFunction;
+};
+
+/** Discover, compile, and index every agent-callable component once. */
+export function createAgentRegistry(
+  components: ReadonlyArray<AgentComponent>,
+): AgentRegistry {
+  const ajv = new Ajv2020({
+    coerceTypes: false,
+    useDefaults: false,
+    removeAdditional: false,
+    ownProperties: true,
+  });
+  const tools: ToolDefinition[] = [];
+  const byName = new Map<string, RegisteredAgentTool>();
+
+  for (const component of components) {
+    const agent = component.agent;
+    if (!agent) continue;
+    if (byName.has(agent.name)) {
+      throw new Error(`Duplicate agent tool name: ${agent.name}`);
+    }
+    let validate: ValidateFunction;
+    try {
+      validate = ajv.compile(agent.schema);
+    } catch (cause) {
+      throw new TypeError(`Invalid schema for agent tool ${agent.name}`, {
+        cause,
+      });
+    }
+    if (agent.schema.$async === true) {
+      throw new TypeError(
+        `Agent tool ${agent.name} schema must validate synchronously`,
+      );
+    }
+    if (agent.schema.type !== "object") {
+      throw new TypeError(
+        `Agent tool ${agent.name} schema must have an object root`,
+      );
+    }
+
+    byName.set(agent.name, { component, validate });
+    tools.push({
+      name: agent.name,
+      description: agent.description,
+      parameters: agent.schema,
+    });
+  }
+
+  return {
+    tools: Object.freeze(tools),
+    resolve(name: string, args: unknown): AgentToolResolution {
+      const registered = byName.get(name);
+      if (!registered) return { tag: "unknown_tool", name };
+      if (
+        args === null || typeof args !== "object" || Array.isArray(args) ||
+        !registered.validate(args)
+      ) {
+        return { tag: "invalid_arguments", name };
+      }
+      return {
+        tag: "ready",
+        args: args as Record<string, unknown>,
+        component: registered.component,
+      };
+    },
+  };
+}

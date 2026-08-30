@@ -4,8 +4,11 @@
 
 import { assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { hsxComponent } from "@srdjan/hsx";
+import { type AgentToolInvoker, toRequest } from "@srdjan/hsx-agent";
 import { jsx } from "hsx/jsx-runtime";
 import { createMcpHandler } from "./mcp-handler.ts";
+import packageManifest from "./deno.json" with { type: "json" };
+import type { McpHandlerOptions } from "./types.ts";
 
 function makeAddTodo(store: string[]) {
   return hsxComponent("/todos", {
@@ -46,16 +49,107 @@ function rpc(id: number, method: string, params?: Record<string, unknown>) {
   return { jsonrpc: "2.0", id, method, ...(params ? { params } : {}) };
 }
 
+const invokeTool: AgentToolInvoker = ({ args, component, sourceRequest }) =>
+  component.handle(toRequest(component, args, sourceRequest));
+
+function createTestMcpHandler(
+  options: Omit<McpHandlerOptions, "invokeTool"> & {
+    readonly invokeTool?: AgentToolInvoker;
+  },
+) {
+  return createMcpHandler({ invokeTool, ...options });
+}
+
 Deno.test("handle returns null for non-mcp paths", () => {
-  const mcp = createMcpHandler({ components: [] });
+  const mcp = createTestMcpHandler({ components: [] });
   assertEquals(
     mcp.handle(new Request("http://localhost:8000/other")),
     null,
   );
 });
 
+Deno.test("authorize failures stay private and cannot be blocked by reporters", async () => {
+  const failure = new Error("private authorization backend detail");
+  const reported: unknown[] = [];
+  const mcp = createTestMcpHandler({
+    components: [],
+    authorize: () => Promise.reject(failure),
+    reportError: (cause) => {
+      reported.push(cause);
+      return new Promise<void>(() => {});
+    },
+  });
+
+  const response = await mcp.handle(post(rpc(1, "ping")))!;
+  const body = await response.text();
+
+  assertEquals(response.status, 500);
+  assertEquals(JSON.parse(body), {
+    jsonrpc: "2.0",
+    id: null,
+    error: { code: -32603, message: "Internal error" },
+  });
+  assertEquals(body.includes(failure.message), false);
+  assertEquals(reported, [failure]);
+});
+
+Deno.test("createMcpHandler rejects an invalid schema at construction", () => {
+  const Invalid = hsxComponent("/invalid", {
+    methods: ["POST"],
+    describe: "Invalid tool.",
+    input: { schema: { type: "not-a-json-schema-type" } },
+    handler: () => ({}),
+    render: () => "ok",
+  });
+
+  assertThrows(
+    () => createTestMcpHandler({ components: [Invalid] }),
+    TypeError,
+    "Invalid schema for agent tool post_invalid",
+  );
+});
+
+Deno.test("createMcpHandler rejects a non-object tool schema", () => {
+  const Invalid = hsxComponent("/invalid-root", {
+    methods: ["POST"],
+    describe: "Invalid tool root.",
+    input: { schema: { type: "string" } },
+    handler: () => ({}),
+    render: () => "ok",
+  });
+
+  assertThrows(
+    () => createTestMcpHandler({ components: [Invalid] }),
+    TypeError,
+    "Agent tool post_invalid-root schema must have an object root",
+  );
+});
+
+Deno.test("createMcpHandler rejects an async validation schema", () => {
+  const Invalid = hsxComponent("/invalid-async", {
+    methods: ["POST"],
+    describe: "Invalid async tool schema.",
+    input: {
+      schema: {
+        $async: true,
+        type: "object",
+        properties: { count: { type: "number" } },
+        required: ["count"],
+      },
+    },
+    handler: () => ({}),
+    render: () => "ok",
+  });
+
+  assertThrows(
+    () => createTestMcpHandler({ components: [Invalid] }),
+    TypeError,
+    "Agent tool post_invalid-async schema must validate synchronously",
+  );
+});
+
 Deno.test("POST initialize answers 200 with a JSON envelope", async () => {
-  const mcp = createMcpHandler({ components: [makeAddTodo([])] });
+  const mcp = createTestMcpHandler({ components: [makeAddTodo([])] });
   const res = await mcp.handle(post(rpc(0, "initialize", {
     protocolVersion: "2025-06-18",
     capabilities: {},
@@ -71,10 +165,65 @@ Deno.test("POST initialize answers 200 with a JSON envelope", async () => {
   assertEquals(envelope.jsonrpc, "2.0");
   assertEquals(envelope.id, 0);
   assertEquals(envelope.result.protocolVersion, "2025-06-18");
+  assertEquals(envelope.result.serverInfo.version, packageManifest.version);
+});
+
+Deno.test("supported MCP protocol headers pass through the public HTTP boundary", async () => {
+  const mcp = createTestMcpHandler({ components: [] });
+
+  for (const version of ["2025-11-25", "2025-06-18", "2025-03-26"]) {
+    const res = await mcp.handle(
+      post(rpc(1, "ping"), { "mcp-protocol-version": version }),
+    )!;
+    assertEquals(res.status, 200);
+  }
+});
+
+Deno.test("missing MCP protocol header defaults to 2025-03-26", async () => {
+  const mcp = createTestMcpHandler({ components: [] });
+  const res = await mcp.handle(post(rpc(1, "ping")))!;
+
+  assertEquals(res.status, 200);
+});
+
+Deno.test("invalid or unsupported MCP protocol headers reject before effects", async () => {
+  const store: string[] = [];
+  let invocations = 0;
+  const mcp = createTestMcpHandler({
+    components: [makeAddTodo(store)],
+    invokeTool: (invocation) => {
+      invocations++;
+      return invokeTool(invocation);
+    },
+  });
+
+  for (const version of ["not-a-version", "2026-07-28"]) {
+    const res = await mcp.handle(
+      post(
+        rpc(1, "tools/call", {
+          name: "post_todos",
+          arguments: { text: version },
+        }),
+        { "mcp-protocol-version": version },
+      ),
+    )!;
+    assertEquals(res.status, 400);
+    const envelope = await res.json();
+    assertEquals(envelope.error, {
+      code: -32600,
+      message: "Unsupported MCP protocol version",
+      data: {
+        requested: version,
+        supported: ["2025-11-25", "2025-06-18", "2025-03-26"],
+      },
+    });
+  }
+  assertEquals(invocations, 0);
+  assertEquals(store, []);
 });
 
 Deno.test("notifications get 202 with an empty body", async () => {
-  const mcp = createMcpHandler({ components: [] });
+  const mcp = createTestMcpHandler({ components: [] });
   const res = await mcp.handle(
     post({ jsonrpc: "2.0", method: "notifications/initialized" }),
   )!;
@@ -83,7 +232,7 @@ Deno.test("notifications get 202 with an empty body", async () => {
 });
 
 Deno.test("GET and DELETE get 405 with Allow: POST", async () => {
-  const mcp = createMcpHandler({ components: [] });
+  const mcp = createTestMcpHandler({ components: [] });
   for (const method of ["GET", "DELETE"]) {
     const res = await mcp.handle(
       new Request("http://localhost:8000/mcp", { method }),
@@ -94,7 +243,7 @@ Deno.test("GET and DELETE get 405 with Allow: POST", async () => {
 });
 
 Deno.test("malformed JSON gets 400 with a parse error envelope", async () => {
-  const mcp = createMcpHandler({ components: [] });
+  const mcp = createTestMcpHandler({ components: [] });
   const res = await mcp.handle(post("{nope"))!;
   assertEquals(res.status, 400);
   const envelope = await res.json();
@@ -103,7 +252,7 @@ Deno.test("malformed JSON gets 400 with a parse error envelope", async () => {
 });
 
 Deno.test("batch arrays are rejected with -32600", async () => {
-  const mcp = createMcpHandler({ components: [] });
+  const mcp = createTestMcpHandler({ components: [] });
   const res = await mcp.handle(post([rpc(1, "ping")]))!;
   assertEquals(res.status, 400);
   const envelope = await res.json();
@@ -112,7 +261,7 @@ Deno.test("batch arrays are rejected with -32600", async () => {
 
 Deno.test("authorize: false blocks before any component runs", async () => {
   const store: string[] = [];
-  const mcp = createMcpHandler({
+  const mcp = createTestMcpHandler({
     components: [makeAddTodo(store)],
     authorize: () => false,
   });
@@ -127,7 +276,10 @@ Deno.test("authorize: false blocks before any component runs", async () => {
 });
 
 Deno.test("bearerToken accepts the matching header and rejects others", async () => {
-  const mcp = createMcpHandler({ components: [], bearerToken: "s3cret" });
+  const mcp = createTestMcpHandler({
+    components: [],
+    bearerToken: "s3cret",
+  });
 
   const ok = await mcp.handle(
     post(rpc(1, "ping"), { authorization: "Bearer s3cret" }),
@@ -145,10 +297,22 @@ Deno.test("bearerToken accepts the matching header and rejects others", async ()
   }
 });
 
+Deno.test("an explicitly missing bearer token fails closed", () => {
+  assertThrows(
+    () =>
+      createTestMcpHandler({
+        components: [],
+        bearerToken: undefined,
+      }),
+    Error,
+    "bearerToken must be a non-empty string",
+  );
+});
+
 Deno.test("authorize and bearerToken together throw at creation", () => {
   assertThrows(
     () =>
-      createMcpHandler({
+      createTestMcpHandler({
         components: [],
         authorize: () => true,
         bearerToken: "x",
@@ -159,7 +323,7 @@ Deno.test("authorize and bearerToken together throw at creation", () => {
 });
 
 Deno.test("cross-origin browser requests are rejected, allow-listed pass", async () => {
-  const mcp = createMcpHandler({
+  const mcp = createTestMcpHandler({
     components: [],
     allowedOrigins: ["http://trusted.example"],
   });
@@ -174,6 +338,11 @@ Deno.test("cross-origin browser requests are rejected, allow-listed pass", async
   )!;
   assertEquals(sameHost.status, 200);
 
+  const wrongScheme = await mcp.handle(
+    post(rpc(1, "ping"), { origin: "https://localhost:8000" }),
+  )!;
+  assertEquals(wrongScheme.status, 403);
+
   const trusted = await mcp.handle(
     post(rpc(1, "ping"), { origin: "http://trusted.example" }),
   )!;
@@ -182,7 +351,7 @@ Deno.test("cross-origin browser requests are rejected, allow-listed pass", async
 
 Deno.test("initialize -> tools/list -> tools/call works statelessly", async () => {
   const store: string[] = [];
-  const mcp = createMcpHandler({ components: [makeAddTodo(store)] });
+  const mcp = createTestMcpHandler({ components: [makeAddTodo(store)] });
 
   const init = await mcp.handle(post(rpc(0, "initialize", {
     protocolVersion: "2025-06-18",
@@ -204,7 +373,10 @@ Deno.test("initialize -> tools/list -> tools/call works statelessly", async () =
 });
 
 Deno.test("a custom basePath mounts where asked", async () => {
-  const mcp = createMcpHandler({ components: [], basePath: "/agent/mcp/" });
+  const mcp = createTestMcpHandler({
+    components: [],
+    basePath: "/agent/mcp/",
+  });
   assertEquals(
     mcp.handle(new Request("http://localhost:8000/mcp", { method: "POST" })),
     null,
@@ -217,4 +389,78 @@ Deno.test("a custom basePath mounts where asked", async () => {
     }),
   )!;
   assertEquals(res.status, 200);
+});
+
+Deno.test("invalid tool arguments return isError before invoking effects", async () => {
+  const store: string[] = [];
+  let invocations = 0;
+  const mcp = createTestMcpHandler({
+    components: [makeAddTodo(store)],
+    invokeTool: (invocation) => {
+      invocations++;
+      return invokeTool(invocation);
+    },
+  });
+
+  const res = await mcp.handle(post(rpc(1, "tools/call", {
+    name: "post_todos",
+    arguments: { text: 42 },
+  })))!;
+  const result = (await res.json()).result;
+
+  assertEquals(res.status, 200);
+  assertEquals(result.isError, true);
+  assertEquals(result.content, [{
+    type: "text",
+    text: "Tool arguments are invalid.",
+  }]);
+  assertEquals(invocations, 0);
+  assertEquals(store, []);
+});
+
+Deno.test("invoker denial returns generic isError and reports only the cause", async () => {
+  const store: string[] = [];
+  const denied = new Error("tenant may not mutate todos");
+  const reported: unknown[] = [];
+  const mcp = createTestMcpHandler({
+    components: [makeAddTodo(store)],
+    invokeTool: () => Promise.reject(denied),
+    reportError: (cause) => {
+      reported.push(cause);
+      return Promise.reject(new Error("reporter failed"));
+    },
+  });
+
+  const res = await mcp.handle(post(rpc(1, "tools/call", {
+    name: "post_todos",
+    arguments: { text: "milk" },
+  })))!;
+  const result = (await res.json()).result;
+
+  assertEquals(result.isError, true);
+  assertEquals(result.content, [{ type: "text", text: "Tool call failed." }]);
+  assertEquals(store, []);
+  assertEquals(reported, [denied]);
+});
+
+Deno.test("MCP passes the originating request to the tool invoker", async () => {
+  let sourceRequest: Request | undefined;
+  const mcp = createTestMcpHandler({
+    components: [makeAddTodo([])],
+    invokeTool: (invocation) => {
+      sourceRequest = invocation.sourceRequest;
+      return invokeTool(invocation);
+    },
+  });
+  const request = post(
+    rpc(1, "tools/call", {
+      name: "post_todos",
+      arguments: { text: "milk" },
+    }),
+    { authorization: "Bearer source-secret" },
+  );
+
+  await mcp.handle(request)!;
+
+  assertEquals(sourceRequest, request);
 });

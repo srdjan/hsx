@@ -12,14 +12,14 @@
  * ```tsx
  * import { render, route, id, hsxComponent } from "@srdjan/hsx";
  *
- * const routes = { todos: route("/todos", () => "/todos") };
+ * const routes = { todos: route("/todos") };
  * const ids = { list: id("todo-list") };
  *
  * function Page() {
  *   return (
  *     <html>
  *       <body>
- *         <button get={routes.todos} target={ids.list}>Load</button>
+ *         <button get={routes.todos.bind()} target={ids.list}>Load</button>
  *         <ul id="todo-list"></ul>
  *       </body>
  *     </html>

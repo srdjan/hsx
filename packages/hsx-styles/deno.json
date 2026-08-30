@@ -1,7 +1,15 @@
 {
   "name": "@srdjan/hsx-styles",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "exports": {
     ".": "./mod.ts"
+  },
+  "publish": {
+    "exclude": [
+      "**/*.test.ts",
+      "**/*.test.tsx",
+      "**/*_test.ts",
+      "**/*_test.tsx"
+    ]
   }
 }

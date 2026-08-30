@@ -53,9 +53,6 @@ export {
   type WidgetCatalog,
 } from "./catalog.ts";
 
-// GenUI: Raw widget (AI-generated HTML escape hatch)
-export type { RawWidgetProps } from "./raw-widget.ts";
-
 // GenUI: Design guidelines for AI system prompts
 export {
   createDesignGuidelines,

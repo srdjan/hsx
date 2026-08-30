@@ -257,11 +257,26 @@
         for (const dest of document.querySelectorAll(sel)) {
           const copy = node.cloneNode(true);
           const parent = dest.parentNode;
-          if (style === "true" || style === "outerHTML") dest.replaceWith(copy);
-          else if (style === "innerHTML") dest.replaceChildren(copy);
-          else dest.insertAdjacentElement(style, copy);
+          const position = POSITIONS[style] || style;
+          const outer = style === "true" || position === "outerHTML";
+          if (outer) dest.replaceWith(copy);
+          else if (position === "innerHTML") dest.innerHTML = copy.innerHTML;
+          else if (position === "textContent") {
+            dest.textContent = copy.textContent;
+          } else if (position === "delete") dest.remove();
+          else if (
+            position !== "none" && [
+              "beforebegin",
+              "afterbegin",
+              "beforeend",
+              "afterend",
+            ].includes(position)
+          ) {
+            // HTMX strips the response wrapper for every non-outer OOB swap.
+            dest.insertAdjacentHTML(position, copy.innerHTML);
+          }
           globalThis.htmx?.process?.(
-            (style === "true" || style === "outerHTML" ? parent : dest) ?? copy,
+            (outer ? parent : dest) ?? copy,
           );
         }
         node.remove();
@@ -354,7 +369,27 @@
           finish();
         });
         src.addEventListener("error", () => {
-          // Every HSX SSE stream is a one-shot, non-resumable turn: the server
+          if (
+            el.hasAttribute("data-hsx-sse-resume") &&
+            src.readyState === EventSource.CONNECTING
+          ) {
+            // Native EventSource retries and forwards Last-Event-ID. Durable
+            // GenUI turns replay from that cursor without repeating effects.
+            log("sse retry", url);
+            return;
+          }
+          if (el.hasAttribute("data-hsx-sse-resume")) {
+            log("sse resume failed", url);
+            el.setAttribute("data-hsx-sse-error", "");
+            insert(
+              el,
+              pos,
+              '<p role="alert">Stream unavailable. Refresh to recover.</p>',
+            );
+            finish();
+            return;
+          }
+          // Generic HSX SSE streams are one-shot and non-resumable: the server
           // replays it from the start on a new GET. EventSource reconnects by
           // itself on a network drop, which would re-run the whole turn and
           // repeat any mutation it performed. So end the connection on any

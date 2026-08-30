@@ -9,8 +9,8 @@ compiles them to `hx-*` attributes on the server.
 - **Ergonomic authoring**: JSX should feel like HTML from a future where HTMX
   semantics (`get`, `post`, `target`, `swap`, `trigger`, `vals`, `headers`) are
   part of the spec.
-- **SSR-only**: No client-side HSX runtime; the browser sees only HTML + `hx-*`
-  attributes and an HTMX script.
+- **SSR-only rendering**: The browser receives HTML and HTMX attributes. Pages
+  that use SSE or application events also load the optional HSX client bus.
 - **Typed routes & IDs**: Routes and target element references should be
   type-safe.
 - **Co-located components**: Route + handler + render live together with shared
@@ -40,7 +40,7 @@ JSX Code → jsx-runtime → VNode Tree → render → HTML String
 
 - Minimal JSX factory functions (`jsx`, `jsxs`, `jsxDEV`)
 - Creates VNode tree from JSX
-- Defines core types: `VNode`, `Renderable`, `ComponentType`
+- Defines core types: `VNode`, `Renderable`, `PageRenderable`, `ComponentType`
 
 **render.ts**
 
@@ -53,13 +53,13 @@ JSX Code → jsx-runtime → VNode Tree → render → HTML String
 **hsx-normalize.ts**
 
 - Maps HSX attributes to `hx-*` attributes
-- Resolves Route objects to URLs
+- Resolves `route(path).bind(...)` values to URLs
 - Handles element-specific normalization (form, button, a, etc.)
 - Lazy copy optimization (only copies props when needed)
 
 **hsx-types.ts**
 
-- `Route<Path, Params>` - Type-safe routes
+- `Route<Path>` and `BoundRoute<Path>` - Typed route templates and final URLs
 - `Id<Name>` - Branded element IDs
 - `HsxSwap`, `HsxTrigger` - HTMX type unions
 
@@ -74,6 +74,8 @@ JSX Code → jsx-runtime → VNode Tree → render → HTML String
 - `hsxPage()` wrapper for full `<html>` pages
 - Validates semantic structure (head/body order) and styling constraints
 - Convenience `render()` helper for serving the page
+- Returns a `PageRenderable` through `Page.Component`, so direct composition and
+  `Page.render()` enforce the same validation and script-injection policies
 
 **Low-level usage**
 

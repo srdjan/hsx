@@ -269,8 +269,8 @@ const LENS_CSS = `
 // =============================================================================
 
 function normalizeBasePath(basePath: string): string {
-  if (!basePath.startsWith("/")) return `/${basePath}`;
-  return basePath.length > 1 ? basePath.replace(/\/+$/, "") : basePath;
+  const rooted = basePath.startsWith("/") ? basePath : `/${basePath}`;
+  return rooted.length > 1 ? rooted.replace(/\/+$/, "") : rooted;
 }
 
 function routeLabel(interaction: HsxInteraction): string {

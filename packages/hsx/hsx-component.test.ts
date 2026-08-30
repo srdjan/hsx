@@ -13,80 +13,80 @@ import { jsx } from "./jsx-runtime.ts";
 // URL Parameter Validation Tests
 // =============================================================================
 
-Deno.test("build() throws error for missing required parameters", () => {
+Deno.test("bind() throws error for missing required parameters", () => {
   const component = hsxComponent("/users/:id", {
     handler: () => ({}),
     render: () => jsx("div", {}),
   });
 
   assertThrows(
-    () => component.build({} as { id: string }),
+    () => component.bind({} as { id: string }),
     Error,
-    "Missing required route parameters: id",
+    "missing: id",
   );
 });
 
-Deno.test("build() throws error listing all missing parameters", () => {
+Deno.test("bind() throws error listing all missing parameters", () => {
   const component = hsxComponent("/users/:userId/posts/:postId", {
     handler: () => ({}),
     render: () => jsx("div", {}),
   });
 
   assertThrows(
-    () => component.build({} as { userId: string; postId: string }),
+    () => component.bind({} as { userId: string; postId: string }),
     Error,
     "userId, postId",
   );
 });
 
-Deno.test("build() URL-encodes parameter values", () => {
+Deno.test("bind() URL-encodes parameter values", () => {
   const component = hsxComponent("/search/:query", {
     handler: () => ({}),
     render: () => jsx("div", {}),
   });
 
-  const url = component.build({ query: "hello world" });
+  const url = component.bind({ query: "hello world" }).path;
   assertEquals(url, "/search/hello%20world");
 });
 
-Deno.test("build() URL-encodes special characters", () => {
+Deno.test("bind() URL-encodes special characters", () => {
   const component = hsxComponent("/files/:name", {
     handler: () => ({}),
     render: () => jsx("div", {}),
   });
 
-  const url = component.build({ name: "file/with/slashes" });
+  const url = component.bind({ name: "file/with/slashes" }).path;
   assertEquals(url, "/files/file%2Fwith%2Fslashes");
 });
 
-Deno.test("build() prevents path traversal attacks", () => {
+Deno.test("bind() prevents path traversal attacks", () => {
   const component = hsxComponent("/files/:id", {
     handler: () => ({}),
     render: () => jsx("div", {}),
   });
 
-  const url = component.build({ id: "../../../etc/passwd" });
+  const url = component.bind({ id: "../../../etc/passwd" }).path;
   // The ../ should be URL-encoded, preventing path traversal
   assertEquals(url, "/files/..%2F..%2F..%2Fetc%2Fpasswd");
 });
 
-Deno.test("build() works with valid parameters", () => {
+Deno.test("bind() works with valid parameters", () => {
   const component = hsxComponent("/users/:id/posts/:postId", {
     handler: () => ({}),
     render: () => jsx("div", {}),
   });
 
-  const url = component.build({ id: "123", postId: "456" });
+  const url = component.bind({ id: "123", postId: "456" }).path;
   assertEquals(url, "/users/123/posts/456");
 });
 
-Deno.test("build() converts numeric parameters to strings", () => {
+Deno.test("bind() converts numeric parameters to strings", () => {
   const component = hsxComponent("/items/:id", {
     handler: () => ({}),
     render: () => jsx("div", {}),
   });
 
-  const url = component.build({ id: 42 });
+  const url = component.bind({ id: 42 }).path;
   assertEquals(url, "/items/42");
 });
 
@@ -151,6 +151,47 @@ Deno.test("handle() returns 500 for handler errors", async () => {
 
   assertEquals(res.status, 500);
   assertEquals(await res.text(), "Internal Server Error");
+});
+
+Deno.test("handle() reports raw failures only to an injected reporter", async () => {
+  const failure = new Error("private handler detail");
+  const reported: unknown[] = [];
+  const component = hsxComponent("/reported-error", {
+    handler: () => {
+      throw failure;
+    },
+    render: () => jsx("div", {}),
+    reportError: (cause) => {
+      reported.push(cause);
+      return new Promise<void>(() => {});
+    },
+  });
+
+  const res = await component.handle(
+    new Request("http://localhost/reported-error?secret=value"),
+  );
+
+  assertEquals(res.status, 500);
+  assertEquals(await res.text(), "Internal Server Error");
+  assertEquals(reported, [failure]);
+});
+
+Deno.test("component methods are an immutable construction snapshot", async () => {
+  const configuredMethods: Array<"GET" | "POST" | "DELETE"> = ["GET"];
+  const component = hsxComponent("/stable-methods", {
+    methods: configuredMethods,
+    handler: () => ({}),
+    render: () => jsx("p", { children: "ok" }),
+  });
+  configuredMethods.push("DELETE");
+
+  const response = await component.handle(
+    new Request("http://localhost/stable-methods", { method: "DELETE" }),
+  );
+
+  assertEquals(component.methods, ["GET"]);
+  assertEquals(response.status, 405);
+  assertEquals(response.headers.get("allow"), "GET");
 });
 
 Deno.test("handle() returns 500 for render errors", async () => {
@@ -230,6 +271,30 @@ Deno.test("handle() returns rendered HTML for matching paths", async () => {
   assertEquals(res.status, 200);
   assertEquals(res.headers.get("content-type"), "text/html; charset=utf-8");
   assertEquals(await res.text(), "<div>Hello, World!</div>");
+});
+
+Deno.test("handle() preserves every HeadersInit form", async () => {
+  const cases: readonly HeadersInit[] = [
+    { "x-source": "record" },
+    [["x-source", "tuples"]],
+    new Headers({ "x-source": "headers" }),
+  ];
+
+  for (const headers of cases) {
+    const component = hsxComponent("/headers", {
+      headers,
+      handler: () => ({}),
+      render: () => "ok",
+    });
+    const response = await component.handle(
+      new Request("http://localhost/headers"),
+    );
+    assertEquals(response.headers.has("x-source"), true);
+    assertEquals(
+      response.headers.get("content-type"),
+      "text/html; charset=utf-8",
+    );
+  }
 });
 
 Deno.test("handle() works with async handlers", async () => {

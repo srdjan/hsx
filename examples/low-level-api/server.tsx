@@ -6,8 +6,8 @@
 import { HtmxConfig, id, render, renderHtml, route } from "@srdjan/hsx";
 
 const routes = {
-  time: route("/time", () => "/time"),
-  joke: route("/joke", () => "/joke"),
+  time: route("/time"),
+  joke: route("/joke"),
 };
 
 const ids = {
@@ -41,7 +41,7 @@ button { padding: 0.5rem 0.75rem; margin-right: 0.5rem; }
           <div>
             <button
               type="button"
-              get={routes.time}
+              get={routes.time.bind()}
               target={ids.output}
               swap="innerHTML"
             >
@@ -49,7 +49,7 @@ button { padding: 0.5rem 0.75rem; margin-right: 0.5rem; }
             </button>
             <button
               type="button"
-              get={routes.joke}
+              get={routes.joke.bind()}
               target={ids.output}
               swap="innerHTML"
             >

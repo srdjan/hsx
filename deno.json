@@ -22,6 +22,7 @@
     "@srdjan/hsx-widgets/ssr": "./packages/hsx-widgets/ssr-adapter.ts",
     "@srdjan/hsx-widgets/styles": "./packages/hsx-widgets/styles.ts",
     "@srdjan/hsx-genui": "./packages/hsx-genui/mod.ts",
+    "@srdjan/hsx-genui/agent-loop": "./packages/hsx-genui/agent-loop.ts",
     "@srdjan/hsx-genui/claude": "./packages/hsx-genui/providers/claude.ts",
     "@srdjan/hsx-agent": "./packages/hsx-agent/mod.ts",
     "@srdjan/hsx-lens": "./packages/hsx-lens/mod.ts",
@@ -29,10 +30,11 @@
     "hsx/jsx-runtime": "./packages/hsx/jsx-runtime.ts",
     "@std/assert": "https://deno.land/std@0.208.0/assert/mod.ts",
     "@b-fuze/deno-dom": "jsr:@b-fuze/deno-dom@0.1.49",
-    "@std/path": "https://deno.land/std@0.208.0/path/mod.ts",
+    "@std/path": "jsr:@std/path@1.1.6",
     "@luca/esbuild-deno-loader": "jsr:@luca/esbuild-deno-loader@0.11.1",
-    "esbuild": "npm:esbuild@0.24.2",
-    "preact": "npm:preact@10.25.4"
+    "esbuild": "npm:esbuild@0.28.2",
+    "preact": "npm:preact@10.29.8",
+    "ajv": "npm:ajv@8.20.0"
   },
   "compilerOptions": {
     "jsx": "react-jsx",
@@ -47,12 +49,19 @@
     "exclude": ["vendor/", "**/vendor/"]
   },
   "tasks": {
-    "test": "deno test --allow-read --allow-net --ignore=packages/hsx-widgets/build/ packages/ && deno task test:hsx-widgets:build",
+    "fmt": "deno fmt --check",
+    "lint": "deno lint",
+    "test": "deno test --allow-read --allow-net --ignore=packages/hsx-widgets/build/ packages/ tools/ && deno task test:hsx-widgets:build",
+    "test:e2e": "deno test --allow-read --allow-net packages/hsx/runtime/hsx-bus-sse.test.ts packages/hsx-genui/components.test.ts packages/hsx-agent/app-agent.test.ts",
+    "test:styles:no-read": "deno test --deny-read packages/hsx-styles/mod.test.ts",
     "test:hsx-widgets": "deno test --allow-read --allow-net --ignore=packages/hsx-widgets/build/ packages/hsx-widgets/",
     "test:hsx-widgets:build": "deno test --allow-all packages/hsx-widgets/build/",
     "check": "deno check packages/hsx/mod.ts packages/hsx-styles/mod.ts packages/hsx-widgets/mod.ts packages/hsx-genui/mod.ts packages/hsx-agent/mod.ts packages/hsx-lens/mod.ts packages/hsx-mcp/mod.ts && deno task check:examples",
     "check:examples": "deno check examples/*/server.tsx",
     "check:hsx-widgets": "deno check packages/hsx-widgets/mod.ts",
+    "coverage": "deno run --allow-read --allow-write --allow-run tools/coverage.ts",
+    "quality": "deno task fmt && deno task lint && deno task check && deno task test && deno task test:styles:no-read && deno task coverage && deno audit --frozen-lockfile",
+    "release:check": "deno task quality && deno run --allow-read --allow-net --allow-run --allow-env=HSX_RELEASE_TAG tools/release_check.ts && deno publish --dry-run --allow-dirty",
     "publish": "deno publish",
     "publish:hsx": "cd packages/hsx && deno publish",
     "publish:styles": "cd packages/hsx-styles && deno publish",

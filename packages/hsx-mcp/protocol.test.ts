@@ -4,8 +4,14 @@
 
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { hsxComponent, HsxHttpError } from "@srdjan/hsx";
+import { type AgentToolInvoker, toRequest } from "@srdjan/hsx-agent";
 import { jsx } from "hsx/jsx-runtime";
-import { createProtocolContext, dispatch } from "./protocol.ts";
+import {
+  createProtocolContext,
+  dispatch as dispatchProtocol,
+  type ProtocolContext,
+} from "./protocol.ts";
+import packageManifest from "./deno.json" with { type: "json" };
 
 const addTodoSchema = {
   type: "object",
@@ -63,8 +69,25 @@ function makeContext(
   components: Parameters<typeof createProtocolContext>[0]["components"],
   overrides: Partial<Parameters<typeof createProtocolContext>[0]> = {},
 ) {
-  return createProtocolContext({ components, ...overrides });
+  return createProtocolContext({ components, invokeTool, ...overrides });
 }
+
+const invokeTool: AgentToolInvoker = ({ args, component, sourceRequest }) =>
+  component.handle(toRequest(component, args, sourceRequest));
+
+const dispatch = (
+  ctx: ProtocolContext,
+  id: number,
+  method: string,
+  params: Record<string, unknown>,
+) =>
+  dispatchProtocol(
+    ctx,
+    id,
+    method,
+    params,
+    new Request("http://localhost:8000/mcp", { method: "POST" }),
+  );
 
 function resultOf(envelope: Record<string, unknown>): Record<string, unknown> {
   return envelope.result as Record<string, unknown>;
@@ -94,7 +117,18 @@ Deno.test("initialize answers an unknown version with the newest supported", asy
   const res = await dispatch(ctx, 0, "initialize", {
     protocolVersion: "1999-01-01",
   });
-  assertEquals(resultOf(res).protocolVersion, "2025-06-18");
+  assertEquals(resultOf(res).protocolVersion, "2025-11-25");
+});
+
+Deno.test("initialize defaults serverInfo.version from the package manifest", async () => {
+  const res = await dispatch(makeContext([]), 0, "initialize", {
+    protocolVersion: "2025-11-25",
+  });
+
+  assertEquals(resultOf(res).serverInfo, {
+    name: "hsx-mcp",
+    version: packageManifest.version,
+  });
 });
 
 Deno.test("initialize declares resources capability only with a manifest", async () => {
@@ -206,30 +240,6 @@ Deno.test("tools/call surfaces a handler throw as isError, not a protocol error"
   assertEquals(res.error, undefined);
   assertEquals(resultOf(res).isError, true);
   assertStringIncludes(contentText(res), "HTTP 500");
-});
-
-Deno.test("tools/call surfaces an input.assert rejection as isError text", async () => {
-  const Strict = hsxComponent("/strict", {
-    methods: ["POST"],
-    describe: "Validates its input.",
-    input: {
-      schema: { type: "object", properties: {} },
-      assert: () => {
-        throw new Error("text is required");
-      },
-    },
-    handler(): { ok: boolean } {
-      return { ok: true };
-    },
-    render: () => jsx("p", { children: "never" }),
-  });
-  const res = await dispatch(makeContext([Strict]), 7, "tools/call", {
-    name: "post_strict",
-    arguments: {},
-  });
-  assertEquals(res.error, undefined);
-  assertEquals(resultOf(res).isError, true);
-  assertStringIncludes(contentText(res), "Error: text is required");
 });
 
 Deno.test("tools/call maps an HsxHttpError response to isError with the status", async () => {

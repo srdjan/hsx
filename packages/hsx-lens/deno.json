@@ -6,13 +6,18 @@
   },
   "imports": {
     "@std/assert": "https://deno.land/std@0.208.0/assert/mod.ts",
-    "@srdjan/hsx": "jsr:@srdjan/hsx@^2.0.0",
-    "@srdjan/hsx/core": "jsr:@srdjan/hsx@^2.0.0/core",
-    "@srdjan/hsx-styles": "jsr:@srdjan/hsx-styles@^1.2.1",
-    "hsx/jsx-runtime": "jsr:@srdjan/hsx@^2.0.0/jsx-runtime"
+    "@srdjan/hsx": "jsr:@srdjan/hsx@2.0.0",
+    "@srdjan/hsx/core": "jsr:@srdjan/hsx@2.0.0/core",
+    "@srdjan/hsx-styles": "jsr:@srdjan/hsx-styles@1.3.0",
+    "hsx/jsx-runtime": "jsr:@srdjan/hsx@2.0.0/jsx-runtime"
   },
   "publish": {
-    "exclude": ["*.test.ts"]
+    "exclude": [
+      "**/*.test.ts",
+      "**/*.test.tsx",
+      "**/*_test.ts",
+      "**/*_test.tsx"
+    ]
   },
   "compilerOptions": {
     "jsx": "react-jsx",

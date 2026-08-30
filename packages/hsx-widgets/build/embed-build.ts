@@ -11,8 +11,8 @@
  */
 
 import * as esbuild from "esbuild";
-import { denoPlugins } from "@luca/esbuild-deno-loader";
 import * as path from "@std/path";
+import { denoLoaderPlugins } from "./esbuild-compat.ts";
 
 // =============================================================================
 // Types
@@ -57,7 +57,7 @@ function hsxRedirectPlugin(shimPath: string): esbuild.Plugin {
 
       // Redirect hsx/jsx-runtime to preact/jsx-runtime (Deno loader handles npm: resolution)
       build.onResolve({ filter: /^hsx\/jsx-runtime/ }, () => ({
-        path: "npm:preact@10.25.4/jsx-runtime",
+        path: "npm:preact@10.29.8/jsx-runtime",
         external: false,
       }));
     },
@@ -93,11 +93,11 @@ export async function buildEmbed(
     target: "es2020",
     minify: options.minify ?? true,
     jsx: "automatic",
-    jsxImportSource: "npm:preact@10.25.4",
+    jsxImportSource: "npm:preact@10.29.8",
     platform: "browser",
     plugins: [
       hsxRedirectPlugin(shimPath),
-      ...denoPlugins({ configPath }),
+      ...denoLoaderPlugins({ configPath }),
     ],
     write: true,
     metafile: true,

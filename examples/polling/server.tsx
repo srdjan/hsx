@@ -228,7 +228,7 @@ function ProcessStatus() {
   return (
     <div
       id="connection-status"
-      get={Status}
+      get={Status.bind()}
       trigger={trigger}
       swap="outerHTML"
     >
@@ -305,12 +305,12 @@ const Page = hsxPage(() => {
           <Subtitle>Data updates automatically via polling</Subtitle>
           <div data-layout="grid" data-gap="4" data-grid-min="md">
             <Card title="Real-time Stats (every 2s)">
-              <div get={Stats} trigger="load, every 2s" swap="outerHTML">
+              <div get={Stats.bind()} trigger="load, every 2s" swap="outerHTML">
                 <LiveStats />
               </div>
             </Card>
             <Card title="Activity Feed (every 3s)">
-              <div get={Feed} trigger="load, every 3s" swap="outerHTML">
+              <div get={Feed.bind()} trigger="load, every 3s" swap="outerHTML">
                 <ActivityFeed />
               </div>
             </Card>

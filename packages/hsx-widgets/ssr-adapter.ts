@@ -24,9 +24,9 @@ import { wrapWidgetContent } from "./widget-wrapper.ts";
 // =============================================================================
 
 /** Options for converting a Widget to an HsxComponent. */
-export type WidgetToHsxOptions = {
+export type WidgetToHsxOptions<Path extends string = string> = {
   /** The route path for this widget (e.g., "/widgets/greeting/:name"). */
-  readonly path: string;
+  readonly path: Path;
   /** HTTP methods to handle. Defaults to ["GET"]. */
   readonly methods?: readonly HttpMethod[];
   /**
@@ -110,19 +110,19 @@ function createWidgetWrapper<P>(
  * if (GreetingRoute.match(pathname)) return GreetingRoute.handle(req);
  * ```
  */
-export function widgetToHsxComponent<P>(
+export function widgetToHsxComponent<P, const Path extends string>(
   widget: Widget<P>,
-  options: WidgetToHsxOptions,
-): HsxComponent<string, Record<string, string>, P> {
+  options: WidgetToHsxOptions<Path>,
+): HsxComponent<Path, P> {
   const wrapperRender = createWidgetWrapper(
     widget,
     options.hoistStyles ?? false,
   );
 
-  return hsxComponent(options.path, {
+  return hsxComponent<Path, P>(options.path, {
     methods: options.methods ? [...options.methods] : ["GET"],
 
-    async handler(req: Request, params: Record<string, string>): Promise<P> {
+    async handler(req, params): Promise<P> {
       const result = await resolveProps(widget, req, params);
 
       if (!result.ok) {

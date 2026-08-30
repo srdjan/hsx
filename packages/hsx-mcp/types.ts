@@ -4,23 +4,29 @@
  * @module types
  */
 
-import type { AgentComponent } from "@srdjan/hsx-agent";
+import type {
+  AgentComponent,
+  AgentErrorReporter,
+  AgentToolInvoker,
+} from "@srdjan/hsx-agent";
 import type { ToolDefinition } from "@srdjan/hsx-widgets";
 
 /** Options for creating an MCP handler. */
 export type McpHandlerOptions = {
   /** Components to expose. Only those with an `.agent` descriptor become MCP tools. */
   readonly components: ReadonlyArray<AgentComponent>;
+  /** Non-bypassable application-owned authorization and execution boundary. */
+  readonly invokeTool: AgentToolInvoker;
+  /** Private failure sink. Defaults to no reporting. */
+  readonly reportError?: AgentErrorReporter;
   /** Mount path for the single MCP endpoint. Default: "/mcp". */
   readonly basePath?: string;
   /** serverInfo.name in the initialize result. Default: "hsx-mcp". */
   readonly serverName?: string;
-  /** serverInfo.version in the initialize result. Default: "0.1.0". */
+  /** serverInfo.version in initialize. Defaults to this package's manifest version. */
   readonly serverVersion?: string;
   /** Optional `instructions` string returned from initialize. */
   readonly instructions?: string;
-  /** Base origin for synthesized requests. Default: "http://localhost". */
-  readonly origin?: string;
   /** Max characters of result HTML returned per tool call. Default: 4096. */
   readonly observationCap?: number;
   /**
@@ -50,7 +56,7 @@ export type McpHandlerOptions = {
 
 /** The MCP handler interface - mounts into Deno.serve like the lens does. */
 export type McpHandler = {
-  /** The derived tool definitions (same shape componentsToTools returns). */
+  /** Tool definitions derived from the shared agent registry. */
   readonly tools: ReadonlyArray<ToolDefinition>;
   /** Returns null when the request is not for basePath; otherwise a Response. */
   handle(req: Request): Promise<Response> | null;

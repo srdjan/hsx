@@ -71,8 +71,7 @@ function TodoItem(props: { todo: Todo; key?: number }) {
           type="checkbox"
           id={inputId}
           checked={todo.done}
-          post={TodoToggle}
-          params={{ id: todo.id }}
+          post={TodoToggle.bind({ id: todo.id })}
           target={ids.app}
           swap="innerHTML"
           trigger="change"
@@ -82,8 +81,7 @@ function TodoItem(props: { todo: Todo; key?: number }) {
       <button
         type="button"
         data-variant="ghost"
-        post={TodoDelete}
-        params={{ id: todo.id }}
+        post={TodoDelete.bind({ id: todo.id })}
         target={ids.app}
         swap="innerHTML"
         aria-label={`Delete "${todo.text}"`}
@@ -135,7 +133,7 @@ function TodoFilters(props: { current: Filter }) {
         <button
           type="button"
           data-variant={f === current ? "solid" : "ghost"}
-          get={TodoList}
+          get={TodoList.bind()}
           target={ids.app}
           swap="innerHTML"
           vals={{ filter: f }}
@@ -155,7 +153,7 @@ function ClearCompleted(props: { items: Todo[] }) {
       type="button"
       id="clear-completed"
       data-variant="ghost"
-      post={TodoClear}
+      post={TodoClear.bind()}
       target={ids.app}
       swap="innerHTML"
       disabled={!hasCompleted}
@@ -174,7 +172,7 @@ export function TodoApp(props: ViewState) {
       data-layout="stack"
       data-gap="4"
     >
-      <form post={TodoList} target={ids.app} swap="innerHTML">
+      <form post={TodoList.bind()} target={ids.app} swap="innerHTML">
         <input
           type="text"
           name="text"

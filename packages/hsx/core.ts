@@ -8,14 +8,14 @@
  * ```tsx
  * import { render, route, id, Fragment } from "@srdjan/hsx/core";
  *
- * const routes = { todos: route("/todos", () => "/todos") };
+ * const routes = { todos: route("/todos") };
  * const ids = { list: id("todo-list") };
  *
  * function Page() {
  *   return (
  *     <html>
  *       <body>
- *         <button get={routes.todos} target={ids.list}>Load</button>
+ *         <button get={routes.todos.bind()} target={ids.list}>Load</button>
  *         <ul id="todo-list"></ul>
  *       </body>
  *     </html>
@@ -41,6 +41,7 @@ export { Fragment } from "./jsx-runtime.ts";
 export type {
   ComponentType,
   JsxProps,
+  PageRenderable,
   Renderable,
   VNode,
 } from "./jsx-runtime.ts";
@@ -54,6 +55,7 @@ export {
   encodeSSEFrame,
   renderSSE,
   SSE_CLOSE_EVENT,
+  type SSEFrame,
   type SSEOptions,
 } from "./sse.ts";
 

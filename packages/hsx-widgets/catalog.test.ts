@@ -10,12 +10,6 @@ import { jsx } from "hsx/jsx-runtime";
 import { fail, ok } from "./result.ts";
 import type { GenUIWidget } from "./genui-widget.ts";
 import { createCatalog, type ToolDefinition } from "./catalog.ts";
-import {
-  RAW_WIDGET_TAG,
-  renderRawWidget,
-  validateRawWidgetProps,
-} from "./raw-widget.ts";
-import { sanitizeHtml } from "./sanitize.ts";
 import { createDesignGuidelines, formatForAI } from "./design-guidelines.ts";
 
 // =============================================================================
@@ -93,8 +87,7 @@ Deno.test("toTools generates tool definitions from widgets", () => {
   const catalog = createCatalog([greetingWidget]);
   const tools = catalog.toTools();
 
-  // Registered widget + raw widget
-  assertEquals(tools.length, 2);
+  assertEquals(tools.length, 1);
 
   const greetingTool = tools.find(
     (t: ToolDefinition) => t.name === "hsx-greeting",
@@ -117,13 +110,8 @@ Deno.test("toTools includes examples in description", () => {
   assertStringIncludes(tool.description, "Greet Alice");
 });
 
-Deno.test("toTools always includes raw widget", () => {
-  const catalog = createCatalog([greetingWidget]);
-  const tools = catalog.toTools();
-  const rawTool = tools.find(
-    (t: ToolDefinition) => t.name === RAW_WIDGET_TAG,
-  );
-  assertEquals(rawTool !== undefined, true);
+Deno.test("toTools returns no tools for an empty catalog", () => {
+  assertEquals(createCatalog([]).toTools(), []);
 });
 
 Deno.test("catalog.render produces HTML for valid props", () => {
@@ -161,21 +149,6 @@ Deno.test("catalog.render returns error for invalid props", () => {
   }
 });
 
-Deno.test("catalog.render handles raw widget", () => {
-  const catalog = createCatalog([]);
-  const result = catalog.render(RAW_WIDGET_TAG, {
-    title: "test_widget",
-    html: "<p>Hello from raw</p>",
-  });
-
-  assertEquals(result.ok, true);
-  if (result.ok) {
-    assertStringIncludes(result.value, "<p>Hello from raw</p>");
-    assertStringIncludes(result.value, "shadowrootmode");
-    assertStringIncludes(result.value, "hsx-raw");
-  }
-});
-
 Deno.test("catalog.guidelines includes widget descriptions", () => {
   const catalog = createCatalog([greetingWidget], {
     designSystem: "Use indigo accent colors.",
@@ -185,132 +158,6 @@ Deno.test("catalog.guidelines includes widget descriptions", () => {
   assertStringIncludes(guidelines, "hsx-greeting");
   assertStringIncludes(guidelines, "personalized greeting");
   assertStringIncludes(guidelines, "indigo accent");
-});
-
-// =============================================================================
-// Raw Widget Tests
-// =============================================================================
-
-Deno.test("validateRawWidgetProps accepts valid input", () => {
-  const result = validateRawWidgetProps({
-    title: "test",
-    html: "<p>content</p>",
-  });
-  assertEquals(result.ok, true);
-});
-
-Deno.test("validateRawWidgetProps rejects missing title", () => {
-  const result = validateRawWidgetProps({ html: "<p>content</p>" });
-  assertEquals(result.ok, false);
-});
-
-Deno.test("validateRawWidgetProps rejects missing html", () => {
-  const result = validateRawWidgetProps({ title: "test" });
-  assertEquals(result.ok, false);
-});
-
-Deno.test("sanitizeHtml removes script elements", () => {
-  const output = sanitizeHtml(
-    '<p>Hello</p><script>alert("xss")</script><p>World</p>',
-  );
-  assertEquals(output.includes("script"), false);
-  assertEquals(output.includes("<p>Hello</p>"), true);
-  assertEquals(output.includes("<p>World</p>"), true);
-});
-
-Deno.test("sanitizeHtml strips event handler attributes", () => {
-  const output = sanitizeHtml('<img onerror="alert(1)" src="pic.jpg">');
-  assertEquals(output.includes("onerror"), false);
-  assertEquals(output.includes("src"), true);
-});
-
-Deno.test("sanitizeHtml strips onclick from div", () => {
-  const output = sanitizeHtml('<div onclick="steal()" class="card">text</div>');
-  assertEquals(output.includes("onclick"), false);
-  assertEquals(output.includes("class"), true);
-  assertEquals(output.includes("text"), true);
-});
-
-Deno.test("sanitizeHtml escapes preserved attribute values", () => {
-  const output = sanitizeHtml(
-    '<div title=\'x" onclick="steal()\' data-note="<ok>">text</div>',
-  );
-
-  assertEquals(output.includes(' onclick="'), false);
-  assertStringIncludes(output, 'title="x&quot; onclick=&quot;steal()"');
-  assertStringIncludes(output, 'data-note="&lt;ok&gt;"');
-});
-
-Deno.test("sanitizeHtml strips javascript: URIs", () => {
-  const output = sanitizeHtml('<a href="javascript:alert(1)">click</a>');
-  assertEquals(output.includes("javascript"), false);
-  assertEquals(output.includes("click"), true);
-});
-
-Deno.test("sanitizeHtml removes iframe tags", () => {
-  const output = sanitizeHtml(
-    '<p>safe</p><iframe src="evil.com"></iframe><p>also safe</p>',
-  );
-  assertEquals(output.includes("iframe"), false);
-  assertEquals(output.includes("<p>safe</p>"), true);
-});
-
-Deno.test("sanitizeHtml removes object and embed tags", () => {
-  const output = sanitizeHtml('<object data="x"></object><embed src="y">');
-  assertEquals(output.includes("object"), false);
-  assertEquals(output.includes("embed"), false);
-});
-
-Deno.test("sanitizeHtml removes meta tags", () => {
-  const output = sanitizeHtml(
-    '<meta http-equiv="refresh" content="0;url=javascript:alert(1)">',
-  );
-  assertEquals(output.includes("meta"), false);
-});
-
-Deno.test("sanitizeHtml preserves style tags", () => {
-  const output = sanitizeHtml("<style>.card { color: red; }</style>");
-  assertEquals(output.includes("<style>"), true);
-  assertEquals(output.includes("color: red"), true);
-});
-
-Deno.test("sanitizeHtml preserves allowed HTML structure", () => {
-  const input =
-    '<div class="card"><h2>Title</h2><p>Content</p><ul><li>Item</li></ul></div>';
-  const output = sanitizeHtml(input);
-  assertEquals(output, input);
-});
-
-Deno.test("sanitizeHtml strips data: URI in src", () => {
-  const output = sanitizeHtml(
-    '<img src="data:text/html,<script>alert(1)</script>">',
-  );
-  assertEquals(output.includes("data:"), false);
-});
-
-Deno.test("renderRawWidget produces shadow DOM HTML", () => {
-  const html = renderRawWidget({ title: "test", html: "<p>content</p>" });
-  assertStringIncludes(html, '<template shadowrootmode="closed">');
-  assertStringIncludes(html, "<p>content</p>");
-  assertStringIncludes(html, "hsx-raw");
-});
-
-Deno.test("renderRawWidget sanitizes content", () => {
-  const html = renderRawWidget({
-    title: "test",
-    html: '<p>safe</p><script>alert("xss")</script><img onerror="steal()">',
-  });
-  assertStringIncludes(html, "<p>safe</p>");
-  assertEquals(html.includes("alert"), false);
-  assertEquals(html.includes("onerror"), false);
-});
-
-Deno.test("renderRawWidget escapes title attribute", () => {
-  const html = renderRawWidget({
-    title: 'test"<>',
-    html: "<p>content</p>",
-  });
-  assertStringIncludes(html, "test&quot;&lt;&gt;");
 });
 
 // =============================================================================

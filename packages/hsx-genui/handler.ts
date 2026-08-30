@@ -1,210 +1,189 @@
-/**
- * GenUI Handler - AI conversation loop with widget rendering.
- *
- * Orchestrates the flow: user message -> AI response -> tool calls ->
- * widget renders -> SSE stream. The handler is stateless; conversation
- * history is passed in per request.
- *
- * @module handler
- */
+/** Provider-neutral GenUI turn rendering over the shared agent loop. */
 
-import {
-  createSSEResponse,
-  encodeSSEFrame,
-  escapeHtml,
-  SSE_CLOSE_EVENT,
-} from "@srdjan/hsx/core";
+import { escapeHtml } from "@srdjan/hsx/core";
 import type { ToolDefinition, WidgetCatalog } from "@srdjan/hsx-widgets";
 import { createDesignGuidelines, formatForAI } from "@srdjan/hsx-widgets";
+import { runAgentLoop } from "./agent-loop.ts";
+import type { TurnId } from "./conversation.ts";
 import type { AIProvider, Message } from "./provider.ts";
 
-// =============================================================================
-// Types
-// =============================================================================
+export type GenUIErrorReporter = (cause: unknown) => void | Promise<void>;
 
-/** Options for creating a GenUI handler. */
 export type GenUIHandlerOptions = {
   readonly catalog: WidgetCatalog;
   readonly provider: AIProvider;
   readonly systemPrompt?: string;
-  /** Include design guidelines in system prompt. Default: true. */
   readonly includeGuidelines?: boolean;
-  /** Maximum agentic loop turns before stopping. Default: 10. */
   readonly maxTurns?: number;
+  readonly reportError?: GenUIErrorReporter;
 };
 
-/** The GenUI handler interface. */
+export type GenUITurn = {
+  readonly turnId: TurnId;
+  readonly message: string;
+  readonly history: ReadonlyArray<Message>;
+  readonly sourceRequest: Request;
+};
+
+export type RenderedFrame = {
+  readonly event: "message";
+  readonly data: string;
+};
+
+export type RenderedTurnFailure =
+  | { readonly tag: "tool_failure"; readonly message: "Tool call failed." }
+  | { readonly tag: "turn_failure"; readonly message: "Agent turn failed." };
+
+export type RenderedTurnEvent =
+  | { readonly tag: "frame"; readonly frame: RenderedFrame }
+  | { readonly tag: "transcript"; readonly message: Message }
+  | { readonly tag: "completed" }
+  | { readonly tag: "failed"; readonly error: RenderedTurnFailure };
+
 export type GenUIHandler = {
-  readonly handleMessage: (
-    userMessage: string,
-    history: ReadonlyArray<Message>,
-  ) => Response;
+  readonly handleTurn: (turn: GenUITurn) => AsyncIterable<RenderedTurnEvent>;
   readonly tools: ReadonlyArray<ToolDefinition>;
 };
 
-// =============================================================================
-// HTML Rendering Helpers
-// =============================================================================
+const TOOL_FAILURE = {
+  tag: "tool_failure",
+  message: "Tool call failed.",
+} as const;
+const TURN_FAILURE = {
+  tag: "turn_failure",
+  message: "Agent turn failed.",
+} as const;
 
-function wrapHtml(className: string, inner: string): string {
-  return `<div class="${className}">${inner}</div>`;
-}
+export const assistantPlaceholderId = (turnId: TurnId): string =>
+  `genui-assistant-${turnId}`;
 
-function renderTextChunk(text: string): string {
-  return wrapHtml("genui-text", `<p>${escapeHtml(text)}</p>`);
-}
+export const assistantTextId = (turnId: TurnId): string =>
+  `genui-assistant-text-${turnId}`;
 
-function renderWidgetHtml(html: string): string {
-  return wrapHtml("genui-widget", html);
-}
+const renderTextReplacement = (turnId: TurnId, text: string): string =>
+  `<div id="${assistantTextId(turnId)}" class="genui-text" ` +
+  `hx-swap-oob="outerHTML"><p>${escapeHtml(text)}</p></div>`;
 
-function renderErrorChunk(message: string): string {
-  return wrapHtml("genui-error", `<p>Error: ${escapeHtml(message)}</p>`);
-}
+const renderToolInsert = (
+  turnId: TurnId,
+  index: number,
+  html: string,
+): string =>
+  `<div id="genui-tool-${turnId}-${index}" class="genui-tool-output" ` +
+  `hx-swap-oob="beforeend:#${assistantPlaceholderId(turnId)}">${html}</div>`;
 
-// =============================================================================
-// Public API
-// =============================================================================
+const renderWidgetHtml = (html: string): string =>
+  `<div class="genui-widget">${html}</div>`;
 
-/**
- * Create a GenUI handler that orchestrates AI conversations with widget tools.
- *
- * Streams AI responses via SSE, renders widget tool calls through the catalog,
- * and feeds tool results back to the AI for multi-turn conversations.
- */
-export function createGenUIHandler(
-  options: GenUIHandlerOptions,
-): GenUIHandler {
+const renderErrorChunk = (message: string): string =>
+  `<div class="genui-error"><p>Error: ${escapeHtml(message)}</p></div>`;
+
+const report = (
+  reporter: GenUIErrorReporter | undefined,
+  cause: unknown,
+): void => {
+  if (!reporter) return;
+  try {
+    void Promise.resolve(reporter(cause)).catch(() => {});
+  } catch { /* reporting cannot change turn behavior */ }
+};
+
+export function createGenUIHandler(options: GenUIHandlerOptions): GenUIHandler {
   const { catalog, provider } = options;
   const maxTurns = options.maxTurns ?? 10;
-  const includeGuidelines = options.includeGuidelines ?? true;
-
-  const systemParts: string[] = [];
-  if (options.systemPrompt) {
-    systemParts.push(options.systemPrompt);
-  }
+  const systemParts = options.systemPrompt ? [options.systemPrompt] : [];
   systemParts.push(
     "You are a UI assistant. When appropriate, use the available widget tools to render interactive UI components. " +
       "Each tool renders a specific widget. Call the tool with the required props and the widget will be displayed to the user.",
   );
-  if (includeGuidelines) {
-    const guidelines = createDesignGuidelines();
-    systemParts.push(formatForAI(guidelines));
+  if (options.includeGuidelines ?? true) {
+    systemParts.push(formatForAI(createDesignGuidelines()));
   }
   const systemPrompt = systemParts.join("\n\n");
-
   const tools = catalog.toTools();
 
   return {
     tools,
+    async *handleTurn({ turnId, message, history }) {
+      const messages: ReadonlyArray<Message> = [
+        { role: "system", content: systemPrompt },
+        ...history,
+        { role: "user", content: message },
+      ];
+      let accumulatedText = "";
+      let toolIndex = 0;
 
-    handleMessage(
-      userMessage: string,
-      history: ReadonlyArray<Message>,
-    ): Response {
-      const stream = new ReadableStream<Uint8Array>({
-        async start(controller) {
-          try {
-            const messages: Message[] = [
-              { role: "system", content: systemPrompt },
-              ...history,
-              { role: "user", content: userMessage },
-            ];
-
-            let turns = 0;
-            let continueLoop = true;
-
-            while (continueLoop && turns < maxTurns) {
-              turns++;
-              continueLoop = false;
-
-              let textAccumulator = "";
-              const pendingToolCalls: Array<{
-                id: string;
-                name: string;
-                arguments: Record<string, unknown>;
-                renderOk: boolean;
-              }> = [];
-
-              for await (const event of provider.stream(messages, tools)) {
-                switch (event.tag) {
-                  case "text": {
-                    textAccumulator += event.content;
-                    controller.enqueue(
-                      encodeSSEFrame("message", renderTextChunk(event.content)),
-                    );
-                    break;
-                  }
-
-                  case "tool_call": {
-                    const { call } = event;
-                    const result = catalog.render(call.name, call.arguments);
-
-                    // Cache render success/failure to avoid re-rendering in done handler
-                    pendingToolCalls.push({ ...call, renderOk: result.ok });
-
-                    if (result.ok) {
-                      controller.enqueue(
-                        encodeSSEFrame(
-                          "message",
-                          renderWidgetHtml(result.value),
-                        ),
-                      );
-                    } else {
-                      const errorMsg = result.error.tag === "unknown_widget"
-                        ? `Unknown widget: ${result.error.widgetTag}`
-                        : result.error.message;
-                      controller.enqueue(
-                        encodeSSEFrame("message", renderErrorChunk(errorMsg)),
-                      );
-                    }
-                    break;
-                  }
-
-                  case "done": {
-                    if (pendingToolCalls.length > 0) {
-                      messages.push({
-                        role: "assistant",
-                        content: textAccumulator,
-                        toolCalls: pendingToolCalls,
-                      });
-
-                      for (const tc of pendingToolCalls) {
-                        messages.push({
-                          role: "tool_result",
-                          toolCallId: tc.id,
-                          content: tc.renderOk
-                            ? `Widget "${tc.name}" rendered successfully.`
-                            : `Widget "${tc.name}" render failed.`,
-                        });
-                      }
-
-                      continueLoop = true;
-                    }
-                    break;
-                  }
-                }
+      try {
+        for await (
+          const event of runAgentLoop({
+            provider,
+            messages,
+            tools,
+            maxTurns,
+            executeTool(call) {
+              const result = catalog.render(call.name, call.arguments);
+              if (result.ok) {
+                return {
+                  output: renderWidgetHtml(result.value),
+                  observation: `Widget "${call.name}" rendered successfully.`,
+                };
               }
-            }
-          } catch (error) {
-            const message = error instanceof Error
-              ? error.message
-              : String(error);
-            controller.enqueue(
-              encodeSSEFrame("error", JSON.stringify({ error: message })),
-            );
-          } finally {
-            // The consumer may already have disconnected, which makes both
-            // calls throw. Nothing is left to deliver either way.
-            try {
-              controller.enqueue(encodeSSEFrame(SSE_CLOSE_EVENT, ""));
-              controller.close();
-            } catch { /* stream already cancelled */ }
+              const publicMessage = result.error.tag === "unknown_widget"
+                ? `Unknown widget: ${result.error.widgetTag}`
+                : result.error.message;
+              return {
+                output: renderErrorChunk(publicMessage),
+                observation: `Widget "${call.name}" render failed.`,
+              };
+            },
+          })
+        ) {
+          switch (event.tag) {
+            case "text":
+              accumulatedText += event.content;
+              yield {
+                tag: "frame",
+                frame: {
+                  event: "message",
+                  data: renderTextReplacement(turnId, accumulatedText),
+                },
+              };
+              break;
+            case "tool_output":
+              yield {
+                tag: "frame",
+                frame: {
+                  event: "message",
+                  data: renderToolInsert(turnId, ++toolIndex, event.output),
+                },
+              };
+              break;
+            case "transcript":
+              yield { tag: "transcript", message: event.message };
+              break;
+            case "completed":
+              yield { tag: "completed" };
+              return;
+            case "failed":
+              if (
+                event.error.tag === "provider_failure" ||
+                event.error.tag === "executor_failure"
+              ) {
+                report(options.reportError, event.error.cause);
+              }
+              yield {
+                tag: "failed",
+                error: event.error.tag === "executor_failure"
+                  ? TOOL_FAILURE
+                  : TURN_FAILURE,
+              };
+              return;
           }
-        },
-      });
-
-      return createSSEResponse(stream);
+        }
+      } catch (cause) {
+        report(options.reportError, cause);
+        yield { tag: "failed", error: TURN_FAILURE };
+      }
     },
   };
 }

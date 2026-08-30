@@ -1,5 +1,5 @@
-import type { Renderable, VNode } from "./jsx-runtime.ts";
-import { Fragment, isVNode } from "./jsx-runtime.ts";
+import type { PageRenderable, Renderable, VNode } from "./jsx-runtime.ts";
+import { Fragment, isPageRenderable, isVNode } from "./jsx-runtime.ts";
 import {
   normalizeAnchorProps,
   normalizeFormProps,
@@ -41,6 +41,8 @@ const HTML_ESCAPE_MAP: Record<string, string> = {
 };
 
 const HTML_ESCAPE_RE = /[&<>"']/g;
+const ATTRIBUTE_NAME_RE = /^[A-Za-z_:][A-Za-z0-9:._-]*$/;
+const ELEMENT_NAME_RE = /^[A-Za-z][A-Za-z0-9:._-]*$/;
 
 /**
  * Escape HTML special characters in text content.
@@ -91,7 +93,7 @@ function camelToKebab(m: string): string {
 
 function styleObjectToCss(style: Record<string, string | number>): string {
   let result = "";
-  for (const k in style) {
+  for (const k of Object.keys(style)) {
     const v = style[k];
     if (!CSS_PROPERTY_RE.test(k)) continue;
     if (!isValidStyleValue(v)) continue;
@@ -106,7 +108,7 @@ function styleObjectToCss(style: Record<string, string | number>): string {
 
 function propsToAttrs(props: Props): string {
   let result = "";
-  for (const key in props) {
+  for (const key of Object.keys(props)) {
     const value = props[key];
     if (
       key === "children" ||
@@ -116,6 +118,14 @@ function propsToAttrs(props: Props): string {
     ) continue;
 
     const attrName = key === "className" ? "class" : key;
+    if (!ATTRIBUTE_NAME_RE.test(attrName)) {
+      throw new TypeError(`Invalid HTML attribute name: "${attrName}"`);
+    }
+    if (/^on/i.test(attrName)) {
+      throw new TypeError(
+        `Inline event-handler attributes are not supported: "${attrName}"`,
+      );
+    }
 
     if (typeof value === "boolean") {
       if (value) result += ` ${attrName}`;
@@ -251,6 +261,10 @@ function renderElement(node: VNode, ctx: RenderContext): string {
   const tag = node.type as string;
   const rawProps = (node.props ?? {}) as Props;
 
+  if (!ELEMENT_NAME_RE.test(tag)) {
+    throw new TypeError(`Invalid HTML element name: "${tag}"`);
+  }
+
   // Reject manual hx-* usage; HSX normalization is the only allowed path.
   assertNoManualHxProps(tag, rawProps);
 
@@ -299,6 +313,38 @@ function renderElement(node: VNode, ctx: RenderContext): string {
   }
 }
 
+function renderPage(page: PageRenderable, ctx: RenderContext): string {
+  page.validateRoot?.(page.tree);
+  const previous = {
+    onElement: ctx.onElement,
+    injectHtmx: ctx.injectHtmxOverride,
+    injectBus: ctx.injectBusOverride,
+  };
+  if (page.onElement !== undefined) {
+    const outer = ctx.onElement;
+    ctx.onElement = outer === undefined
+      ? page.onElement
+      : (tag, props, ancestors) => {
+        outer(tag, props, ancestors);
+        page.onElement?.(tag, props, ancestors);
+      };
+  }
+  if (page.injectHtmx !== undefined) {
+    ctx.injectHtmxOverride = page.injectHtmx;
+  }
+  if (page.injectBus !== undefined) ctx.injectBusOverride = page.injectBus;
+
+  try {
+    const html = renderNode(page.tree, ctx);
+    page.onRendered?.();
+    return html;
+  } finally {
+    ctx.onElement = previous.onElement;
+    ctx.injectHtmxOverride = previous.injectHtmx;
+    ctx.injectBusOverride = previous.injectBus;
+  }
+}
+
 /**
  * Render a node (element, component, or primitive) to an HTML string.
  */
@@ -321,6 +367,8 @@ function renderNode(node: Renderable, ctx: RenderContext): string {
   if (typeof node === "string" || typeof node === "number") {
     return escapeHtml(String(node));
   }
+
+  if (isPageRenderable(node)) return renderPage(node, ctx);
 
   // Non-VNode objects: convert to string and escape
   if (!isVNode(node)) {
@@ -466,11 +514,12 @@ export function render(
   options: RenderHtmlOptions & { status?: number; headers?: HeadersInit } = {},
 ): Response {
   const html = renderHtml(node, options);
+  const headers = new Headers(options.headers);
+  if (!headers.has("content-type")) {
+    headers.set("content-type", "text/html; charset=utf-8");
+  }
   return new Response(html, {
     status: options.status ?? 200,
-    headers: {
-      "content-type": "text/html; charset=utf-8",
-      ...(typeof options.headers === "object" ? options.headers : {}),
-    },
+    headers,
   });
 }

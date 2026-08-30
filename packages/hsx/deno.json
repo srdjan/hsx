@@ -7,6 +7,14 @@
     "./core": "./core.ts",
     "./components": "./components.ts"
   },
+  "publish": {
+    "exclude": [
+      "**/*.test.ts",
+      "**/*.test.tsx",
+      "**/*_test.ts",
+      "**/*_test.tsx"
+    ]
+  },
   "compilerOptions": {
     "jsx": "react-jsx",
     "jsxImportSource": "@srdjan/hsx"

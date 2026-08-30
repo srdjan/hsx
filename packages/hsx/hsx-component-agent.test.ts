@@ -2,13 +2,13 @@
  * Unit tests for the agent descriptor on HSX Components.
  *
  * A component becomes agent-callable only when it declares both `describe`
- * and `input`. The derived `.agent` descriptor is what `componentsToTools`
- * (in @srdjan/hsx-agent) reads to build AI tool definitions.
+ * and `input`. Agent adapters compile the derived descriptor into their
+ * shared tool registry.
  *
  * Run with: deno test --allow-read packages/hsx/hsx-component-agent.test.ts
  */
 
-import { assertEquals, assertExists } from "@std/assert";
+import { assertEquals, assertExists, assertThrows } from "@std/assert";
 import { hsxComponent } from "./hsx-component.ts";
 import { jsx } from "./jsx-runtime.ts";
 
@@ -99,23 +99,35 @@ Deno.test("agentName overrides the derived tool name", () => {
   assertEquals(AddTodo.agent?.name, "add_todo");
 });
 
-Deno.test("agent descriptor carries the input assert guard", () => {
-  let received: unknown = undefined;
-  const AddTodo = hsxComponent("/todos", {
-    methods: ["POST"],
-    describe: "Add a todo.",
-    input: {
-      schema: objectSchema,
-      assert: (raw) => {
-        received = raw;
-      },
-    },
-    handler: () => ({}),
-    render: () => jsx("ul", {}),
-  });
+Deno.test("explicit and generated agent names must be provider-safe", () => {
+  for (
+    const agentName of ["", "bad name", "bad.name", "bad\nname", "x".repeat(65)]
+  ) {
+    assertThrows(
+      () =>
+        hsxComponent("/todos", {
+          agentName,
+          describe: "Manage todos.",
+          input: { schema: {} },
+          handler: () => ({}),
+          render: () => "ok",
+        }),
+      TypeError,
+      "Invalid agent name",
+    );
+  }
 
-  AddTodo.agent?.assert?.({ text: "milk" });
-  assertEquals(received, { text: "milk" });
+  assertThrows(
+    () =>
+      hsxComponent(`/${"segment".repeat(10)}`, {
+        describe: "Long path.",
+        input: { schema: {} },
+        handler: () => ({}),
+        render: () => "ok",
+      }),
+    TypeError,
+    "Invalid agent name",
+  );
 });
 
 // QUERY is a read, so it must not be picked as the mutation an agent invokes.

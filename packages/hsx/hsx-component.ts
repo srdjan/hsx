@@ -12,8 +12,13 @@
  */
 
 import type { Renderable } from "./jsx-runtime.ts";
-import { render as renderResponse, renderHtml } from "./render.ts";
-import type { EventName, ParamsFromPath, Route } from "./hsx-types.ts";
+import { render as renderResponse } from "./render.ts";
+import {
+  type EventName,
+  type MatchedParamsFromPath,
+  type Route,
+  route,
+} from "./hsx-types.ts";
 
 // =============================================================================
 // Types
@@ -73,12 +78,10 @@ function responseFromHsxHttpError(error: HsxHttpError): Response {
  * Input contract that makes a component agent-callable.
  *
  * `schema` is the JSON schema exposed to the AI model as the tool's
- * parameters. `assert`, if present, is a runtime guard that throws on
- * invalid input before the component handler runs.
+ * parameters. Agent adapters compile and enforce it before invocation.
  */
 export type AgentInputSchema = {
   readonly schema: Record<string, unknown>;
-  readonly assert?: (raw: unknown) => void;
 };
 
 /**
@@ -93,8 +96,12 @@ export type AgentDescriptor = {
   readonly description: string;
   readonly schema: Record<string, unknown>;
   readonly method: HttpMethod;
-  readonly assert?: (raw: unknown) => void;
 };
+
+/** Optional private sink for handler failures. */
+export type HsxErrorReporter = (
+  cause: unknown,
+) => void | Promise<void>;
 
 /**
  * Pure metadata describing the client-bus events a component participates in.
@@ -167,13 +174,6 @@ export interface HsxComponentOptions<Params, Props> {
   render: (props: Props) => Renderable;
 
   /**
-   * If true, wraps response with full HTML document response.
-   * If false (default), returns just the HTML fragment.
-   * @default false
-   */
-  fullPage?: boolean;
-
-  /**
    * HTTP status code for the response.
    * @default 200
    */
@@ -183,22 +183,24 @@ export interface HsxComponentOptions<Params, Props> {
    * Additional headers for the response.
    */
   headers?: HeadersInit;
+
+  /** Private failure sink. Defaults to no reporting. */
+  reportError?: HsxErrorReporter;
 }
 
 /**
  * An HSX Component combines a Route with a handler and renderer.
  *
  * It can be used:
- * - As a Route in JSX attributes: `<button get={MyComponent}>`
+ * - As a bound Route in JSX attributes: `<button get={MyComponent.bind()}>`
  * - As a handler: `MyComponent.handle(req)`
  * - For pattern matching: `MyComponent.match(pathname)`
  * - For testing: `<MyComponent.Component {...props} />`
  */
-export interface HsxComponent<
+export type HsxComponent<
   Path extends string,
-  Params = ParamsFromPath<Path>,
   Props = unknown,
-> extends Route<Path, Params> {
+> = Route<Path> & {
   /**
    * Handle an incoming request and return a Response.
    * Automatically extracts params, calls handler, and renders.
@@ -209,11 +211,7 @@ export interface HsxComponent<
    * Match a pathname against this component's route.
    * Returns extracted params if matched, null otherwise.
    */
-  match(pathname: string): Params | null;
-
-  /**
-   * The raw render component for testing or composition.
-   */
+  /** The raw render component for testing or composition. */
   Component: (props: Props) => Renderable;
 
   /**
@@ -232,24 +230,7 @@ export interface HsxComponent<
    * `emits` and/or `consumes`. Undefined otherwise.
    */
   readonly events?: EventsDescriptor;
-}
-
-// =============================================================================
-// Path Matching
-// =============================================================================
-
-const PARAM_RE = /:([a-zA-Z_][a-zA-Z0-9_]*)/g;
-
-function pathToRegex(path: string): RegExp {
-  const pattern = path
-    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-    .replace(PARAM_RE, "([^/]+)");
-  return new RegExp(`^${pattern}$`);
-}
-
-function extractParamNames(path: string): string[] {
-  return Array.from(path.matchAll(PARAM_RE), (m) => m[1]);
-}
+};
 
 // =============================================================================
 // Agent Descriptor
@@ -271,6 +252,27 @@ function slugifyToolName(method: HttpMethod, path: string): string {
     .map((s) => (s.startsWith(":") ? s.slice(1) : s));
   const raw = `${method.toLowerCase()}_${segments.join("_")}`;
   return raw.replace(/[^a-zA-Z0-9_-]/g, "_");
+}
+
+const AGENT_NAME_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+function assertAgentName(name: string): void {
+  if (!AGENT_NAME_RE.test(name)) {
+    throw new TypeError(
+      `Invalid agent name "${name}". Agent names must match ` +
+        "/^[A-Za-z0-9_-]{1,64}$/.",
+    );
+  }
+}
+
+function reportFailure(
+  reporter: HsxErrorReporter | undefined,
+  cause: unknown,
+): void {
+  if (!reporter) return;
+  try {
+    void Promise.resolve(reporter(cause)).catch(() => {});
+  } catch { /* reporters cannot change public behavior */ }
 }
 
 // =============================================================================
@@ -303,7 +305,7 @@ function slugifyToolName(method: HttpMethod, path: string): string {
  * });
  *
  * // Use as route in JSX:
- * <form post={TodoList} target="#todo-list">
+ * <form post={TodoList.bind()} target="#todo-list">
  *
  * // Use as handler:
  * if (TodoList.match(pathname)) return TodoList.handle(req);
@@ -312,16 +314,14 @@ function slugifyToolName(method: HttpMethod, path: string): string {
 export function hsxComponent<
   Path extends string,
   Props,
-  Params = ParamsFromPath<Path>,
 >(
   path: Path,
-  options: HsxComponentOptions<Params, Props>,
-): HsxComponent<Path, Params, Props> {
+  options: HsxComponentOptions<MatchedParamsFromPath<Path>, Props>,
+): HsxComponent<Path, Props> {
   const {
-    methods = ["GET"],
+    methods: configuredMethods = ["GET"],
     handler,
     render: renderFn,
-    fullPage = false,
     status = 200,
     headers = {},
     describe,
@@ -329,59 +329,13 @@ export function hsxComponent<
     agentName,
     emits,
     consumes,
+    reportError,
   } = options;
+  const methods: readonly HttpMethod[] = Object.freeze([
+    ...configuredMethods,
+  ]);
 
-  // Precompute path regex and param names (fixed per component, no need to recompute)
-  const pathRegex = pathToRegex(path);
-  const paramNames = extractParamNames(path);
-
-  // Validate no duplicate parameter names
-  const seen = new Set<string>();
-  for (const name of paramNames) {
-    if (seen.has(name)) {
-      throw new Error(
-        `Duplicate path parameter ":${name}" in route "${path}". ` +
-          `Each parameter name must be unique.`,
-      );
-    }
-    seen.add(name);
-  }
-
-  const build = (params: Params): string => {
-    const missing: string[] = [];
-    const result = (path as string).replace(
-      PARAM_RE,
-      (_, name) => {
-        if (params && typeof params === "object" && name in params) {
-          const value = (params as Record<string, unknown>)[name];
-          // URL-encode the value to prevent path traversal and injection
-          return encodeURIComponent(String(value));
-        }
-        missing.push(name);
-        return `:${name}`;
-      },
-    );
-
-    if (missing.length > 0) {
-      throw new Error(
-        `Missing required route parameters: ${missing.join(", ")}. ` +
-          `Route "${path}" requires these parameters to build a URL.`,
-      );
-    }
-
-    return result;
-  };
-
-  // Match function using precomputed regex and param names
-  const match = (pathname: string): Params | null => {
-    const m = pathname.match(pathRegex);
-    if (!m) return null;
-    const params: Record<string, string> = {};
-    paramNames.forEach((name, i) => {
-      params[name] = m[i + 1];
-    });
-    return params as Params;
-  };
+  const componentRoute = route(path);
 
   // Handle function - the core of the component
   const handle = async (req: Request): Promise<Response> => {
@@ -398,7 +352,7 @@ export function hsxComponent<
       }
 
       const url = new URL(req.url);
-      const params = match(url.pathname);
+      const params = componentRoute.match(url.pathname);
 
       if (params === null) {
         return new Response("Not Found", { status: 404 });
@@ -410,31 +364,14 @@ export function hsxComponent<
       // Render with the component
       const rendered = renderFn(props);
 
-      if (fullPage) {
-        return renderResponse(rendered, { status, headers });
-      }
-
-      const html = renderHtml(rendered);
-      return new Response(html, {
-        status,
-        headers: {
-          "content-type": "text/html; charset=utf-8",
-          ...(typeof headers === "object" && !Array.isArray(headers)
-            ? headers
-            : {}),
-        },
-      });
+      return renderResponse(rendered, { status, headers });
     } catch (error) {
       if (error instanceof HsxHttpError) {
-        console.error(
-          `[HSX] Error handling ${req.method} ${req.url}:`,
-          error.cause ?? error,
-        );
+        reportFailure(reportError, error.cause ?? error);
         return responseFromHsxHttpError(error);
       }
 
-      // Log error for debugging (in production, use proper logging)
-      console.error(`[HSX] Error handling ${req.method} ${req.url}:`, error);
+      reportFailure(reportError, error);
 
       // Return a generic error response to avoid leaking internal details
       return new Response("Internal Server Error", {
@@ -446,6 +383,7 @@ export function hsxComponent<
 
   // Agent descriptor: pure metadata, only when both describe and input are set.
   const agentMethod = primaryMethod(methods);
+  if (agentName !== undefined) assertAgentName(agentName);
   const agent: AgentDescriptor | undefined =
     describe !== undefined && input !== undefined
       ? {
@@ -453,9 +391,9 @@ export function hsxComponent<
         description: describe,
         schema: input.schema,
         method: agentMethod,
-        assert: input.assert,
       }
       : undefined;
+  if (agent !== undefined) assertAgentName(agent.name);
 
   // Events descriptor: pure metadata, only when emits and/or consumes are set.
   const events: EventsDescriptor | undefined =
@@ -467,13 +405,11 @@ export function hsxComponent<
       : undefined;
 
   // Create the component object
-  const component: HsxComponent<Path, Params, Props> = {
-    path,
-    build,
+  const component: HsxComponent<Path, Props> = {
+    ...componentRoute,
     handle,
-    match,
     Component: renderFn,
-    methods: Object.freeze([...methods]),
+    methods,
     agent,
     events,
   };

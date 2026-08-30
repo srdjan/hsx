@@ -26,7 +26,6 @@ export type HsxLensComponent = {
   readonly path: string;
   readonly methods: readonly HttpMethod[];
   readonly agent?: AgentDescriptor;
-  build(params: Record<string, unknown>): string;
 };
 
 export type HsxLensWidget = {
@@ -119,7 +118,7 @@ export type HsxWarning =
     readonly pagePath: string;
     readonly elementPath: string;
     readonly selector: string;
-    readonly attr: "target" | "indicator" | "select";
+    readonly attr: "target" | "indicator";
     readonly message: string;
   }
   | {
@@ -216,13 +215,15 @@ function pathString(
   return [...ancestors, current].join(" > ");
 }
 
-function isRoute(value: unknown): value is {
+function isBoundRoute(value: unknown): value is {
+  readonly tag: "bound-route";
   readonly path: string;
-  build(params: Record<string, unknown>): string;
+  readonly template: string;
 } {
   return isRecord(value) &&
+    value.tag === "bound-route" &&
     typeof value.path === "string" &&
-    typeof value.build === "function";
+    typeof value.template === "string";
 }
 
 function isSimpleIdSelector(selector: string): selector is `#${string}` {
@@ -270,29 +271,12 @@ function resolveVerbUrl(args: {
   readonly elementPath: string;
   readonly sourceAttr: string;
   readonly value: unknown;
-  readonly params: Record<string, unknown> | undefined;
   readonly warnings: HsxWarning[];
 }): Pick<HsxInteraction, "url" | "routePath"> {
-  const { value, params, page, elementPath, warnings } = args;
+  const { value } = args;
 
-  if (isRoute(value)) {
-    try {
-      return {
-        routePath: value.path,
-        url: value.build(params ?? {}),
-      };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      warnings.push({
-        tag: "unresolved_route",
-        page: page.name,
-        pagePath: page.path,
-        elementPath,
-        routePath: value.path,
-        message,
-      });
-      return { routePath: value.path };
-    }
+  if (isBoundRoute(value)) {
+    return { routePath: value.template, url: value.path };
   }
 
   return { url: asString(value) };
@@ -309,14 +293,12 @@ function collectInteraction(
   if (!hasInteractionProps(props)) return null;
 
   const verb = firstVerb(props);
-  const params = asRecord(props.params);
   const resolved = verb
     ? resolveVerbUrl({
       page,
       elementPath,
       sourceAttr: verb[0],
       value: verb[2],
-      params,
       warnings,
     })
     : {};
@@ -442,7 +424,6 @@ function collectMissingTargetWarnings(
     const candidates = [
       ["target", interaction.target],
       ["indicator", interaction.indicator],
-      ["select", interaction.select],
     ] as const;
 
     for (const [attr, selector] of candidates) {
@@ -457,7 +438,7 @@ function collectMissingTargetWarnings(
         selector,
         attr,
         message:
-          `No element with id "${selector}" was found in rendered page samples.`,
+          `No element with id "${selector}" was found in the rendered page sample.`,
       });
     }
   }
@@ -484,9 +465,11 @@ export function createHsxManifest(options: HsxManifestOptions): HsxManifest {
   const targets = pageCollections.flatMap((entry) => entry.targets);
   const interactions = pageCollections.flatMap((entry) => entry.interactions);
   const warnings = [
-    ...pageCollections.flatMap((entry) => entry.warnings),
+    ...pageCollections.flatMap((entry) => [
+      ...entry.warnings,
+      ...collectMissingTargetWarnings(entry.interactions, entry.targets),
+    ]),
     ...collectComponentWarnings(components),
-    ...collectMissingTargetWarnings(interactions, targets),
   ];
 
   return {

@@ -20,13 +20,39 @@ export type SSEOptions = {
   readonly event?: string;
   /** Render options passed through to renderHtml. */
   readonly renderOptions?: RenderHtmlOptions;
+  /** Private failure sink. Defaults to no reporting. */
+  readonly reportError?: (cause: unknown) => void | Promise<void>;
 };
+
+export type SSEFrame = {
+  readonly event: string;
+  readonly data: string;
+  readonly id?: string;
+  readonly retry?: number;
+};
+
+function assertEventName(event: string): void {
+  if (event.length === 0 || /[\r\n\0]/.test(event)) {
+    throw new TypeError("Invalid SSE event name");
+  }
+}
 
 // =============================================================================
 // SSE Encoding
 // =============================================================================
 
 const TEXT_ENCODER = new TextEncoder();
+const PUBLIC_STREAM_ERROR = "Stream failed.";
+
+function reportFailure(
+  reporter: SSEOptions["reportError"],
+  cause: unknown,
+): void {
+  if (!reporter) return;
+  try {
+    void Promise.resolve(reporter(cause)).catch(() => {});
+  } catch { /* reporting cannot change stream behavior */ }
+}
 
 /**
  * Terminal frame name. A browser `EventSource` reconnects whenever the server
@@ -40,13 +66,25 @@ export const SSE_CLOSE_EVENT = "hsx-sse-close";
  * Encode an SSE frame from event name and data string.
  * Multi-line data is split into multiple `data:` lines per SSE spec.
  */
-export function encodeSSEFrame(event: string, data: string): Uint8Array {
+export function encodeSSEFrame(frame: SSEFrame): Uint8Array {
+  assertEventName(frame.event);
+  if (frame.id !== undefined && /[\r\n\0]/.test(frame.id)) {
+    throw new TypeError("Invalid SSE event id");
+  }
+  if (
+    frame.retry !== undefined &&
+    (!Number.isSafeInteger(frame.retry) || frame.retry < 0)
+  ) {
+    throw new TypeError("Invalid SSE retry value");
+  }
   const lines: string[] = [];
-  lines.push(`event: ${event}`);
+  if (frame.id !== undefined) lines.push(`id: ${frame.id}`);
+  if (frame.retry !== undefined) lines.push(`retry: ${frame.retry}`);
+  lines.push(`event: ${frame.event}`);
   // The SSE parser breaks lines on CR, LF, or CRLF, so splitting on LF alone
   // would let a bare CR in rendered HTML start a new field line - enough to
   // forge a close frame from user content.
-  for (const line of data.split(/\r\n|\r|\n/)) {
+  for (const line of frame.data.split(/\r\n|\r|\n/)) {
     lines.push(`data: ${line}`);
   }
   lines.push("", ""); // blank line terminates the frame
@@ -80,32 +118,54 @@ export function renderSSE(
   options: SSEOptions = {},
 ): Response {
   const event = options.event ?? "message";
+  assertEventName(event);
   const renderOpts = options.renderOptions ?? {};
+  const iterator = chunks[Symbol.asyncIterator]();
+  const finalize = (): void => {
+    try {
+      void Promise.resolve(iterator.return?.()).catch((cause) =>
+        reportFailure(options.reportError, cause)
+      );
+    } catch (cause) {
+      reportFailure(options.reportError, cause);
+    }
+  };
 
   const stream = new ReadableStream<Uint8Array>({
-    async start(controller) {
+    async pull(controller) {
       try {
-        for await (const chunk of chunks) {
-          const html = renderHtml(chunk, renderOpts);
+        while (true) {
+          const next = await iterator.next();
+          if (next.done) {
+            controller.enqueue(
+              encodeSSEFrame({ event: SSE_CLOSE_EVENT, data: "" }),
+            );
+            controller.close();
+            return;
+          }
+          const html = renderHtml(next.value, renderOpts);
           if (html.length > 0) {
-            controller.enqueue(encodeSSEFrame(event, html));
+            controller.enqueue(encodeSSEFrame({ event, data: html }));
+            return;
           }
         }
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
+        finalize();
+        reportFailure(options.reportError, error);
+        controller.enqueue(encodeSSEFrame({
+          event: "error",
+          data: JSON.stringify({ error: PUBLIC_STREAM_ERROR }),
+        }));
         controller.enqueue(
-          encodeSSEFrame("error", JSON.stringify({ error: message })),
+          encodeSSEFrame({ event: SSE_CLOSE_EVENT, data: "" }),
         );
-      } finally {
-        // The consumer may already have disconnected, which makes both calls
-        // throw. Nothing is left to deliver either way.
-        try {
-          controller.enqueue(encodeSSEFrame(SSE_CLOSE_EVENT, ""));
-          controller.close();
-        } catch { /* stream already cancelled */ }
+        controller.close();
       }
     },
-  });
+    cancel() {
+      finalize();
+    },
+  }, { highWaterMark: 0 });
 
   return createSSEResponse(stream);
 }

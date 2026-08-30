@@ -1,4 +1,4 @@
-import type { Params, Route, Urlish } from "./hsx-types.ts";
+import type { BoundRoute, Urlish } from "./hsx-types.ts";
 
 export interface RenderContext {
   depth: number;
@@ -124,7 +124,6 @@ export type HsxAliasKey =
   | typeof HSX_BUS_ATTRS[number][0]
   | `${typeof INHERITABLE_ATTR_NAMES[number]}Inherited`
   | "boostInherited"
-  | "params"
   | "statusSwap";
 
 /** Every source key that maps 1:1 onto a single hx-* attribute. */
@@ -181,6 +180,7 @@ const HSX_BUS_ATTRS = [
   // EventSource. It reads the insertion position from this element's hx-swap.
   ["sseConnect", "data-hsx-sse-connect"],
   ["sseSwap", "data-hsx-sse-swap"],
+  ["sseResume", "data-hsx-sse-resume"],
 ] as const;
 
 /**
@@ -195,20 +195,31 @@ const HSX_SOURCE_KEYS: ReadonlySet<string> = new Set<string>([
   ...HSX_BUS_ATTRS.map(([src]) => src),
 ]);
 
-function isRoute(x: unknown): x is Route<string, unknown> {
+function isBoundRoute(x: unknown): x is BoundRoute {
   return (
     typeof x === "object" &&
     x !== null &&
+    "tag" in x &&
+    x.tag === "bound-route" &&
     "path" in x &&
-    typeof (x as Route<string, unknown>).path === "string" &&
-    "build" in x &&
-    typeof (x as Route<string, unknown>).build === "function"
+    typeof x.path === "string"
   );
 }
 
-function asUrl(urlish: Urlish, params?: Params): string {
-  if (isRoute(urlish)) return urlish.build((params ?? {}) as Params);
-  return String(urlish);
+function asUrl(urlish: unknown): string {
+  if (typeof urlish === "string") return urlish;
+  if (isBoundRoute(urlish)) return urlish.path;
+  if (
+    typeof urlish === "object" && urlish !== null &&
+    "bind" in urlish && "match" in urlish
+  ) {
+    throw new TypeError(
+      "Route templates must be bound before use in JSX attributes.",
+    );
+  }
+  throw new TypeError(
+    "HSX URL attributes accept only strings or bound routes.",
+  );
 }
 
 function markHtmx(ctx: RenderContext): void {
@@ -233,12 +244,11 @@ function needsHsxNormalization(props: Props): boolean {
 function normalizeVerbs(
   next: Props,
   ctx: RenderContext,
-  params?: Params,
 ): void {
   for (const verb of HTTP_VERBS) {
     const value = next[verb] as Urlish | undefined;
     if (value !== undefined) {
-      const url = asUrl(value, params);
+      const url = asUrl(value);
       const hxName = `hx-${verb}`;
       markHtmx(ctx);
       if (next[hxName] == null) {
@@ -357,13 +367,13 @@ function baseNormalize(
 
   // Slow path: copy and mutate
   const next: Props = { ...props };
-  const params = next.params as Params | undefined;
-  if (params !== undefined) {
-    delete next.params;
+  if (next.params !== undefined) {
+    throw new TypeError(
+      "The JSX params prop was removed. Bind route parameters with route.bind(params).",
+    );
   }
-
   assertSseSwapIsAdditive(next);
-  normalizeVerbs(next, ctx, params);
+  normalizeVerbs(next, ctx);
   normalizeNonVerb(next, ctx);
   normalizeStatus(next, ctx);
   normalizeBus(next, ctx);
@@ -419,7 +429,7 @@ export function normalizeAnchorProps(
 ): Props {
   const behavior = props.behavior as string | undefined;
   const href = props.href as Urlish | undefined;
-  const hasRouteHref = href !== undefined && isRoute(href);
+  const hasRouteHref = href !== undefined && typeof href !== "string";
 
   // Check if we need anchor-specific normalization
   const needsAnchorNorm = behavior !== undefined || hasRouteHref;
@@ -428,9 +438,6 @@ export function normalizeAnchorProps(
   if (!needsHsxNormalization(props) && !needsAnchorNorm) {
     return props;
   }
-
-  // Extract params before baseNormalize (which deletes it from the copy)
-  const params = props.params as Params | undefined;
 
   // Get base normalization (may or may not copy)
   let next = baseNormalize(props, ctx);
@@ -453,7 +460,7 @@ export function normalizeAnchorProps(
     }
 
     if (hasRouteHref) {
-      next.href = asUrl(href, params);
+      next.href = asUrl(href);
     }
   }
 

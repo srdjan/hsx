@@ -61,8 +61,7 @@ const TodoList = hsxComponent("/todos", {
                 <input
                   type="checkbox"
                   checked={t.done}
-                  post={TodoToggle}
-                  params={{ id: t.id }}
+                  post={TodoToggle.bind({ id: t.id })}
                   target={ids.list}
                   swap="outerHTML"
                 />
@@ -71,8 +70,7 @@ const TodoList = hsxComponent("/todos", {
               <button
                 type="button"
                 data-variant="ghost"
-                delete={TodoDelete}
-                params={{ id: t.id }}
+                delete={TodoDelete.bind({ id: t.id })}
                 target={ids.list}
                 swap="outerHTML"
               >
@@ -125,7 +123,7 @@ const Page = hsxPage(() => (
       <main data-layout="container stack" data-gap="6">
         <h1>HSX Components Demo</h1>
         <div data-surface="card" data-layout="stack" data-gap="4">
-          <form post={TodoList} target={ids.list} swap="outerHTML">
+          <form post={TodoList.bind()} target={ids.list} swap="outerHTML">
             <input
               type="text"
               name="text"

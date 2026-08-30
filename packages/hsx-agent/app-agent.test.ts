@@ -5,11 +5,25 @@
  * logic is covered without any network or API key.
  */
 
-import { assertEquals, assertExists, assertStringIncludes } from "@std/assert";
-import { hsxComponent, SSE_CLOSE_EVENT } from "@srdjan/hsx";
+import {
+  assertEquals,
+  assertExists,
+  assertStringIncludes,
+  assertThrows,
+} from "@std/assert";
+import { hsxComponent } from "@srdjan/hsx";
 import { jsx } from "hsx/jsx-runtime";
-import type { AIProvider, Message } from "@srdjan/hsx-genui";
+import {
+  type AIProvider,
+  asTurnId,
+  createGenUIRoutes,
+  createInMemoryConversationRepository,
+  type Message,
+  type RenderedTurnEvent,
+} from "@srdjan/hsx-genui";
 import { createAppAgent } from "./app-agent.ts";
+import { toRequest } from "./request-build.ts";
+import type { AgentToolInvoker } from "./types.ts";
 
 const addTodoSchema = {
   type: "object",
@@ -36,6 +50,79 @@ function makeAddTodo(store: string[]) {
   });
 }
 
+const invokeTool: AgentToolInvoker = ({ args, component, sourceRequest }) =>
+  component.handle(toRequest(component, args, sourceRequest));
+
+const sourceRequest = () =>
+  new Request("https://app.example.test/genui/stream/conversation", {
+    headers: { cookie: "session=secret" },
+  });
+
+const collectTurn = async (
+  events: AsyncIterable<RenderedTurnEvent>,
+): Promise<ReadonlyArray<RenderedTurnEvent>> => {
+  const collected: RenderedTurnEvent[] = [];
+  for await (const event of events) collected.push(event);
+  return collected;
+};
+
+const publicBody = (events: ReadonlyArray<RenderedTurnEvent>): string =>
+  events.map((event) => {
+    if (event.tag === "frame") return event.frame.data;
+    if (event.tag === "failed") return event.error.message;
+    return "";
+  }).join("\n");
+
+Deno.test("duplicate public streams run one provider invocation and tool mutation", async () => {
+  const store: string[] = [];
+  let providerInvocations = 0;
+  const provider: AIProvider = {
+    async *stream() {
+      providerInvocations++;
+      yield {
+        tag: "tool_call",
+        call: {
+          id: "tool-once",
+          name: "post_todos",
+          arguments: { text: "milk" },
+        },
+      };
+      yield { tag: "done" };
+    },
+  };
+  const agent = createAppAgent({
+    components: [makeAddTodo(store)],
+    provider,
+    invokeTool,
+    maxTurns: 1,
+  });
+  const repository = createInMemoryConversationRepository({
+    ids: {
+      conversation: () => "conversation-once",
+      turn: () => "turn-once",
+    },
+  });
+  const routes = createGenUIRoutes({ handler: agent, repository });
+  const form = new FormData();
+  form.set("message", "add milk");
+  await routes.send.handle(
+    new Request("http://localhost/genui/send", { method: "POST", body: form }),
+  ).then((response) => response.text());
+  const request = () =>
+    new Request(
+      "http://localhost/genui/stream/conversation-once/turn-once",
+    );
+  const [first, duplicate] = await Promise.all([
+    routes.stream.handle(request()),
+    routes.stream.handle(request()),
+  ]);
+  await Promise.all([first.text(), duplicate.text()]);
+  await routes.stream.handle(request()).then((response) => response.text());
+
+  assertEquals(providerInvocations, 1);
+  assertEquals(store, ["milk"]);
+});
+
 Deno.test("createAppAgent exposes tool definitions for agent components", () => {
   const AddTodo = makeAddTodo([]);
   const provider: AIProvider = {
@@ -45,9 +132,31 @@ Deno.test("createAppAgent exposes tool definitions for agent components", () => 
     },
   };
 
-  const agent = createAppAgent({ components: [AddTodo], provider });
+  const agent = createAppAgent({ components: [AddTodo], provider, invokeTool });
 
   assertEquals(agent.tools.map((t) => t.name), ["post_todos"]);
+});
+
+Deno.test("createAppAgent rejects an invalid schema at construction", () => {
+  const Invalid = hsxComponent("/invalid", {
+    methods: ["POST"],
+    describe: "Invalid tool.",
+    input: { schema: { type: "not-a-json-schema-type" } },
+    handler: () => ({}),
+    render: () => "ok",
+  });
+  const provider: AIProvider = {
+    // deno-lint-ignore require-yield
+    async *stream() {
+      return;
+    },
+  };
+
+  assertThrows(
+    () => createAppAgent({ components: [Invalid], provider, invokeTool }),
+    TypeError,
+    "Invalid schema for agent tool post_invalid",
+  );
 });
 
 Deno.test("createAppAgent runs the real component and streams + feeds back its HTML", async () => {
@@ -71,9 +180,14 @@ Deno.test("createAppAgent runs the real component and streams + feeds back its H
     },
   };
 
-  const agent = createAppAgent({ components: [AddTodo], provider });
-  const res = agent.handleMessage("add milk", []);
-  const body = await res.text();
+  const agent = createAppAgent({ components: [AddTodo], provider, invokeTool });
+  const events = await collectTurn(agent.handleTurn({
+    turnId: asTurnId("turn-1"),
+    message: "add milk",
+    history: [],
+    sourceRequest: sourceRequest(),
+  }));
+  const body = publicBody(events);
 
   // The real component handler ran.
   assertEquals(store, ["milk"]);
@@ -82,10 +196,7 @@ Deno.test("createAppAgent runs the real component and streams + feeds back its H
   assertStringIncludes(body, "<li>milk</li>");
   // The follow-up assistant text was streamed.
   assertStringIncludes(body, "Added milk to your list.");
-  // The stream ends with the close frame. Without it a browser EventSource
-  // reconnects on the server's close and replays the whole turn, re-running
-  // every mutation the agent just performed.
-  assertStringIncludes(body, `event: ${SSE_CLOSE_EVENT}`);
+  assertEquals(events.at(-1), { tag: "completed" });
   // The model's tool_result carried the real rendered HTML as its observation.
   const secondTurn = turns[1];
   const toolResult = secondTurn.find((m) => m.role === "tool_result");
@@ -96,7 +207,7 @@ Deno.test("createAppAgent runs the real component and streams + feeds back its H
   );
 });
 
-Deno.test("createAppAgent surfaces an unknown tool as an error without crashing", async () => {
+Deno.test("createAppAgent reports an unknown tool generically without crashing", async () => {
   const provider: AIProvider = {
     async *stream() {
       yield {
@@ -107,9 +218,255 @@ Deno.test("createAppAgent surfaces an unknown tool as an error without crashing"
     },
   };
 
-  const agent = createAppAgent({ components: [], provider, maxTurns: 2 });
-  const res = agent.handleMessage("hi", []);
-  const body = await res.text();
+  const agent = createAppAgent({
+    components: [],
+    provider,
+    invokeTool,
+    maxTurns: 2,
+  });
+  const events = await collectTurn(agent.handleTurn({
+    turnId: asTurnId("turn-1"),
+    message: "hi",
+    history: [],
+    sourceRequest: sourceRequest(),
+  }));
+  const body = publicBody(events);
 
-  assertStringIncludes(body, "no_such_tool");
+  assertStringIncludes(body, "Tool call failed");
+  assertEquals(body.includes("no_such_tool"), false);
+});
+
+Deno.test("createAppAgent validates arguments before invoking effects", async () => {
+  const store: string[] = [];
+  let invocations = 0;
+  const provider: AIProvider = {
+    async *stream() {
+      yield {
+        tag: "tool_call",
+        call: { id: "x", name: "post_todos", arguments: { text: 42 } },
+      } as const;
+      yield { tag: "done" } as const;
+    },
+  };
+  const agent = createAppAgent({
+    components: [makeAddTodo(store)],
+    provider,
+    invokeTool: (invocation) => {
+      invocations++;
+      return invokeTool(invocation);
+    },
+    maxTurns: 1,
+  });
+
+  const body = publicBody(
+    await collectTurn(agent.handleTurn({
+      turnId: asTurnId("turn-invalid"),
+      message: "add invalid todo",
+      history: [],
+      sourceRequest: sourceRequest(),
+    })),
+  );
+
+  assertEquals(invocations, 0);
+  assertEquals(store, []);
+  assertStringIncludes(body, "Tool arguments are invalid");
+  assertEquals(body.includes("must be string"), false);
+});
+
+Deno.test("createAppAgent keeps invoker failures private and reports their cause", async () => {
+  const store: string[] = [];
+  const reported: unknown[] = [];
+  const denied = new Error("account is not allowed to mutate todos");
+  const provider: AIProvider = {
+    async *stream() {
+      yield {
+        tag: "tool_call",
+        call: {
+          id: "x",
+          name: "post_todos",
+          arguments: { text: "milk" },
+        },
+      } as const;
+      yield { tag: "done" } as const;
+    },
+  };
+  const agent = createAppAgent({
+    components: [makeAddTodo(store)],
+    provider,
+    invokeTool: () => Promise.reject(denied),
+    reportError: (cause) => {
+      reported.push(cause);
+      return new Promise<void>(() => {});
+    },
+    maxTurns: 1,
+  });
+
+  const body = publicBody(
+    await collectTurn(agent.handleTurn({
+      turnId: asTurnId("turn-denied"),
+      message: "add milk",
+      history: [],
+      sourceRequest: sourceRequest(),
+    })),
+  );
+
+  assertEquals(store, []);
+  assertEquals(reported, [denied]);
+  assertStringIncludes(body, "Tool call failed");
+  assertEquals(body.includes(denied.message), false);
+});
+
+Deno.test("createAppAgent passes the source request without forwarding credentials", async () => {
+  let receivedSource: Request | undefined;
+  let forwardedCookie: string | null | undefined;
+  const component = hsxComponent("/inspect", {
+    methods: ["POST"],
+    describe: "Inspect request headers.",
+    input: { schema: { type: "object", properties: {} } },
+    handler(req) {
+      forwardedCookie = req.headers.get("cookie");
+      return {};
+    },
+    render: () => "ok",
+  });
+  const provider: AIProvider = {
+    async *stream() {
+      yield {
+        tag: "tool_call",
+        call: { id: "x", name: "post_inspect", arguments: {} },
+      } as const;
+      yield { tag: "done" } as const;
+    },
+  };
+  const agent = createAppAgent({
+    components: [component],
+    provider,
+    invokeTool: (invocation) => {
+      receivedSource = invocation.sourceRequest;
+      return invokeTool(invocation);
+    },
+    maxTurns: 1,
+  });
+  const source = sourceRequest();
+
+  await collectTurn(agent.handleTurn({
+    turnId: asTurnId("turn-source"),
+    message: "inspect",
+    history: [],
+    sourceRequest: source,
+  }));
+
+  assertEquals(receivedSource, source);
+  assertEquals(forwardedCookie, null);
+});
+
+Deno.test("createAppAgent reports provider failures without exposing their cause", async () => {
+  const secretFailure = new Error("provider leaked a private upstream detail");
+  const reported: unknown[] = [];
+  const provider: AIProvider = {
+    async *stream() {
+      yield await Promise.reject(secretFailure);
+    },
+  };
+  const agent = createAppAgent({
+    components: [],
+    provider,
+    invokeTool,
+    reportError: (cause) => {
+      reported.push(cause);
+    },
+  });
+
+  const events = await collectTurn(agent.handleTurn({
+    turnId: asTurnId("turn-provider-failure"),
+    message: "try the provider",
+    history: [],
+    sourceRequest: sourceRequest(),
+  }));
+  const body = publicBody(events);
+
+  assertEquals(reported, [secretFailure]);
+  assertStringIncludes(body, "Agent turn failed");
+  assertEquals(body.includes(secretFailure.message), false);
+});
+
+Deno.test("createAppAgent applies its custom prompt and caps private observations", async () => {
+  const turns: Message[][] = [];
+  const provider: AIProvider = {
+    async *stream(messages) {
+      turns.push([...messages]);
+      if (turns.length === 1) {
+        yield {
+          tag: "tool_call",
+          call: {
+            id: "long-result",
+            name: "post_todos",
+            arguments: { text: "milk" },
+          },
+        } as const;
+        yield { tag: "done" } as const;
+      } else {
+        yield { tag: "done" } as const;
+      }
+    },
+  };
+  const agent = createAppAgent({
+    components: [makeAddTodo([])],
+    provider,
+    invokeTool: () =>
+      Promise.resolve(new Response("abcdefghij", { status: 201 })),
+    systemPrompt: "Follow the application policy.",
+    observationCap: 4,
+  });
+
+  const events = await collectTurn(agent.handleTurn({
+    turnId: asTurnId("turn-observation-cap"),
+    message: "add milk",
+    history: [],
+    sourceRequest: sourceRequest(),
+  }));
+
+  assertEquals(events.at(-1), { tag: "completed" });
+  assertStringIncludes(turns[0][0].content, "Follow the application policy.");
+  const result = turns[1].find((message) => message.role === "tool_result");
+  assertEquals(result?.content, "HTTP 201\nabcd\n...[truncated]");
+});
+
+Deno.test("createAppAgent reports max-turn exhaustion generically without a private cause", async () => {
+  const reported: unknown[] = [];
+  const provider: AIProvider = {
+    async *stream() {
+      yield {
+        tag: "tool_call",
+        call: {
+          id: "keep-going",
+          name: "post_todos",
+          arguments: { text: "milk" },
+        },
+      } as const;
+      yield { tag: "done" } as const;
+    },
+  };
+  const agent = createAppAgent({
+    components: [makeAddTodo([])],
+    provider,
+    invokeTool: () => Promise.resolve(new Response("ok")),
+    maxTurns: 1,
+    reportError: (cause) => {
+      reported.push(cause);
+    },
+  });
+
+  const events = await collectTurn(agent.handleTurn({
+    turnId: asTurnId("turn-max"),
+    message: "never finish",
+    history: [],
+    sourceRequest: sourceRequest(),
+  }));
+
+  assertEquals(events.at(-1), {
+    tag: "failed",
+    error: { tag: "turn_failure", message: "Agent turn failed." },
+  });
+  assertEquals(reported, []);
 });

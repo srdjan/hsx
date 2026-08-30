@@ -16,7 +16,8 @@ the rendering process, and compiles them to `hx-*` attributes.
 
 ## Features
 
-- **SSR-only** - No client runtime. Outputs plain HTML.
+- **SSR-only rendering** - Outputs HTML; the optional client bus handles SSE and
+  application events when a page uses them.
 - **HTMX as HTML** - Write `get`, `post`, `target`, `swap` as native attributes
 - **Type-safe routes** - Branded `Route<Path>` types with automatic parameter
   inference
@@ -75,9 +76,9 @@ import { createCatalog, type GenUIWidget } from "jsr:@srdjan/hsx-widgets";
 
 // GenUI - AI-powered generative UI with tool calling
 import {
-  createConversationStore,
   createGenUIHandler,
   createGenUIRoutes,
+  createInMemoryConversationRepository,
 } from "jsr:@srdjan/hsx-genui";
 import { claudeProvider } from "jsr:@srdjan/hsx-genui/claude";
 
@@ -135,7 +136,7 @@ import { hsxComponent, hsxPage, id, render, route } from "@srdjan/hsx";
 import { id, render, route } from "@srdjan/hsx";
 
 const routes = {
-  todos: route("/todos", () => "/todos"),
+  todos: route("/todos"),
 };
 
 const ids = {
@@ -149,7 +150,7 @@ function Page() {
         <title>HSX Demo</title>
       </head>
       <body>
-        <form post={routes.todos} target={ids.list} swap="outerHTML">
+        <form post={routes.todos.bind()} target={ids.list} swap="outerHTML">
           <input name="text" required />
           <button type="submit">Add</button>
         </form>
@@ -206,15 +207,19 @@ export const TodoList = hsxComponent("/todos", {
 });
 
 // Use as route in JSX
-<form post={TodoList} target="#todo-list" swap="outerHTML" />;
+<form post={TodoList.bind()} target="#todo-list" swap="outerHTML" />;
 
 // Use as handler in your server
 if (TodoList.match(url.pathname)) return TodoList.handle(req);
 ```
 
 TypeScript enforces that `handler` returns the same shape that `render` expects.
-`methods` defaults to `["GET"]`; set `fullPage: true` when your render function
-returns a full document instead of a fragment.
+`methods` defaults to `["GET"]`. Component handlers return the rendered tree
+with an HTML content type, whether that tree is a fragment or a full document.
+
+`Page.Component` returns a `PageRenderable`. Rendering `<Page.Component />`
+through `render()` or `renderHtml()` therefore applies the same page validation
+and script-injection policy as `Page.render()`.
 
 > **Choose one style:** Use either `hsxComponent` (recommended) or the low-level
 > `route()` API, but don't mix them in the same project.
@@ -298,17 +303,14 @@ Use `route()` to create type-safe routes with automatic parameter extraction:
 ```tsx
 const routes = {
   users: {
-    list: route("/users", () => "/users"),
-    detail: route("/users/:id", (p) => `/users/${p.id}`),
-    posts: route(
-      "/users/:userId/posts/:postId",
-      (p) => `/users/${p.userId}/posts/${p.postId}`,
-    ),
+    list: route("/users"),
+    detail: route("/users/:id"),
+    posts: route("/users/:userId/posts/:postId"),
   },
 };
 
-// In JSX - params are type-checked:
-<button get={routes.users.detail} params={{ id: 42 }}>View</button>;
+// Bind before JSX. Path parameters are type-checked and URL-encoded:
+<button get={routes.users.detail.bind({ id: 42 })}>View</button>;
 // Renders: <button hx-get="/users/42">View</button>
 ```
 
@@ -376,7 +378,7 @@ function Page() {
       <h1>Dashboard</h1>
       <Subtitle>Content loads lazily</Subtitle>
       <Card
-        get={routes.stats}
+        get={routes.stats.bind()}
         trigger="load"
         swap="innerHTML"
         title="Statistics"
@@ -411,7 +413,7 @@ Add this to your `deno.json`:
 ```
 
 JSX intrinsic element types (`<div>`, `<form>`, `<button>`, etc.) are
-automatically included via the jsx-runtime import—no additional type
+automatically included via the jsx-runtime import, with no additional type
 configuration needed.
 
 ### Serving HTMX
@@ -451,6 +453,9 @@ if (url.pathname === HSX_STYLES_PATH) {
 
 - `hsxStyles` - Auras Elements + HSX brand layer
 - `HSX_STYLES_PATH` - Default path: `/static/hsx.css`
+
+The package imports both CSS files as text modules. Importing
+`@srdjan/hsx-styles` does not require Deno filesystem read permission.
 
 **What you get:**
 
@@ -588,9 +593,9 @@ provider:
 ```tsx
 import { createCatalog } from "jsr:@srdjan/hsx-widgets";
 import {
-  createConversationStore,
   createGenUIHandler,
   createGenUIRoutes,
+  createInMemoryConversationRepository,
 } from "jsr:@srdjan/hsx-genui";
 import { claudeProvider } from "jsr:@srdjan/hsx-genui/claude";
 
@@ -604,8 +609,8 @@ const handler = createGenUIHandler({
 });
 
 // 3. Create routes (page shell + POST endpoint + SSE stream)
-const store = createConversationStore();
-const { page, send, stream } = createGenUIRoutes({ handler, store });
+const repository = createInMemoryConversationRepository();
+const { page, send, stream } = createGenUIRoutes({ handler, repository });
 
 // 4. Serve
 Deno.serve((req) => {
@@ -617,17 +622,9 @@ Deno.serve((req) => {
 });
 ```
 
-The user types a message, the AI selects a widget tool, HSX renders it
-server-side, and the result streams into the page via SSE. No client-side
-framework needed.
-
-### Raw HTML Escape Hatch
-
-Every catalog includes a built-in `hsx-raw` tool that lets the AI generate
-arbitrary HTML when no pre-registered widget fits. Raw HTML is sanitized via an
-allowlist-based sanitizer (disallowed tags, event handlers, and dangerous URI
-schemes are stripped) and rendered inside a closed Shadow DOM for style
-isolation.
+The user types a message, the AI selects a registered widget tool, HSX renders
+it server-side, and the result streams into the page via SSE. Catalogs expose
+only registered widgets. They do not include a raw-content tool.
 
 ### Design Guidelines
 
@@ -678,6 +675,9 @@ Serve the bus at `/static/hsx-bus.js` next to HTMX. `renderSSE` ends every
 stream with an `hsx-sse-close` frame, which the bus needs: a browser
 `EventSource` reconnects whenever the server closes the stream.
 
+For hand-written streams, `encodeSSEFrame({ event, data, id?, retry? })` accepts
+one frame object. It rejects invalid event names, IDs, and retry values.
+
 ## Agent-Operable Apps
 
 The `@srdjan/hsx-agent` package turns your existing application into an agent
@@ -692,7 +692,8 @@ A component is agent-callable **only** when it declares both `describe` and
 mutations.
 
 ```tsx
-import { createAppAgent } from "@srdjan/hsx-agent";
+import { createAppAgent, toRequest } from "@srdjan/hsx-agent";
+import type { AgentToolInvoker } from "@srdjan/hsx-agent";
 import { claudeProvider } from "@srdjan/hsx-genui/claude";
 
 // The same component the human form posts to is now also an AI tool:
@@ -715,28 +716,59 @@ const AddTodo = hsxComponent("/todos", {
 });
 
 // Humans use it via HTMX (unchanged):
-<form post={AddTodo} swap="none" />;
+<form post={AddTodo.bind()} swap="none" />;
 
 // The agent uses the same definition as a tool:
+const invokeTool: AgentToolInvoker = ({ args, component, sourceRequest }) =>
+  component.handle(toRequest(component, args, sourceRequest));
+
 const agent = createAppAgent({
   components: [AddTodo, ToggleTodo, ClearDone],
   provider: claudeProvider({ model: "claude-sonnet-4-6" }),
+  invokeTool,
 });
 ```
 
-`AppAgent` is structurally a GenUI handler (`{ handleMessage, tools }`), so it
+The shared agent registry compiles every declared input schema with Ajv's JSON
+Schema 2020-12 validator. Schemas without `$schema` use 2020-12. Invalid schemas
+fail when the registry is created, and invalid arguments never reach
+`invokeTool`.
+
+`invokeTool` is required. The application owns authorization and execution at
+this boundary and receives the validated arguments, component, and originating
+request. The simple adapter above preserves the component HTTP path; production
+applications can enforce tenant, session, or capability policy first.
+
+`AppAgent` is structurally a GenUI handler (`{ handleTurn, tools }`), so it
 drops straight into the pre-built chat routes:
 
 ```tsx
-import { createConversationStore, createGenUIRoutes } from "@srdjan/hsx-genui";
+import {
+  createGenUIRoutes,
+  createInMemoryConversationRepository,
+} from "@srdjan/hsx-genui";
 
-const store = createConversationStore();
+const repository = createInMemoryConversationRepository();
 const { send, stream } = createGenUIRoutes({
   handler: agent,
-  store,
+  repository,
   basePath: "/copilot",
 });
 ```
+
+`handleTurn({ turnId, message, history, sourceRequest })` emits rendered frames,
+transcript messages, and one terminal event. The repository owns branded
+conversation and turn IDs, atomic turn claims, immutable snapshots, and bounded
+frame replay. Reconnecting with `Last-Event-ID` resumes after the acknowledged
+frame without running the tool effects again. The send route queues execution,
+so a missing stream request cannot block later turns. Transient claim failures
+retry three times by default; `claimRetry` can inject the wait capability or
+adjust the bounded attempt count. Exhaustion atomically fails the pending turn
+with safe error and close frames instead of blocking the conversation. A cursor
+older than the retained replay window receives HTTP 409 instead of an incomplete
+suffix; malformed cursors and cursors beyond the stored turn receive HTTP 400.
+If a resumable browser connection closes instead of retrying, the bus marks the
+stream as failed and renders a generic refresh-to-recover message.
 
 The agent's tool calls invoke the real components; each rendered fragment is
 streamed to the browser and fed back to the model as its observation. In the
@@ -745,8 +777,10 @@ so whether a change comes from the human form or the agent, the canonical
 `#todo-list` updates out-of-band while the agent narrates in the chat. Run it
 with `ANTHROPIC_API_KEY=... deno task example:todos-copilot`.
 
-`componentsToTools(components)` and `toRequest(component, args, origin)` are
-exported for building custom agent loops on top of the same metadata.
+`createAgentRegistry(components)` and
+`toRequest(component, args,
+sourceRequest)` are exported for custom integrations
+that need the same schema validation and request construction.
 
 ## MCP Server
 
@@ -759,13 +793,21 @@ embedded copilot over SSE, and every MCP client over JSON-RPC, all through the
 component's own `handle()`.
 
 ```tsx
+import { toRequest } from "@srdjan/hsx-agent";
+import type { AgentToolInvoker } from "@srdjan/hsx-agent";
 import { createMcpHandler } from "@srdjan/hsx-mcp";
+
+const invokeTool: AgentToolInvoker = ({ args, component, sourceRequest }) =>
+  component.handle(toRequest(component, args, sourceRequest));
+
+const mcpToken = Deno.env.get("MCP_TOKEN");
+if (!mcpToken) throw new Error("MCP_TOKEN is required");
 
 const mcp = createMcpHandler({
   components: todoComponents,
+  invokeTool,
   serverName: "todos",
-  // REQUIRED before exposing beyond localhost:
-  // bearerToken: Deno.env.get("MCP_TOKEN"),
+  bearerToken: mcpToken,
 });
 
 Deno.serve((req) => {
@@ -789,8 +831,11 @@ so the agent observes the app as a user sees it. Pass a lens manifest
 contract as MCP resource `hsx://manifest`.
 
 The endpoint is stateless Streamable HTTP: POST-only, plain JSON responses, no
-sessions, no SDK dependency - the protocol subset is hand-rolled like the
-raw-fetch Claude adapter.
+sessions, and no SDK dependency. It accepts protocol versions `2025-11-25`,
+`2025-06-18`, and `2025-03-26`. A missing `MCP-Protocol-Version` header defaults
+to `2025-03-26`; malformed or unsupported values return HTTP 400 before JSON-RPC
+dispatch or tool effects. Initialize negotiation still selects the requested
+supported version or the newest supported version.
 
 **Security:** MCP tools mutate real application state. Never mount the endpoint
 on a publicly reachable server without `authorize` or `bearerToken`.
@@ -853,15 +898,16 @@ const html = renderHtml(<Page />, {
 });
 ```
 
-### `route(path, build)`
+### `route(path)`
 
-Creates a type-safe route. Path parameters (`:param`) are automatically
-extracted.
+Creates a type-safe route template. `bind()` requires exactly the parameters
+extracted from `:param` segments and returns the final URL value used in JSX.
 
 ```ts
-const r = route("/users/:id", (p) => `/users/${p.id}`);
+const r = route("/users/:id");
 // r.path = "/users/:id"
-// r.build({ id: 42 }) = "/users/42"
+// r.bind({ id: 42 }).path = "/users/42"
+// r.match("/users/42") = { id: "42" }
 ```
 
 ### `id(name)`
@@ -892,7 +938,6 @@ Co-locates a route, request handler, and render function.
 ```ts
 const Comp = hsxComponent("/items/:id", {
   methods: ["GET", "DELETE"], // defaults to ["GET"]
-  fullPage: false, // default: return fragment Response
   status: 200,
   headers: { "x-powered-by": "hsx" },
   handler: async (_req, params) => ({
@@ -901,8 +946,8 @@ const Comp = hsxComponent("/items/:id", {
   render: ({ item }) => <div>{item.name}</div>,
 });
 
-// Works anywhere a Route does:
-<button delete={Comp} params={{ id: 42 }} target="#row-42" />;
+// Bind the component route before using it in JSX:
+<button delete={Comp.bind({ id: 42 })} target="#row-42" />;
 ```
 
 Unexpected handler or render errors return a generic `500` response, while
@@ -977,29 +1022,29 @@ packages/
     result.ts            # Result<T,E> type utilities
     genui-widget.ts      # GenUIWidget<P> type (Widget + AI metadata)
     catalog.ts           # Widget catalog and tool definition generation
-    raw-widget.ts        # Raw HTML escape hatch (Shadow DOM sandbox)
-    sanitize.ts          # Allowlist-based HTML sanitizer
     design-guidelines.ts # AI-readable design system constraints
     embed/               # Embed helpers (iframe shell + snippet)
     build/               # Dual-compile build pipeline (esbuild + Preact)
   hsx-genui/             # Generative UI package (@srdjan/hsx-genui)
     mod.ts               # Main entry point
     provider.ts          # AIProvider port (Message, ToolCall, StreamEvent)
-    handler.ts           # GenUI handler (AI conversation loop)
-    conversation.ts      # Immutable Conversation + in-memory store
-    components.tsx       # Pre-built chat page + send routes
+    agent-loop.ts        # Shared provider/tool execution loop
+    handler.ts           # GenUI handleTurn adapter
+    conversation.ts      # Durable repository port + in-memory replay adapter
+    components.tsx       # Chat page, send route, and replayable SSE route
     providers/
       claude.ts          # Claude/Anthropic adapter (raw fetch + SSE)
   hsx-agent/             # Agent-operable apps package (@srdjan/hsx-agent)
     mod.ts               # Main entry point
     app-agent.ts         # createAppAgent (AI drives real components)
-    component-tools.ts   # componentsToTools (components -> AI tool defs)
-    request-build.ts     # toRequest (tool-call args -> Request)
-    types.ts             # AgentComponent structural type
+    registry.ts          # Ajv 2020-12 tool registry and argument validation
+    request-build.ts     # toRequest (validated args + source Request -> Request)
+    types.ts             # AgentComponent and AgentToolInvoker boundaries
   hsx-mcp/               # MCP server package (@srdjan/hsx-mcp)
     mod.ts               # Main entry point
     mcp-handler.ts       # createMcpHandler (Streamable HTTP endpoint)
     protocol.ts          # MCP method dispatch (initialize/tools/resources)
+    versions.ts          # Supported protocol versions and manifest defaults
     jsonrpc.ts           # Hand-rolled JSON-RPC 2.0 envelope
     types.ts             # McpHandlerOptions, McpHandler
   hsx-lens/              # Dev workbench package (@srdjan/hsx-lens)
@@ -1031,7 +1076,7 @@ docs/
   HTMX_INTEGRATION.md    # HTMX integration details
   ROUTES_AND_IDS.md      # route() and id() reference
   WIDGETS.md             # HSX widget guide and embed workflow
-  plans/                 # Dated plans; the rederivation plan is the live one
+  plans/                 # Dated plans and implementation records
   solutions/             # Documented fixes and decisions
 ```
 

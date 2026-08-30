@@ -9,7 +9,7 @@ import { assertEquals, assertThrows } from "@std/assert";
 import { hsxPage } from "./hsx-page.ts";
 import { HtmxConfig } from "./htmx-config.ts";
 import { renderHtml } from "./render.ts";
-import { isVNode, jsx } from "./jsx-runtime.ts";
+import { jsx } from "./jsx-runtime.ts";
 import type { Renderable, VNodeType } from "./jsx-runtime.ts";
 
 // Helper to create a valid page structure
@@ -67,7 +67,11 @@ Deno.test("accepts synchronous components", () => {
 
   // Should not throw
   const result = page.Component({});
-  assertEquals(isVNode(result) && result.type, "html");
+  assertEquals(
+    typeof result === "object" && result !== null && "tag" in result &&
+      result.tag,
+    "page-renderable",
+  );
 });
 
 // =============================================================================
@@ -78,7 +82,7 @@ Deno.test("requires root html element", () => {
   const page = hsxPage(() => jsx("div", { children: "not html" }));
 
   assertThrows(
-    () => page.Component({}),
+    () => renderHtml(jsx(page.Component, {})),
     Error,
     "must return a root <html> element",
   );
@@ -92,7 +96,7 @@ Deno.test("requires head and body children", () => {
   );
 
   assertThrows(
-    () => page.Component({}),
+    () => renderHtml(jsx(page.Component, {})),
     Error,
     "requires both <head> and <body>",
   );
@@ -109,7 +113,7 @@ Deno.test("requires head before body", () => {
   );
 
   assertThrows(
-    () => page.Component({}),
+    () => renderHtml(jsx(page.Component, {})),
     Error,
     "<head> must appear before <body>",
   );
@@ -128,6 +132,23 @@ Deno.test("rejects class on semantic elements", () => {
     () => page.render(),
     Error,
     "Semantic element <h1> cannot have a class",
+  );
+});
+
+Deno.test("Page.Component and Page.render enforce the same page policy", () => {
+  const page = hsxPage(() =>
+    validPage(jsx("section", { class: "invalid", children: "Content" }))
+  );
+
+  assertThrows(
+    () => page.render(),
+    Error,
+    "Semantic element <section> cannot have a class",
+  );
+  assertThrows(
+    () => renderHtml(jsx(page.Component, {})),
+    Error,
+    "Semantic element <section> cannot have a class",
   );
 });
 

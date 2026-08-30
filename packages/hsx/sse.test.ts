@@ -4,7 +4,7 @@
  * Run with: deno test --allow-read --allow-net packages/hsx/sse.test.ts
  */
 
-import { assertEquals, assertStringIncludes } from "@std/assert";
+import { assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { jsx } from "hsx/jsx-runtime";
 import { encodeSSEFrame, renderSSE, SSE_CLOSE_EVENT } from "./sse.ts";
 
@@ -83,17 +83,25 @@ Deno.test("renderSSE skips empty renderables", async () => {
   assertEquals(eventCount, 2);
 });
 
-Deno.test("renderSSE emits error event on exception", async () => {
+Deno.test("renderSSE keeps failures private and reports only when injected", async () => {
   async function* failing() {
     yield jsx("div", { children: "ok" });
     throw new Error("test error");
   }
 
-  const response = renderSSE(failing());
+  const reported: unknown[] = [];
+  const response = renderSSE(failing(), {
+    reportError: (cause) => {
+      reported.push(cause);
+      return new Promise<void>(() => {});
+    },
+  });
   const output = await collectSSEResponse(response);
 
   assertStringIncludes(output, "event: error");
-  assertStringIncludes(output, "test error");
+  assertStringIncludes(output, "Stream failed.");
+  assertEquals(output.includes("test error"), false);
+  assertEquals((reported[0] as Error).message, "test error");
 });
 
 // A browser EventSource reconnects whenever the server closes the stream, so
@@ -117,12 +125,37 @@ Deno.test("renderSSE closes the stream after an error frame", async () => {
   assertStringIncludes(output, `event: ${SSE_CLOSE_EVENT}`);
 });
 
+Deno.test("renderSSE finalizes a failing iterator without awaiting cleanup", async () => {
+  const failure = new Error("private iterator detail");
+  let returns = 0;
+  const chunks: AsyncIterable<ReturnType<typeof jsx>> = {
+    [Symbol.asyncIterator]() {
+      return {
+        next: () => Promise.reject(failure),
+        return: () => {
+          returns++;
+          return new Promise<IteratorResult<ReturnType<typeof jsx>>>(() => {});
+        },
+      };
+    },
+  };
+
+  const output = await collectSSEResponse(renderSSE(chunks));
+
+  assertStringIncludes(output, "Stream failed.");
+  assertEquals(output.includes(failure.message), false);
+  assertEquals(returns, 1);
+});
+
 // A bare CR is an SSE line terminator. If encodeSSEFrame only split on LF, a
 // CR inside rendered HTML would start a new field line on the wire, letting
 // user content forge a close frame and end the stream early.
 Deno.test("encodeSSEFrame keeps a carriage return inside the data payload", () => {
   const frame = new TextDecoder().decode(
-    encodeSSEFrame("message", `a\revent: ${SSE_CLOSE_EVENT}`),
+    encodeSSEFrame({
+      event: "message",
+      data: `a\revent: ${SSE_CLOSE_EVENT}`,
+    }),
   );
 
   assertEquals(
@@ -131,4 +164,60 @@ Deno.test("encodeSSEFrame keeps a carriage return inside the data payload", () =
   );
   assertStringIncludes(frame, "data: a");
   assertStringIncludes(frame, `data: event: ${SSE_CLOSE_EVENT}`);
+});
+
+Deno.test("encodeSSEFrame rejects forged or empty event names", () => {
+  for (const event of ["", "message\rdata: forged", "message\n", "bad\0name"]) {
+    assertThrows(
+      () => encodeSSEFrame({ event, data: "safe" }),
+      TypeError,
+      "Invalid SSE event name",
+    );
+  }
+});
+
+Deno.test("encodeSSEFrame emits id and retry fields", () => {
+  const frame = new TextDecoder().decode(
+    encodeSSEFrame({ event: "message", data: "ok", id: "turn:3", retry: 500 }),
+  );
+  assertEquals(
+    frame,
+    "id: turn:3\nretry: 500\nevent: message\ndata: ok\n\n",
+  );
+});
+
+Deno.test("renderSSE is pull-driven and finalizes an unread iterator", async () => {
+  let nextCalls = 0;
+  let returnCalls = 0;
+  const chunks: AsyncIterable<ReturnType<typeof jsx>> = {
+    [Symbol.asyncIterator]() {
+      return {
+        next() {
+          nextCalls++;
+          return Promise.resolve({
+            done: false as const,
+            value: jsx("p", { children: "chunk" }),
+          });
+        },
+        return() {
+          returnCalls++;
+          return Promise.resolve({ done: true as const, value: undefined });
+        },
+      };
+    },
+  };
+
+  const response = renderSSE(chunks);
+  assertEquals(nextCalls, 0);
+  await response.body?.cancel();
+  assertEquals(nextCalls, 0);
+  assertEquals(returnCalls, 1);
+});
+
+Deno.test("renderSSE rejects invalid configured event names", () => {
+  assertThrows(
+    () => renderSSE(yieldRenderables(["ok"]), { event: "bad\nevent" }),
+    TypeError,
+    "Invalid SSE event name",
+  );
 });

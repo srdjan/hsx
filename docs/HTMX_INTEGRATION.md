@@ -7,7 +7,6 @@ HSX integrates with HTMX entirely on the **server side**.
 You write HTML-ish JSX using HSX attributes:
 
 - `get`, `post`, `put`, `patch`, `delete`, `query` - HTTP verbs
-- `params` - Route parameters
 - `target`, `swap`, `trigger` - HTMX control
 - `vals`, `headers` - Additional data
 - `behavior="boost"` on `<a>` - Enable boost mode
@@ -19,7 +18,7 @@ You write HTML-ish JSX using HSX attributes:
 ```tsx
 <button
   type="button"
-  get={routes.todos.list}
+  get={routes.todos.list.bind()}
   target={ids.list}
   swap="outerHTML"
   vals={{ status: "open" }}
@@ -33,7 +32,7 @@ You write HTML-ish JSX using HSX attributes:
 
 During rendering, HSX:
 
-1. **Resolves routes** - Route objects become concrete URLs
+1. **Resolves bound routes** - `route(path).bind(...)` values become URLs
 2. **Maps attributes** - HSX attributes become HTMX attributes
 3. **Removes HSX attributes** - Only `hx-*` appear in output
 
@@ -41,12 +40,12 @@ During rendering, HSX:
 
 | HSX Attribute       | HTMX Attribute           | Notes                                                                                    |
 | ------------------- | ------------------------ | ---------------------------------------------------------------------------------------- |
-| `get`               | `hx-get`                 | URL string or Route                                                                      |
-| `post`              | `hx-post`                | URL string or Route                                                                      |
-| `put`               | `hx-put`                 | URL string or Route                                                                      |
-| `patch`             | `hx-patch`               | URL string or Route                                                                      |
-| `delete`            | `hx-delete`              | URL string or Route                                                                      |
-| `query`             | `hx-query`               | URL string or Route; the HTMX 4.0.0 read verb, which carries a body                      |
+| `get`               | `hx-get`                 | URL string or bound route                                                                |
+| `post`              | `hx-post`                | URL string or bound route                                                                |
+| `put`               | `hx-put`                 | URL string or bound route                                                                |
+| `patch`             | `hx-patch`               | URL string or bound route                                                                |
+| `delete`            | `hx-delete`              | URL string or bound route                                                                |
+| `query`             | `hx-query`               | URL string or bound route; the HTMX 4.0.0 read verb, which carries a body                |
 | `target`            | `hx-target`              | CSS selector or Id                                                                       |
 | `swap`              | `hx-swap`                | Swap strategy                                                                            |
 | `trigger`           | `hx-trigger`             | Event specification                                                                      |
@@ -81,7 +80,7 @@ a separate element (a spinner, a sibling, a region) to drive that element's
 loading state instead of, or in addition to, the trigger:
 
 ```tsx
-<button get={routes.search} indicator={ids.spinner}>Search</button>
+<button get={routes.search.bind()} indicator={ids.spinner}>Search</button>
 <span id="spinner" class="htmx-indicator">Loading...</span>
 ```
 
@@ -97,8 +96,8 @@ Append `Inherited` to the alias to emit it:
 
 ```tsx
 <div targetInherited={ids.list} headersInherited={{ "X-Tenant-Id": "t-1" }}>
-  <button get={routes.load}>Load</button>
-  <button delete={routes.clear}>Clear</button>
+  <button get={routes.load.bind()}>Load</button>
+  <button delete={routes.clear.bind()}>Clear</button>
 </div>;
 ```
 
@@ -133,7 +132,7 @@ wins, and `hsxPage` adds nothing when one is present. Pages built with plain
 `render` add it by hand. For a single element, `statusSwap` overrides one code:
 
 ```tsx
-<button get={routes.save} statusSwap={{ "422": "target:#form-errors" }}>
+<button get={routes.save.bind()} statusSwap={{ "422": "target:#form-errors" }}>
   Save
 </button>;
 ```
@@ -171,9 +170,9 @@ Producers must announce the end of the stream. `renderSSE` sends a final
 because a browser `EventSource` reconnects whenever the server closes the
 stream. Serve the bus at `/static/hsx-bus.js` alongside HTMX. When the SSE
 element arrives by a later swap rather than in the first render, force the
-runtime in with `hsxPage(..., { injectBus: true })`. That option applies to
-`hsxPage(...).render()`; a page mounted as `<Page.Component />` gets its scripts
-from the caller's own `render` call, so pass `injectBus` there instead.
+runtime in with `hsxPage(..., { injectBus: true })`. `Page.render()` and a page
+mounted as `<Page.Component />` both carry the same `PageRenderable` policies,
+including script injection and structural validation.
 
 ### Output HTML
 

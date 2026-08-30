@@ -1,13 +1,12 @@
 /**
  * HSX GenUI - Generative UI for HSX applications.
  *
- * Build chat interfaces where AI models render interactive widgets
- * from a pre-registered catalog. Structured widgets with validated
- * props are the primary mode; raw HTML is available as an escape hatch.
+ * Build chat interfaces where AI models render interactive widgets from a
+ * pre-registered catalog with validated props.
  *
  * @example
  * ```ts
- * import { createGenUIHandler, createGenUIRoutes, createConversationStore } from "@srdjan/hsx-genui";
+ * import { createGenUIHandler, createGenUIRoutes, createInMemoryConversationRepository } from "@srdjan/hsx-genui";
  * import { createCatalog } from "@srdjan/hsx-widgets";
  * import { claudeProvider } from "@srdjan/hsx-genui/claude";
  *
@@ -16,8 +15,8 @@
  *   catalog,
  *   provider: claudeProvider({ model: "claude-sonnet-4-6" }),
  * });
- * const store = createConversationStore();
- * const { page, send, stream } = createGenUIRoutes({ handler, store });
+ * const repository = createInMemoryConversationRepository();
+ * const { page, send, stream } = createGenUIRoutes({ handler, repository });
  *
  * Deno.serve((req) => {
  *   const { pathname } = new URL(req.url);
@@ -36,24 +35,51 @@ export type { AIProvider, Message, StreamEvent, ToolCall } from "./provider.ts";
 
 // GenUI handler
 export {
+  assistantPlaceholderId,
+  assistantTextId,
   createGenUIHandler,
+  type GenUIErrorReporter,
   type GenUIHandler,
   type GenUIHandlerOptions,
+  type GenUITurn,
+  type RenderedFrame,
+  type RenderedTurnEvent,
+  type RenderedTurnFailure,
 } from "./handler.ts";
 
 // Conversation state
 export {
+  asConversationId,
+  asTurnId,
   type Conversation,
-  type ConversationStore,
-  type ConversationStoreOptions,
-  createConversation,
-  createConversationStore,
+  type ConversationId,
+  type ConversationIdCapabilities,
+  type ConversationRepository,
+  createInMemoryConversationRepository,
+  type FrameDraft,
+  FutureReplayCursorError,
+  type InMemoryConversationRepositoryOptions,
+  parseConversationId,
+  parseTurnId,
+  ReplayCapacityError,
+  ReplayGapError,
+  SlowSubscriberError,
+  type StoredFrame,
+  type Turn,
+  type TurnClaim,
+  type TurnId,
+  type TurnLookup,
+  type TurnState,
 } from "./conversation.ts";
 
 // Pre-built chat components
 export {
   createGenUIRoutes,
+  DEFAULT_CONVERSATION_FIELD_ID,
   type GenUIChatOptions,
+  type GenUIClaimRetryOptions,
+  GenUIConversationField,
+  type GenUIConversationFieldProps,
   type GenUIRoute,
   type GenUIRoutes,
 } from "./components.tsx";

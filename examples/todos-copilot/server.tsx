@@ -14,8 +14,12 @@
  */
 
 import { hsxPage } from "@srdjan/hsx";
-import { createAppAgent } from "@srdjan/hsx-agent";
-import { createConversationStore, createGenUIRoutes } from "@srdjan/hsx-genui";
+import { createAppAgent, toRequest } from "@srdjan/hsx-agent";
+import type { AgentToolInvoker } from "@srdjan/hsx-agent";
+import {
+  createGenUIRoutes,
+  createInMemoryConversationRepository,
+} from "@srdjan/hsx-genui";
 import { claudeProvider } from "@srdjan/hsx-genui/claude";
 import { createMcpHandler } from "@srdjan/hsx-mcp";
 import {
@@ -104,7 +108,7 @@ const Page = hsxPage(() => (
         <div class="layout">
           <div class="panel">
             <TodoListView />
-            <form class="add-form" post={AddTodo} swap="none">
+            <form class="add-form" post={AddTodo.bind()} swap="none">
               <input
                 class="add-input"
                 type="text"
@@ -130,14 +134,18 @@ const Page = hsxPage(() => (
 // Agent + chat plumbing
 // =============================================================================
 
+const invokeTool: AgentToolInvoker = ({ args, component, sourceRequest }) =>
+  component.handle(toRequest(component, args, sourceRequest));
+
 const agent = createAppAgent({
   components: todoComponents,
   provider: claudeProvider(),
+  invokeTool,
 });
-const store = createConversationStore();
+const repository = createInMemoryConversationRepository();
 const { send, stream } = createGenUIRoutes({
   handler: agent,
-  store,
+  repository,
   basePath: "/copilot",
 });
 
@@ -145,6 +153,7 @@ const { send, stream } = createGenUIRoutes({
 // pass `bearerToken` or `authorize` before mounting this anywhere public.
 const mcp = createMcpHandler({
   components: todoComponents,
+  invokeTool,
   serverName: "todos-copilot",
 });
 
@@ -152,7 +161,7 @@ const mcp = createMcpHandler({
 // Server
 // =============================================================================
 
-Deno.serve((req) => {
+Deno.serve({ hostname: "127.0.0.1" }, (req) => {
   const { pathname } = new URL(req.url);
 
   if (pathname === "/favicon.ico") return new Response(null, { status: 204 });

@@ -1286,7 +1286,7 @@ function PlaygroundShell(state: PageState) {
             type="button"
             data-scene-tab
             data-variant="ghost"
-            get={Playground}
+            get={Playground.bind()}
             vals={toVals(withScene(state, scene))}
             target={ids.playground}
             swap="outerHTML"

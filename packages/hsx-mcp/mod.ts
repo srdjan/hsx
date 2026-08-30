@@ -13,8 +13,13 @@
  * @example
  * ```ts
  * import { createMcpHandler } from "@srdjan/hsx-mcp";
+ * import { toRequest } from "@srdjan/hsx-agent";
  *
- * const mcp = createMcpHandler({ components: todoComponents });
+ * const mcp = createMcpHandler({
+ *   components: todoComponents,
+ *   invokeTool: ({ args, component, sourceRequest }) =>
+ *     component.handle(toRequest(component, args, sourceRequest)),
+ * });
  *
  * Deno.serve((req) => {
  *   const mcpResponse = mcp.handle(req);
