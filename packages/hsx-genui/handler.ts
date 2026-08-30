@@ -12,6 +12,7 @@ import {
   createSSEResponse,
   encodeSSEFrame,
   escapeHtml,
+  SSE_CLOSE_EVENT,
 } from "@srdjan/hsx/core";
 import type { ToolDefinition, WidgetCatalog } from "@srdjan/hsx-widgets";
 import { createDesignGuidelines, formatForAI } from "@srdjan/hsx-widgets";
@@ -193,6 +194,7 @@ export function createGenUIHandler(
               encodeSSEFrame("error", JSON.stringify({ error: message })),
             );
           } finally {
+            controller.enqueue(encodeSSEFrame(SSE_CLOSE_EVENT, ""));
             controller.close();
           }
         },

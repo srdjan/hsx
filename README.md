@@ -264,19 +264,28 @@ Deno.serve(() => Page.render());
 
 ## HSX Attributes
 
-| HSX Attribute      | Renders To        | Description                    |
-| ------------------ | ----------------- | ------------------------------ |
-| `get`              | `hx-get`          | HTTP GET request               |
-| `post`             | `hx-post`         | HTTP POST request              |
-| `put`              | `hx-put`          | HTTP PUT request               |
-| `patch`            | `hx-patch`        | HTTP PATCH request             |
-| `delete`           | `hx-delete`       | HTTP DELETE request            |
-| `target`           | `hx-target`       | Element to update              |
-| `swap`             | `hx-swap`         | How to swap content            |
-| `trigger`          | `hx-trigger`      | Event that triggers request    |
-| `vals`             | `hx-vals`         | Additional values (JSON)       |
-| `headers`          | `hx-headers`      | Custom headers (JSON)          |
-| `behavior="boost"` | `hx-boost="true"` | Enable boost mode (`<a>` only) |
+| HSX Attribute      | Renders To            | Description                    |
+| ------------------ | --------------------- | ------------------------------ |
+| `get`              | `hx-get`              | HTTP GET request               |
+| `post`             | `hx-post`             | HTTP POST request              |
+| `put`              | `hx-put`              | HTTP PUT request               |
+| `patch`            | `hx-patch`            | HTTP PATCH request             |
+| `delete`           | `hx-delete`           | HTTP DELETE request            |
+| `target`           | `hx-target`           | Element to update              |
+| `swap`             | `hx-swap`             | How to swap content            |
+| `trigger`          | `hx-trigger`          | Event that triggers request    |
+| `vals`             | `hx-vals`             | Additional values (JSON)       |
+| `headers`          | `hx-headers`          | Custom headers (JSON)          |
+| `behavior="boost"` | `hx-boost="true"`     | Enable boost mode (`<a>` only) |
+| `include`          | `hx-include`          | Extra values to send           |
+| `status`           | `hx-status:CODE`      | Per-status swap overrides      |
+| `targetInherited`  | `hx-target:inherited` | Pass a target to descendants   |
+
+HTMX 4 defaults `implicitInheritance` to `false`, so a parent's value only
+reaches its descendants through an `Inherited` alias. The full table, including
+`select`, `indicator`, `sync`, `confirm`, `preserve`, `encoding`, `validate`,
+`config`, and the morph and history attributes, is in
+[docs/HTMX_INTEGRATION.md](docs/HTMX_INTEGRATION.md).
 
 **Supported elements:** `form`, `button`, `a`, `div`, `span`, `section`,
 `article`, `ul`, `tbody`, `tr`
@@ -655,13 +664,18 @@ async function* generateWidgets() {
 Deno.serve(() => renderSSE(generateWidgets()));
 ```
 
-Pairs with HTMX's SSE extension:
+HTMX 4 removed SSE from core, so the HSX client bus drives it. The bus opens the
+`EventSource` and inserts each frame at the position named by `swap`:
 
 ```tsx
-<div ext="sse" sseConnect="/stream" sseSwap="message">
+<div sseConnect="/stream" sseSwap="message" swap="beforeend">
   {/* widgets appear here as SSE events arrive */}
 </div>;
 ```
+
+Serve the bus at `/static/hsx-bus.js` next to HTMX. `renderSSE` ends every
+stream with an `hsx-sse-close` frame, which the bus needs: a browser
+`EventSource` reconnects whenever the server closes the stream.
 
 ## Agent-Operable Apps
 

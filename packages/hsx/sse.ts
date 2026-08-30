@@ -29,6 +29,14 @@ export type SSEOptions = {
 const TEXT_ENCODER = new TextEncoder();
 
 /**
+ * Terminal frame name. A browser `EventSource` reconnects whenever the server
+ * closes the stream, which for an AI response would replay the whole turn, so
+ * every HSX SSE producer sends this event as its last frame and the client bus
+ * closes the connection when it arrives.
+ */
+export const SSE_CLOSE_EVENT = "hsx-sse-close";
+
+/**
  * Encode an SSE frame from event name and data string.
  * Multi-line data is split into multiple `data:` lines per SSE spec.
  */
@@ -50,10 +58,12 @@ export function encodeSSEFrame(event: string, data: string): Uint8Array {
  * Render an async iterable of Renderable values as a Server-Sent Events response.
  *
  * Each yielded Renderable is rendered to HTML via renderHtml() and emitted
- * as an SSE data frame. Pairs with HTMX's SSE extension:
+ * as an SSE data frame, followed by a single SSE_CLOSE_EVENT frame. Pairs with
+ * the HSX client bus, which owns the EventSource because HTMX 4 dropped SSE
+ * from core:
  *
  * ```tsx
- * <div ext="sse" sseConnect="/stream" sseSwap="message">
+ * <div sseConnect="/stream" sseSwap="message" swap="beforeend">
  *   {/* widgets appear here as SSE events arrive *\/}
  * </div>
  * ```
@@ -84,6 +94,7 @@ export function renderSSE(
           encodeSSEFrame("error", JSON.stringify({ error: message })),
         );
       } finally {
+        controller.enqueue(encodeSSEFrame(SSE_CLOSE_EVENT, ""));
         controller.close();
       }
     },

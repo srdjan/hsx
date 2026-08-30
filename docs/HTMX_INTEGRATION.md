@@ -11,6 +11,8 @@ You write HTML-ish JSX using HSX attributes:
 - `target`, `swap`, `trigger` - HTMX control
 - `vals`, `headers` - Additional data
 - `behavior="boost"` on `<a>` - Enable boost mode
+- `<name>Inherited` - Pass a value down to descendants (HTMX 4 needs this)
+- `sseConnect`, `sseSwap` - Server-Sent Events, driven by the HSX client bus
 
 ### Example
 
@@ -37,26 +39,38 @@ During rendering, HSX:
 
 ### Attribute Mapping
 
-| HSX Attribute      | HTMX Attribute    | Notes                                                                                    |
-| ------------------ | ----------------- | ---------------------------------------------------------------------------------------- |
-| `get`              | `hx-get`          | URL string or Route                                                                      |
-| `post`             | `hx-post`         | URL string or Route                                                                      |
-| `put`              | `hx-put`          | URL string or Route                                                                      |
-| `patch`            | `hx-patch`        | URL string or Route                                                                      |
-| `delete`           | `hx-delete`       | URL string or Route                                                                      |
-| `target`           | `hx-target`       | CSS selector or Id                                                                       |
-| `swap`             | `hx-swap`         | Swap strategy                                                                            |
-| `trigger`          | `hx-trigger`      | Event specification                                                                      |
-| `vals`             | `hx-vals`         | JSON-encoded object                                                                      |
-| `headers`          | `hx-headers`      | JSON-encoded object                                                                      |
-| `indicator`        | `hx-indicator`    | CSS selector or Id; elements that get `htmx-request` during the request                  |
-| `disableElt`       | `hx-disable`      | CSS selector or Id to disable during the request (HTMX 4; replaces v2 `hx-disabled-elt`) |
-| `sync`             | `hx-sync`         | Request synchronization spec, e.g. `this:abort`                                          |
-| `confirm`          | `hx-confirm`      | Confirmation prompt before the request                                                   |
-| `select`           | `hx-select`       | CSS selector for the part of the response to swap                                        |
-| `pushUrl`          | `hx-push-url`     | `true`/`false` or an explicit URL; booleans render as `"true"`/`"false"`                 |
-| `swapOob`          | `hx-swap-oob`     | `true` or a swap spec; on returned fragment elements for out-of-band swaps               |
-| `behavior="boost"` | `hx-boost="true"` | Anchor boost mode                                                                        |
+| HSX Attribute       | HTMX Attribute           | Notes                                                                                    |
+| ------------------- | ------------------------ | ---------------------------------------------------------------------------------------- |
+| `get`               | `hx-get`                 | URL string or Route                                                                      |
+| `post`              | `hx-post`                | URL string or Route                                                                      |
+| `put`               | `hx-put`                 | URL string or Route                                                                      |
+| `patch`             | `hx-patch`               | URL string or Route                                                                      |
+| `delete`            | `hx-delete`              | URL string or Route                                                                      |
+| `target`            | `hx-target`              | CSS selector or Id                                                                       |
+| `swap`              | `hx-swap`                | Swap strategy                                                                            |
+| `trigger`           | `hx-trigger`             | Event specification                                                                      |
+| `vals`              | `hx-vals`                | JSON-encoded object                                                                      |
+| `headers`           | `hx-headers`             | JSON-encoded object                                                                      |
+| `indicator`         | `hx-indicator`           | CSS selector or Id; elements that get `htmx-request` during the request                  |
+| `disableElt`        | `hx-disable`             | CSS selector or Id to disable during the request (HTMX 4; replaces v2 `hx-disabled-elt`) |
+| `sync`              | `hx-sync`                | Request synchronization spec, e.g. `this:abort`                                          |
+| `confirm`           | `hx-confirm`             | Confirmation prompt before the request                                                   |
+| `select`            | `hx-select`              | CSS selector for the part of the response to swap                                        |
+| `pushUrl`           | `hx-push-url`            | `true`/`false` or an explicit URL; booleans render as `"true"`/`"false"`                 |
+| `swapOob`           | `hx-swap-oob`            | `true` or a swap spec; on returned fragment elements for out-of-band swaps               |
+| `selectOob`         | `hx-select-oob`          | CSS selector for parts of the response to swap out of band                               |
+| `replaceUrl`        | `hx-replace-url`         | `true`/`false` or an explicit URL; replaces the current history entry                    |
+| `include`           | `hx-include`             | Extra element(s) whose values join the request                                           |
+| `encoding`          | `hx-encoding`            | Request body encoding, e.g. `multipart/form-data`                                        |
+| `preserve`          | `hx-preserve`            | Keep this element untouched across swaps                                                 |
+| `validate`          | `hx-validate`            | Run native form validation before the request                                            |
+| `config`            | `hx-config`              | Per-element request config in HCON or JSON                                               |
+| `status`            | `hx-status:CODE`         | Object keyed by `404`, `40x`, or `4xx`; one attribute per key                            |
+| `morphSkip`         | `hx-morph-skip`          | Leave this element untouched when morphing                                               |
+| `morphSkipChildren` | `hx-morph-skip-children` | Leave this element's children untouched when morphing                                    |
+| `ignore`            | `hx-ignore`              | Stop HTMX processing this element and its subtree                                        |
+| `historyElt`        | `hx-history-elt`         | Mark the element HTMX snapshots for history                                              |
+| `behavior="boost"`  | `hx-boost="true"`        | Anchor boost mode                                                                        |
 
 ### Loading indicators in HTMX 4
 
@@ -73,6 +87,70 @@ loading state instead of, or in addition to, the trigger:
 Booleans on `pushUrl`/`swapOob` are emitted as the literal strings
 `"true"`/`"false"`, not as bare attributes, because HTMX treats a valueless
 `hx-push-url` as falsy.
+
+### Inheritance
+
+HTMX 4 defaults `implicitInheritance` to `false`. A value on a parent no longer
+reaches its descendants unless the attribute carries the `:inherited` modifier.
+Append `Inherited` to the alias to emit it:
+
+```tsx
+<div targetInherited={ids.list} headersInherited={{ "X-Tenant-Id": "t-1" }}>
+  <button get={routes.load}>Load</button>
+  <button delete={routes.clear}>Clear</button>
+</div>;
+```
+
+renders as:
+
+```html
+<div hx-target:inherited="#todo-list"
+  hx-headers:inherited='{"X-Tenant-Id":"t-1"}'>
+```
+
+Inherited variants exist for the attributes HTMX resolves through the
+inheritance chain: `target`, `include`, `swap`, `confirm`, `headers`,
+`indicator`, `sync`, `config`, `encoding`, and `validate`. `boostInherited`
+covers boost, which on a non-anchor is always meant for descendants.
+
+### Response status handling
+
+HTMX 4 swaps every response status except 204 and 304, so a bare
+`Internal Server Error` body would land in the target. `hsxPage` therefore adds
+a default config to `<head>`:
+
+```html
+<meta name="htmx-config" content='{"noSwap":[204,304,"4xx","5xx"]}'>
+```
+
+Mount `<HtmxConfig/>` yourself to change it - the page's own tag wins, and
+`hsxPage` adds nothing when one is present. Pages built with plain `render` add
+it by hand. For a single element, `status` overrides one code:
+
+```tsx
+<button get={routes.save} status={{ "422": "target:#form-errors" }}>
+  Save
+</button>;
+```
+
+### Server-Sent Events
+
+HTMX 4 removed SSE from core; it now ships as the `hx-sse.js` extension. HSX
+does not vendor that extension. `sseConnect` and `sseSwap` compile to
+`data-hsx-sse-*` and are driven by the HSX client bus (`/static/hsx-bus.js`),
+which opens the `EventSource` and inserts each frame at the position named by
+the element's `swap`:
+
+```tsx
+<div sseConnect="/stream/42" sseSwap="message" swap="beforeend"></div>;
+```
+
+Producers must announce the end of the stream. `renderSSE` sends a final
+`hsx-sse-close` frame automatically; a hand-rolled producer must send one too,
+because a browser `EventSource` reconnects whenever the server closes the
+stream. Serve the bus at `/static/hsx-bus.js` alongside HTMX. When the SSE
+element arrives by a later swap rather than in the first render, force the
+runtime in with `hsxPage(..., { injectBus: true })`.
 
 ### Output HTML
 
@@ -163,6 +241,22 @@ This ensures all HTMX attributes go through HSX normalization, enabling:
 - Consistent route resolution
 - Type checking
 - Automatic HTMX detection
+
+## Removed in HTMX 4
+
+Attributes with no HSX alias, because HTMX 4 no longer reads them:
+
+- `hx-ext`. Extensions register by being included; there is nothing to declare.
+- `hx-vars`, `hx-params`, `hx-disinherit`, `hx-inherit`, `hx-request`,
+  `hx-history`, `hx-prompt`.
+
+Two attributes HTMX 4 does read have no alias by choice:
+
+- `hx-action` and `hx-method` collide with the native `action` and `method`
+  attributes HSX already writes on a `<form>`. A typed `Route` covers the static
+  case.
+- `hx-on:` is inline JavaScript. The client bus (`emit`/`on`/`act`) is HSX's
+  no-eval answer to the same problem.
 
 ## HTMX Version
 

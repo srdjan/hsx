@@ -230,7 +230,6 @@ export type HsxSwap =
  * - `revealed` - When element enters viewport
  * - `load` - On page load
  * - `every Ns` - Polling interval (e.g., "every 5s")
- * - `sse:eventName` - SSE event trigger
  *
  * Also accepts any valid HTMX trigger string.
  *
@@ -243,24 +242,6 @@ export type HsxTrigger =
   | "revealed"
   | "load"
   | `every ${number}s`
-  | `sse:${string}`
-  | (string & Record<never, never>);
-
-/**
- * HTMX extensions to enable on an element.
- * Maps to the hx-ext attribute.
- *
- * Common values:
- * - `sse` - Server-Sent Events extension
- * - `json-enc` - JSON encoding for form submissions
- *
- * @see https://htmx.org/extensions/
- */
-export type HsxExt =
-  | "sse"
-  | "json-enc"
-  | "ws"
-  | "preload"
   | (string & Record<never, never>);
 
 /**

@@ -3,7 +3,7 @@
  *
  * Demonstrates manual use of render/renderHtml without hsxPage/hsxComponent.
  */
-import { id, render, renderHtml, route } from "@srdjan/hsx";
+import { HtmxConfig, id, render, renderHtml, route } from "@srdjan/hsx";
 
 const routes = {
   time: route("/time", () => "/time"),
@@ -20,6 +20,8 @@ function Page() {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        {/* hsxPage adds this for you; the low-level path declares it. */}
+        <HtmxConfig />
         <title>Low-Level HSX API</title>
         <style>
           {`

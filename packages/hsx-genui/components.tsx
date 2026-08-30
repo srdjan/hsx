@@ -213,7 +213,6 @@ export function createGenUIRoutes(
         <div>
           <div class="genui-user-message">{userMessage}</div>
           <div
-            ext="sse"
             sseConnect={`${basePath}/stream/${conversationId}`}
             sseSwap="message"
             swap="beforeend"

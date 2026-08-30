@@ -7,6 +7,7 @@
 
 import { assertEquals, assertThrows } from "@std/assert";
 import { hsxPage } from "./hsx-page.ts";
+import { HtmxConfig } from "./htmx-config.ts";
 import { isVNode, jsx } from "./jsx-runtime.ts";
 import type { Renderable, VNodeType } from "./jsx-runtime.ts";
 
@@ -390,4 +391,44 @@ Deno.test("components execute exactly once during render", async () => {
   // Component should have been called exactly once (not twice)
   assertEquals(componentCallCount, 1);
   assertEquals(html.includes("called 1 times"), true);
+});
+
+// =============================================================================
+// Default htmx-config
+// =============================================================================
+
+// HTMX 4 swaps every status except 204 and 304, so a page with no config would
+// paint a bare "Internal Server Error" body into the target.
+Deno.test("hsxPage adds a default htmx-config meta to head", async () => {
+  const page = hsxPage(() => validPage(jsx("p", { children: "hi" })));
+  const html = await page.render().text();
+
+  assertEquals(
+    html.includes(
+      '<head><meta name="htmx-config" content="{&quot;noSwap&quot;:' +
+        '[204,304,&quot;4xx&quot;,&quot;5xx&quot;]}">',
+    ),
+    true,
+    html,
+  );
+});
+
+Deno.test("hsxPage keeps the page's own HtmxConfig", async () => {
+  const page = hsxPage(() =>
+    jsx("html", {
+      children: [
+        jsx("head", {
+          children: [
+            jsx("title", { children: "Test" }),
+            HtmxConfig({ noSwap: [204, 304], transitions: true }),
+          ],
+        }),
+        jsx("body", { children: jsx("p", { children: "hi" }) }),
+      ],
+    })
+  );
+  const html = await page.render().text();
+
+  assertEquals(html.split('name="htmx-config"').length - 1, 1, html);
+  assertEquals(html.includes("&quot;transitions&quot;:true"), true, html);
 });

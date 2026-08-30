@@ -6,6 +6,9 @@
  *   emit      publish a DOM CustomEvent on <body> so HTMX `trigger="evt from:body"`
  *             reacts on the server for free; detail comes from emitDetail (JSON).
  *   on + act  run fixed declarative verbs in the browser, no round-trip.
+ *   sseConnect + sseSwap
+ *             open an EventSource and swap each frame in. HTMX 4 dropped SSE
+ *             from core, so this runtime owns it.
  *
  * Verbs: toggle-class|add-class|remove-class <cls>, set-attr n=v, remove-attr n,
  * set-text <text>, show, hide, remove, clone-template #id into <sel> [as append|prepend].
@@ -188,12 +191,105 @@
       }
     };
 
+    // ---- SSE ------------------------------------------------------------
+    // HTMX 4 dropped SSE from core, so the bus owns the EventSource. An element
+    // carrying data-hsx-sse-connect opens one connection, listens for the event
+    // named by data-hsx-sse-swap (default "message"), and inserts each frame at
+    // the position named by its own hx-swap (default beforeend).
+    //
+    // The server's final "hsx-sse-close" frame closes the connection. Without
+    // it EventSource reconnects on every server close and replays the stream.
+    //
+    // Frames hold HTML from the app's own origin and are inserted the way HTMX
+    // inserts a swap response, so the trust model is identical: never point
+    // sseConnect at an origin you do not control.
+
+    const SSE_CLOSE = "hsx-sse-close";
+    const sources = new Map(); // element -> EventSource
+
+    const POSITIONS = {
+      innerHTML: "innerHTML",
+      innerMorph: "innerHTML",
+      outerHTML: "outerHTML",
+      outerMorph: "outerHTML",
+      outerSync: "outerHTML",
+      textContent: "textContent",
+      beforebegin: "beforebegin",
+      before: "beforebegin",
+      afterbegin: "afterbegin",
+      prepend: "afterbegin",
+      beforeend: "beforeend",
+      append: "beforeend",
+      afterend: "afterend",
+      after: "afterend",
+      delete: "delete",
+      none: "none",
+    };
+
+    // hx-swap carries modifiers after a space ("beforeend swap:100ms").
+    const positionOf = (el) =>
+      POSITIONS[(el.getAttribute("hx-swap") || "").trim().split(/\s+/)[0]] ||
+      "beforeend";
+
+    const insert = (el, pos, html) => {
+      if (pos === "none") return;
+      if (pos === "delete") return el.remove();
+      if (pos === "textContent") {
+        el.textContent = html;
+        return;
+      }
+      if (pos === "outerHTML") {
+        const parent = el.parentNode;
+        el.outerHTML = html;
+        globalThis.htmx?.process?.(parent);
+        return;
+      }
+      if (pos === "innerHTML") el.innerHTML = html;
+      else el.insertAdjacentHTML(pos, html);
+      globalThis.htmx?.process?.(el);
+    };
+
+    const connectSSE = () => {
+      for (const [el, src] of sources) {
+        if (!document.contains(el)) {
+          src.close();
+          sources.delete(el);
+        }
+      }
+      for (const el of document.querySelectorAll("[data-hsx-sse-connect]")) {
+        const url = el.getAttribute("data-hsx-sse-connect");
+        if (!url || sources.has(el)) continue;
+
+        const name = el.getAttribute("data-hsx-sse-swap") || "message";
+        const pos = positionOf(el);
+        const src = new EventSource(url);
+        sources.set(el, src);
+        log("sse open", url, name, pos);
+
+        const close = () => {
+          src.close();
+          sources.delete(el);
+        };
+        src.addEventListener(name, (ev) => {
+          insert(el, pos, ev.data);
+          if (!document.contains(el)) close();
+        });
+        src.addEventListener(SSE_CLOSE, () => {
+          log("sse close", url);
+          close();
+        });
+        src.addEventListener("error", () => log("sse error", url));
+      }
+    };
+
     addCustomTriggers();
     register();
-    // HTMX may swap in subscribers/emitters with new event names; re-scan.
-    document.body.addEventListener("htmx:afterSettle", () => {
+    connectSSE();
+    // HTMX may swap in subscribers, emitters, or SSE elements; re-scan.
+    document.body.addEventListener("htmx:after:settle", () => {
       addCustomTriggers();
       register();
+      connectSSE();
     });
     log("ready", cfg.root);
   };

@@ -25,24 +25,83 @@ export type Props = Record<string, unknown>;
 /** HTTP verbs that map to hx-* attributes */
 const HTTP_VERBS = ["get", "post", "put", "patch", "delete"] as const;
 
-/** HSX attributes that map to hx-* attributes (non-verb) */
+/**
+ * HSX attributes that map to hx-* attributes (non-verb).
+ *
+ * Every entry here is an attribute HTMX 4.0.0-beta6 actually reads. HTMX 4
+ * removed `hx-ext` (including the extension script is enough) and moved SSE
+ * out of core, so neither has an alias; SSE lives in HSX_BUS_ATTRS below.
+ */
 const HSX_NON_VERB_ATTRS = [
   ["target", "hx-target"],
   ["swap", "hx-swap"],
   ["trigger", "hx-trigger"],
   ["vals", "hx-vals"],
   ["headers", "hx-headers"],
-  ["ext", "hx-ext"],
-  ["sseConnect", "sse-connect"],
-  ["sseSwap", "sse-swap"],
   ["indicator", "hx-indicator"],
   ["disableElt", "hx-disable"],
   ["sync", "hx-sync"],
   ["confirm", "hx-confirm"],
   ["select", "hx-select"],
+  ["selectOob", "hx-select-oob"],
   ["pushUrl", "hx-push-url"],
+  ["replaceUrl", "hx-replace-url"],
   ["swapOob", "hx-swap-oob"],
+  ["include", "hx-include"],
+  ["encoding", "hx-encoding"],
+  ["preserve", "hx-preserve"],
+  ["validate", "hx-validate"],
+  ["config", "hx-config"],
+  ["morphSkip", "hx-morph-skip"],
+  ["morphSkipChildren", "hx-morph-skip-children"],
+  ["ignore", "hx-ignore"],
+  ["historyElt", "hx-history-elt"],
 ] as const;
+
+/**
+ * Attributes HTMX 4 resolves through the inheritance chain. HTMX 4 defaults
+ * `implicitInheritance` to false, so a parent only reaches its descendants
+ * when it carries the `:inherited` modifier.
+ */
+const INHERITABLE_ATTRS: ReadonlySet<string> = new Set([
+  "target",
+  "include",
+  "swap",
+  "confirm",
+  "headers",
+  "indicator",
+  "sync",
+  "config",
+  "encoding",
+  "validate",
+]);
+
+/**
+ * `<name>Inherited` variants that emit `hx-<attr>:inherited`. `boostInherited`
+ * is listed by hand because boost has no plain alias - `behavior="boost"` on an
+ * anchor emits `hx-boost`, while boost on any other element is always meant for
+ * that element's descendants.
+ */
+const HSX_INHERITED_ATTRS: ReadonlyArray<readonly [string, string]> = [
+  ...HSX_NON_VERB_ATTRS
+    .filter(([src]) => INHERITABLE_ATTRS.has(src))
+    .map(([src, hx]) => [`${src}Inherited`, `${hx}:inherited`] as const),
+  ["boostInherited", "hx-boost:inherited"] as const,
+];
+
+/** Every source key that maps 1:1 onto a single hx-* attribute. */
+const HSX_HX_ATTRS: ReadonlyArray<readonly [string, string]> = [
+  ...HSX_NON_VERB_ATTRS,
+  ...HSX_INHERITED_ATTRS,
+];
+
+/**
+ * Response-status keys accepted by the `status` alias. HTMX 4 matches a status
+ * against three patterns in order - the exact code, the tens class, then the
+ * hundreds class - so `404`, `40x`, and `4xx` are all valid. The key becomes
+ * part of an attribute name, so anything else is rejected rather than escaped.
+ */
+const STATUS_KEY = /^[1-5](?:\d{2}|\dx|xx)$/;
 
 /**
  * Client-bus attributes that map to data-hsx-* attributes. These are read by
@@ -55,6 +114,10 @@ const HSX_BUS_ATTRS = [
   ["on", "data-hsx-on"],
   ["act", "data-hsx-act"],
   ["busTrigger", "data-hsx-trigger"],
+  // SSE. HTMX 4 dropped SSE from core, so the bus runtime owns the
+  // EventSource. It reads the insertion position from this element's hx-swap.
+  ["sseConnect", "data-hsx-sse-connect"],
+  ["sseSwap", "data-hsx-sse-swap"],
 ] as const;
 
 /**
@@ -63,8 +126,9 @@ const HSX_BUS_ATTRS = [
  */
 const HSX_SOURCE_KEYS: ReadonlySet<string> = new Set<string>([
   "params",
+  "status",
   ...HTTP_VERBS,
-  ...HSX_NON_VERB_ATTRS.map(([src]) => src),
+  ...HSX_HX_ATTRS.map(([src]) => src),
   ...HSX_BUS_ATTRS.map(([src]) => src),
 ]);
 
@@ -122,8 +186,36 @@ function normalizeVerbs(
   }
 }
 
+/**
+ * `status={{ "4xx": "swap:none" }}` becomes `hx-status:4xx="swap:none"`. The
+ * key lands inside an attribute name, so an unrecognized key is a hard error
+ * rather than something to escape and emit.
+ */
+function normalizeStatus(next: Props, ctx: RenderContext): void {
+  const value = next.status;
+  delete next.status;
+  if (value === undefined) return;
+
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error(
+      `status must be an object keyed by response code, e.g. status={{ "4xx": "swap:none" }}.`,
+    );
+  }
+
+  markHtmx(ctx);
+  for (const [code, spec] of Object.entries(value)) {
+    if (!STATUS_KEY.test(code)) {
+      throw new Error(
+        `Invalid status key "${code}". Use a response code (404) or a class (40x, 4xx).`,
+      );
+    }
+    const hxAttr = `hx-status:${code}`;
+    if (next[hxAttr] == null) next[hxAttr] = spec;
+  }
+}
+
 function normalizeNonVerb(next: Props, ctx: RenderContext): void {
-  for (const [srcAttr, hxAttr] of HSX_NON_VERB_ATTRS) {
+  for (const [srcAttr, hxAttr] of HSX_HX_ATTRS) {
     const value = next[srcAttr];
     if (value !== undefined) {
       markHtmx(ctx);
@@ -176,6 +268,7 @@ function baseNormalize(
 
   normalizeVerbs(next, ctx, params);
   normalizeNonVerb(next, ctx);
+  normalizeStatus(next, ctx);
   normalizeBus(next, ctx);
 
   return next;

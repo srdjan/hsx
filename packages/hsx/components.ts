@@ -38,3 +38,9 @@ export { type HsxPage, hsxPage, type HsxPageOptions } from "./hsx-page.ts";
 
 // Client event bus configuration
 export { HsxBus, type HsxBusProps } from "./bus.ts";
+export {
+  DEFAULT_NO_SWAP,
+  HTMX_CONFIG_META,
+  HtmxConfig,
+  type HtmxConfigProps,
+} from "./htmx-config.ts";

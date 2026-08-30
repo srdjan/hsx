@@ -1,4 +1,4 @@
-import { assertRejects } from "@std/assert";
+import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { createConversation, createConversationStore } from "./conversation.ts";
 import { createGenUIRoutes } from "./components.tsx";
 import type { GenUIHandler } from "./handler.ts";
@@ -26,4 +26,32 @@ Deno.test("stream route turns synchronous handler failures into promise rejectio
     Error,
     "synchronous provider failure",
   );
+});
+
+// HTMX 4 removed hx-ext and dropped SSE from core, so the streaming panel is
+// driven by the HSX client bus rather than an HTMX extension.
+Deno.test("send route renders a bus-driven SSE panel", async () => {
+  const store = createConversationStore();
+  const handler: GenUIHandler = {
+    tools: [],
+    handleMessage() {
+      return new Response("", {
+        headers: { "content-type": "text/event-stream" },
+      });
+    },
+  };
+  const { send } = createGenUIRoutes({ handler, store });
+
+  const body = new FormData();
+  body.set("message", "hello");
+  const html = await send.handle(
+    new Request("http://localhost/genui/send", { method: "POST", body }),
+  ).then((r) => r.text());
+
+  assertStringIncludes(html, 'data-hsx-sse-connect="/genui/stream/');
+  assertStringIncludes(html, 'data-hsx-sse-swap="message"');
+  assertStringIncludes(html, 'hx-swap="beforeend"');
+  assertEquals(html.includes("hx-ext"), false);
+  // The bare HTMX-2 extension attributes must be gone, not merely prefixed.
+  assertEquals(/(^|\s)sse-connect=/.test(html), false);
 });

@@ -120,7 +120,11 @@ const Page = hsxPage(() => (
       </main>
     </body>
   </html>
-));
+), {
+  // The SSE panel arrives with the copilot's first reply, not in this render,
+  // so auto-detection cannot see it. Force the bus runtime in up front.
+  injectBus: true,
+});
 
 // =============================================================================
 // Agent + chat plumbing
@@ -148,7 +152,7 @@ const mcp = createMcpHandler({
 // Server
 // =============================================================================
 
-Deno.serve(async (req) => {
+Deno.serve((req) => {
   const { pathname } = new URL(req.url);
 
   if (pathname === "/favicon.ico") return new Response(null, { status: 204 });
@@ -168,23 +172,26 @@ Deno.serve(async (req) => {
   }
 
   if (pathname === "/static/htmx.js") {
-    try {
-      const js = await Deno.readTextFile(
-        new URL("../../vendor/htmx/htmx.js", import.meta.url),
-      );
-      return new Response(js, {
-        headers: { "content-type": "text/javascript; charset=utf-8" },
-      });
-    } catch {
-      return new Response(
-        "// htmx.js not found - copy HTMX into vendor/htmx/htmx.js\n",
-        {
-          status: 500,
-          headers: { "content-type": "text/javascript; charset=utf-8" },
-        },
-      );
-    }
+    return serveAsset("../../vendor/htmx/htmx.js");
+  }
+  // The copilot streams its reply over SSE, which the client bus drives.
+  if (pathname === "/static/hsx-bus.js") {
+    return serveAsset("../../packages/hsx/runtime/hsx-bus.js");
   }
 
   return new Response("Not found", { status: 404 });
 });
+
+async function serveAsset(relPath: string): Promise<Response> {
+  try {
+    const js = await Deno.readTextFile(new URL(relPath, import.meta.url));
+    return new Response(js, {
+      headers: { "content-type": "text/javascript; charset=utf-8" },
+    });
+  } catch {
+    return new Response(`// ${relPath} not found\n`, {
+      status: 500,
+      headers: { "content-type": "text/javascript; charset=utf-8" },
+    });
+  }
+}

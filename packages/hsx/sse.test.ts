@@ -6,7 +6,7 @@
 
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { jsx } from "hsx/jsx-runtime";
-import { renderSSE } from "./sse.ts";
+import { renderSSE, SSE_CLOSE_EVENT } from "./sse.ts";
 
 // =============================================================================
 // Helpers
@@ -94,4 +94,25 @@ Deno.test("renderSSE emits error event on exception", async () => {
 
   assertStringIncludes(output, "event: error");
   assertStringIncludes(output, "test error");
+});
+
+// A browser EventSource reconnects whenever the server closes the stream, so
+// every producer must announce the end of the stream explicitly.
+Deno.test("renderSSE ends the stream with a close frame", async () => {
+  const response = renderSSE(yieldRenderables([jsx("p", { children: "x" })]));
+  const output = await collectSSEResponse(response);
+
+  assertStringIncludes(output, `event: ${SSE_CLOSE_EVENT}`);
+  assertEquals(output.trimEnd().endsWith("data:"), true);
+});
+
+Deno.test("renderSSE closes the stream after an error frame", async () => {
+  async function* failing(): AsyncIterable<ReturnType<typeof jsx>> {
+    yield jsx("p", { children: "before" });
+    throw new Error("boom");
+  }
+
+  const output = await collectSSEResponse(renderSSE(failing()));
+  assertStringIncludes(output, "event: error");
+  assertStringIncludes(output, `event: ${SSE_CLOSE_EVENT}`);
 });

@@ -53,6 +53,7 @@ export {
   createSSEResponse,
   encodeSSEFrame,
   renderSSE,
+  SSE_CLOSE_EVENT,
   type SSEOptions,
 } from "./sse.ts";
 

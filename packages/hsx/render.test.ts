@@ -437,22 +437,36 @@ Deno.test("suppresses HTMX injection with injectHtmx: false", () => {
 });
 
 // =============================================================================
-// SSE Attribute Normalization Tests (Phase 2D)
+// SSE Attribute Normalization Tests
 // =============================================================================
 
-Deno.test("normalizes ext attribute to hx-ext", () => {
+// HTMX 4 removed hx-ext: including an extension script is enough. The alias is
+// gone, so `ext` is now an ordinary attribute with no special meaning.
+Deno.test("ext is no longer an HSX alias", () => {
   const html = renderHtml(jsx("div", { ext: "sse" }));
-  assertEquals(html, '<div hx-ext="sse"></div>');
+  assertEquals(html, '<div ext="sse"></div>');
 });
 
-Deno.test("normalizes sseConnect attribute to sse-connect", () => {
+// HTMX 4 dropped SSE from core, so these compile to the client bus, not HTMX.
+Deno.test("normalizes sseConnect attribute to data-hsx-sse-connect", () => {
   const html = renderHtml(jsx("div", { sseConnect: "/events" }));
-  assertEquals(html, '<div sse-connect="/events"></div>');
+  assertEquals(html, '<div data-hsx-sse-connect="/events"></div>');
 });
 
-Deno.test("normalizes sseSwap attribute to sse-swap", () => {
+Deno.test("normalizes sseSwap attribute to data-hsx-sse-swap", () => {
   const html = renderHtml(jsx("div", { sseSwap: "message" }));
-  assertEquals(html, '<div sse-swap="message"></div>');
+  assertEquals(html, '<div data-hsx-sse-swap="message"></div>');
+});
+
+Deno.test("sseConnect injects the bus runtime, not the HTMX script", () => {
+  const html = renderHtml(
+    jsx("body", { children: jsx("div", { sseConnect: "/events" }) }),
+  );
+  assertEquals(
+    html,
+    '<body><div data-hsx-sse-connect="/events"></div>' +
+      '<script src="/static/hsx-bus.js"></script></body>',
+  );
 });
 
 // =============================================================================
@@ -722,4 +736,100 @@ Deno.test("renders SVG polygon element", () => {
   );
   assertEquals(html.includes('<polygon points="28,2 32,5 28,8"'), true);
   assertEquals(html.includes('fill="blue"'), true);
+});
+
+// =============================================================================
+// HTMX 4 Attribute Surface
+// =============================================================================
+
+Deno.test("normalizes the HTMX 4 aliases added for v4 parity", () => {
+  const html = renderHtml(
+    jsx("div", {
+      include: "#extra",
+      encoding: "multipart/form-data",
+      preserve: true,
+      validate: true,
+      config: "timeout:5000",
+      selectOob: "#side",
+      replaceUrl: true,
+      morphSkip: true,
+      morphSkipChildren: true,
+      ignore: true,
+      historyElt: true,
+    }),
+  );
+  assertEquals(
+    html,
+    '<div hx-select-oob="#side" hx-replace-url="true" hx-include="#extra"' +
+      ' hx-encoding="multipart/form-data" hx-preserve="true"' +
+      ' hx-validate="true" hx-config="timeout:5000"' +
+      ' hx-morph-skip="true" hx-morph-skip-children="true"' +
+      ' hx-ignore="true" hx-history-elt="true"></div>',
+  );
+});
+
+// =============================================================================
+// Attribute Inheritance (HTMX 4 defaults implicitInheritance to false)
+// =============================================================================
+
+Deno.test("suffixed props emit the :inherited modifier", () => {
+  const html = renderHtml(
+    jsx("div", {
+      targetInherited: "#list",
+      headersInherited: { "X-Token": "abc" },
+      children: jsx("button", { get: "/items" }),
+    }),
+  );
+  assertEquals(
+    html,
+    '<div hx-target:inherited="#list"' +
+      ' hx-headers:inherited="{&quot;X-Token&quot;:&quot;abc&quot;}">' +
+      '<button hx-get="/items"></button></div>',
+  );
+});
+
+Deno.test("boostInherited boosts descendants", () => {
+  const html = renderHtml(jsx("div", { boostInherited: true }));
+  assertEquals(html, '<div hx-boost:inherited="true"></div>');
+});
+
+Deno.test("a non-inheritable alias has no inherited variant", () => {
+  // swapOob is per-element by definition, so swapOobInherited stays a plain
+  // attribute rather than becoming hx-swap-oob:inherited.
+  const html = renderHtml(jsx("div", { swapOobInherited: "true" }));
+  assertEquals(html, '<div swapOobInherited="true"></div>');
+});
+
+// =============================================================================
+// Per-Status Swap Overrides
+// =============================================================================
+
+Deno.test("status emits one hx-status attribute per code", () => {
+  const html = renderHtml(
+    jsx("div", {
+      get: "/x",
+      status: { "404": "swap:none", "40x": "target:#e", "5xx": "swap:none" },
+    }),
+  );
+  assertEquals(
+    html,
+    '<div hx-get="/x" hx-status:404="swap:none" hx-status:40x="target:#e"' +
+      ' hx-status:5xx="swap:none"></div>',
+  );
+});
+
+Deno.test("status rejects a key that is not a response code or class", () => {
+  assertThrows(
+    () => renderHtml(jsx("div", { status: { 'x" onload="y': "swap:none" } })),
+    Error,
+    "Invalid status key",
+  );
+});
+
+Deno.test("status rejects a non-object value", () => {
+  assertThrows(
+    () => renderHtml(jsx("div", { status: "swap:none" })),
+    Error,
+    "status must be an object keyed by response code",
+  );
 });

@@ -17,6 +17,7 @@ import {
   createSSEResponse,
   encodeSSEFrame,
   escapeHtml,
+  SSE_CLOSE_EVENT,
 } from "@srdjan/hsx/core";
 import type { ToolDefinition } from "@srdjan/hsx-widgets";
 import type { AIProvider, Message } from "@srdjan/hsx-genui";
@@ -232,6 +233,7 @@ export function createAppAgent(options: AppAgentOptions): AppAgent {
               encodeSSEFrame("error", JSON.stringify({ error: message })),
             );
           } finally {
+            controller.enqueue(encodeSSEFrame(SSE_CLOSE_EVENT, ""));
             controller.close();
           }
         },

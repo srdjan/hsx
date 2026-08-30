@@ -13,7 +13,6 @@
 
 import type {
   EventName,
-  HsxExt,
   HsxSwap,
   HsxTrigger,
   Id,
@@ -70,12 +69,6 @@ type HsxAttrs = {
   trigger?: HsxTrigger;
   vals?: Params;
   headers?: Record<string, string>;
-  /** HTMX extension(s) to enable. Maps to hx-ext. */
-  ext?: HsxExt;
-  /** SSE connection URL. Maps to sse-connect. */
-  sseConnect?: string;
-  /** SSE swap mapping (event:target). Maps to sse-swap. */
-  sseSwap?: string;
   /** Element(s) to receive the htmx-request class while the request is in flight. Maps to hx-indicator. */
   indicator?: Id<string> | string;
   /** Element(s) to disable for the duration of the request. Maps to hx-disable (HTMX 4; replaces v2 hx-disabled-elt). */
@@ -86,10 +79,70 @@ type HsxAttrs = {
   confirm?: string;
   /** Select a subset of the response to swap in. Maps to hx-select. */
   select?: Id<string> | string;
+  /** Select parts of the response to swap out of band. Maps to hx-select-oob. */
+  selectOob?: Id<string> | string;
   /** Push the request URL into browser history (true/false or an explicit URL). Maps to hx-push-url. */
   pushUrl?: boolean | string;
+  /** Replace the current history entry with the request URL. Maps to hx-replace-url. */
+  replaceUrl?: boolean | string;
   /** Mark this element for out-of-band swapping (true or a swap spec). Maps to hx-swap-oob. */
   swapOob?: boolean | string;
+  /** Extra element(s) whose values are included in the request. Maps to hx-include. */
+  include?: Id<string> | string;
+  /** Request body encoding, e.g. "multipart/form-data". Maps to hx-encoding. */
+  encoding?: string;
+  /** Keep this element untouched across swaps. Maps to hx-preserve. */
+  preserve?: boolean;
+  /** Run native form validation before the request. Maps to hx-validate. */
+  validate?: boolean;
+  /** Per-element request configuration in HCON or JSON. Maps to hx-config. */
+  config?: string | Record<string, unknown>;
+  /** Per-status swap overrides, e.g. {"4xx": "swap:none"}. Maps to hx-status:CODE. */
+  status?: Record<string, string>;
+  /** Leave this element untouched when morphing. Maps to hx-morph-skip. */
+  morphSkip?: boolean;
+  /** Leave this element's children untouched when morphing. Maps to hx-morph-skip-children. */
+  morphSkipChildren?: boolean;
+  /** Stop HTMX processing this element and its subtree. Maps to hx-ignore. */
+  ignore?: boolean;
+  /** Mark the element HTMX snapshots for history. Maps to hx-history-elt. */
+  historyElt?: boolean;
+
+  // ---------------------------------------------------------------------------
+  // Inheritance. HTMX 4 defaults implicitInheritance to false, so a value on a
+  // parent only reaches descendants through the `:inherited` modifier.
+  // ---------------------------------------------------------------------------
+  /** Target for descendants that declare none. Maps to hx-target:inherited. */
+  targetInherited?: Id<string> | string;
+  /** Swap style for descendants that declare none. Maps to hx-swap:inherited. */
+  swapInherited?: HsxSwap;
+  /** Included element(s) for descendants. Maps to hx-include:inherited. */
+  includeInherited?: Id<string> | string;
+  /** Confirmation prompt for every request inside. Maps to hx-confirm:inherited. */
+  confirmInherited?: string;
+  /** Headers attached to every request inside. Maps to hx-headers:inherited. */
+  headersInherited?: Record<string, string>;
+  /** Shared loading indicator for descendants. Maps to hx-indicator:inherited. */
+  indicatorInherited?: Id<string> | string;
+  /** Shared request synchronization for descendants. Maps to hx-sync:inherited. */
+  syncInherited?: string;
+  /** Request configuration for descendants. Maps to hx-config:inherited. */
+  configInherited?: string | Record<string, unknown>;
+  /** Body encoding for descendants. Maps to hx-encoding:inherited. */
+  encodingInherited?: string;
+  /** Native form validation for descendants. Maps to hx-validate:inherited. */
+  validateInherited?: boolean;
+  /** Boost every link and form inside this element. Maps to hx-boost:inherited. */
+  boostInherited?: boolean;
+
+  // ---------------------------------------------------------------------------
+  // Server-Sent Events. HTMX 4 dropped SSE from core, so these compile to
+  // data-hsx-* and are driven by the HSX client bus, not HTMX.
+  // ---------------------------------------------------------------------------
+  /** SSE endpoint to connect to. Maps to data-hsx-sse-connect. */
+  sseConnect?: string;
+  /** SSE event name to swap in. Default "message". Maps to data-hsx-sse-swap. */
+  sseSwap?: string;
 
   // ---------------------------------------------------------------------------
   // Client event bus (compile to data-hsx-*, never hx-*). See packages/hsx/bus.ts.

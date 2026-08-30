@@ -1,6 +1,7 @@
 import { renderHtml } from "./render.ts";
 import { isVNode } from "./jsx-runtime.ts";
 import type { ComponentType, Renderable, VNode } from "./jsx-runtime.ts";
+import { HTMX_CONFIG_META, HtmxConfig } from "./htmx-config.ts";
 
 // Semantic elements that must remain free of class/style for structural purity
 const SEMANTIC_TAGS = new Set([
@@ -231,12 +232,67 @@ function validateElement(
   }
 }
 
+/**
+ * True when the page already declares its own HTMX config, either as
+ * <HtmxConfig/> or as the raw meta tag it renders.
+ */
+function hasHtmxConfig(node: Renderable): boolean {
+  if (Array.isArray(node)) return node.some(hasHtmxConfig);
+  if (!isVNode(node)) return false;
+  if (node.type === HtmxConfig) return true;
+  const props = node.props as Record<string, unknown>;
+  if (node.type === "meta" && props.name === HTMX_CONFIG_META) return true;
+  return hasHtmxConfig(props.children as Renderable);
+}
+
+/**
+ * Prepend a default <HtmxConfig/> to <head> unless the page supplies its own.
+ *
+ * HTMX 4 swaps every response status except 204 and 304, so without a config a
+ * bare "Internal Server Error" body lands in the target. The default config
+ * keeps 4xx and 5xx bodies out of the DOM. Pages that want the raw HTMX 4
+ * behavior mount their own <HtmxConfig noSwap={[204, 304]} />.
+ */
+function withHtmxConfig(root: VNode): VNode {
+  const kids = childrenOf(root);
+  const head = kids.find((k) => isVNode(k) && k.type === "head");
+  if (!head || hasHtmxConfig(head)) return root;
+
+  const newHead: VNode = {
+    type: "head",
+    props: {
+      ...(head as VNode).props,
+      children: [HtmxConfig(), ...childrenOf(head as VNode)],
+    },
+  };
+  return {
+    type: root.type,
+    props: {
+      ...root.props,
+      children: kids.map((k) => (k === head ? newHead : k)),
+    },
+  };
+}
+
 export interface HsxPageOptions {
   /**
    * When true, skips validation on subsequent renders after the first.
    * @default false
    */
   validateOnce?: boolean;
+  /**
+   * Force (true) or suppress (false) the HTMX script. Default auto, based on
+   * whether the page itself uses an HSX attribute.
+   */
+  injectHtmx?: boolean;
+  /**
+   * Force (true) or suppress (false) the client-bus runtime. Default auto.
+   *
+   * Set this when the elements that need the bus arrive by a later swap rather
+   * than in the first render - an SSE panel opened by a form POST, say. Auto
+   * detection only sees the page it is rendering.
+   */
+  injectBus?: boolean;
 }
 
 export interface HsxPage {
@@ -256,7 +312,7 @@ export function hsxPage(
   renderFn: () => Renderable,
   options: HsxPageOptions = {},
 ): HsxPage {
-  const { validateOnce = false } = options;
+  const { validateOnce = false, injectHtmx, injectBus } = options;
   let validated = false;
 
   const Component: ComponentType = (_props) => {
@@ -273,7 +329,7 @@ export function hsxPage(
       assertHtmlSkeleton(tree);
     }
 
-    return tree;
+    return withHtmxConfig(tree);
   };
 
   return {
@@ -290,8 +346,10 @@ export function hsxPage(
         assertHtmlSkeleton(tree);
       }
 
-      const html = renderHtml(tree, {
+      const html = renderHtml(withHtmxConfig(tree), {
         onElement: shouldValidate ? validateElement : undefined,
+        injectHtmx,
+        injectBus,
       });
 
       validated = true;
