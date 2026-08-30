@@ -619,8 +619,13 @@ capabilities directly.
 
 Documentation fixes belong in the delivery unit that changes the contract:
 
-- make `ARCHITECTURE_REVIEW.md` explicitly historical or archive it; its 2025
-  no-tests and no-streaming findings are no longer current
+- ~~make `ARCHITECTURE_REVIEW.md` explicitly historical or archive it~~ done
+  2026-08-30: the file is deleted. Nine of its findings check out as fixed
+  against the current code (CSS injection, async handler crashes, circular
+  references, async components in `hsxPage`, the undocumented segment limit,
+  per-render validation cost, the dead form-attribute branch, absent tests,
+  absent CI). Its still-open items moved to "Carried from the 2025 architecture
+  review" below.
 - remove the false immutable Conversation label in `README.md:969` by making the
   value immutable, then keep the label
 - replace the absolute "model never writes raw HTML" claim with the explicit
@@ -629,6 +634,21 @@ Documentation fixes belong in the delivery unit that changes the contract:
 - correct `HsxPage.Component` validation claims if it continues to skip full
   element validation
 - compile every public code block that names a package import
+
+## Carried from the 2025 architecture review
+
+Open items from `ARCHITECTURE_REVIEW.md` (2025-12-26), kept in their original
+wording. Items the findings above already cover are not repeated: the `target`
+type conflict and the unsafe path-matching assertion both sit inside "P1: JSX
+route parameters lose their type relation".
+
+- Validate URL parameters in route `build()` - no encoding or validation today
+- Remove `ExtensibleAttrs` or restrict to `data-*`/`aria-*`
+- Add error boundary component pattern
+- Implement streaming render option
+- Add development mode with better error messages
+- No standardized middleware for request/response transformation
+- No support for partial hydration markers
 
 ## Additional re-basing tasks
 

@@ -115,9 +115,11 @@ deno task example:hsx-widget
 ## 3. Serve Embed Shells For Iframes
 
 The repo example uses `createEmbedHandler()` to serve `/embed/:tag` HTML shells.
+The function is not on the published package yet, so the import below is a file
+path rather than a `jsr:` specifier.
 
 ```tsx
-import { createEmbedHandler } from "jsr:@srdjan/hsx-widgets";
+import { createEmbedHandler } from "../../packages/hsx-widgets/embed/embed-handler.ts";
 import type { EmbeddableWidget } from "jsr:@srdjan/hsx-widgets";
 
 const widgets = new Map<string, EmbeddableWidget>([

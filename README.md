@@ -537,8 +537,8 @@ Declarative Shadow DOM, style hoisting, and the build pipeline.
 
 The `@srdjan/hsx-genui` package lets AI models render interactive widgets
 directly in a chat interface. The AI selects from a catalog of pre-registered
-widgets via tool calling, and rendered HTML streams to the browser via SSE +
-HTMX.
+widgets via tool calling, and the HSX client bus streams the rendered HTML to
+the browser over SSE.
 
 ### Define GenUI Widgets
 
@@ -959,6 +959,11 @@ packages/
     hsx-types.ts         # Route, Id, HsxSwap, HsxTrigger types
     hsx-component.ts     # hsxComponent factory (route + handler + render)
     hsx-page.ts          # hsxPage guardrail for full-page layouts
+    htmx-config.ts       # HtmxConfig meta tag (noSwap and other HTMX config)
+    bus.ts               # HsxBus config meta tag
+    core.ts              # Tree-shaking entry: render, route, id, Fragment
+    components.ts        # Tree-shaking entry: hsxComponent, hsxPage
+    runtime/hsx-bus.js   # Optional browser runtime: emit/on/act and SSE
   hsx-styles/            # Styles package (@srdjan/hsx-styles)
     mod.ts               # Entry point (bundles CSS strings)
     hsx-brand.css        # HSX brand layer
@@ -1013,14 +1018,21 @@ examples/
   hsx-page/              # hsxPage full-page guardrail example
   low-level-api/         # Manual render/renderHtml without hsxPage/hsxComponent
   hsx-widget/            # HSX widget SSR + embed shell example
+  auras-showcase/        # Auras design system with a live HSX scene playground
+  ats/                   # Light DOM custom elements styled by host CSS
+  event-bus/             # Client-side pub/sub: filters, toast, optimistic add
 vendor/htmx/
   htmx.js                # Vendored HTMX 4.0.0
+  htmx.d.ts              # HTMX config and API types
 docs/
   EXAMPLES.md            # Full examples matrix
   USER_GUIDE.md          # Comprehensive user guide
   HSX_OVERVIEW.md        # Architecture overview
   HTMX_INTEGRATION.md    # HTMX integration details
+  ROUTES_AND_IDS.md      # route() and id() reference
   WIDGETS.md             # HSX widget guide and embed workflow
+  plans/                 # Dated plans; the rederivation plan is the live one
+  solutions/             # Documented fixes and decisions
 ```
 
 ## License

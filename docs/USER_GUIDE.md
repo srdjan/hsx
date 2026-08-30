@@ -46,17 +46,19 @@ During rendering, HSX:
 - **Cleaner syntax** - `get="/todos"` instead of `hx-get="/todos"`
 - **Type safety** - Routes and IDs are type-checked at compile time
 - **Auto injection** - HTMX script is added only when needed
-- **SSR-only** - No client runtime, just HTML
+- **SSR-only** - No mandatory client runtime, just HTML
 
 ### The SSR-Only Philosophy
 
-HSX has no client-side runtime. The browser never sees HSX attributes like
-`get`, `post`, or `target`. These exist only in your TypeScript/JSX code. After
-rendering, the browser receives:
+HSX has no mandatory client-side runtime. The browser never sees HSX attributes
+like `get`, `post`, or `target`. These exist only in your TypeScript/JSX code.
+After rendering, the browser receives:
 
 - Standard HTML tags
 - `hx-*` attributes (interpreted by HTMX)
 - The HTMX script tag
+- The HSX client bus (`/static/hsx-bus.js`), and only on pages that use
+  `emit`/`on`/`act` or `sseConnect`
 
 ---
 
@@ -180,13 +182,14 @@ Deno.serve(() => render(<Page />));
 
 These trigger HTMX requests:
 
-| Attribute | Renders To  | Description                        |
-| --------- | ----------- | ---------------------------------- |
-| `get`     | `hx-get`    | GET request to fetch content       |
-| `post`    | `hx-post`   | POST request to submit data        |
-| `put`     | `hx-put`    | PUT request for full updates       |
-| `patch`   | `hx-patch`  | PATCH request for partial updates  |
-| `delete`  | `hx-delete` | DELETE request to remove resources |
+| Attribute | Renders To  | Description                               |
+| --------- | ----------- | ----------------------------------------- |
+| `get`     | `hx-get`    | GET request to fetch content              |
+| `post`    | `hx-post`   | POST request to submit data               |
+| `put`     | `hx-put`    | PUT request for full updates              |
+| `patch`   | `hx-patch`  | PATCH request for partial updates         |
+| `delete`  | `hx-delete` | DELETE request to remove resources        |
+| `query`   | `hx-query`  | QUERY request: a read that carries a body |
 
 **Example:**
 
@@ -206,6 +209,11 @@ Control where content goes:
 | --------- | ----------- | ------------------------------- |
 | `target`  | `hx-target` | CSS selector for target element |
 | `swap`    | `hx-swap`   | How to swap content into target |
+
+These apply to the element that carries them. HTMX 4 does not pass a parent's
+value down, so to share one target across several buttons put `targetInherited`
+on their container. See [HTMX_INTEGRATION.md](HTMX_INTEGRATION.md) for the full
+alias table.
 
 **Swap values:**
 
@@ -747,8 +755,13 @@ failures return generic `500` responses through `hsxComponent`.
 
 Use `createEmbedHandler()` to serve `/embed/:tag` HTML shells:
 
+`createEmbedHandler` is not published yet: `@srdjan/hsx-widgets` declares only
+`.`, `./ssr`, and `./styles`, and JSR refuses any subpath a package does not
+declare. Inside this repository, reach it by file path the way
+`examples/hsx-widget/server.tsx` does:
+
 ```tsx
-import { createEmbedHandler } from "jsr:@srdjan/hsx-widgets";
+import { createEmbedHandler } from "../../packages/hsx-widgets/embed/embed-handler.ts";
 
 const widgets = new Map([["hsx-greeting", greetingWidget]]);
 const embedHandler = createEmbedHandler(widgets, {
@@ -810,8 +823,9 @@ For the full widget guide including the build pipeline, see
 
 `@srdjan/hsx-genui` lets an AI model render UI in your app: the model picks from
 a catalog of pre-registered widgets via tool calling, and each rendered widget
-streams to the browser over SSE + HTMX. The model never writes raw HTML; it can
-only invoke widgets you registered.
+streams to the browser over SSE. The model can only invoke widgets you
+registered. It writes no raw HTML unless your catalog registers the raw widget,
+which sanitizes through an allowlist and renders inside a closed Shadow DOM.
 
 ### Installation
 
@@ -882,7 +896,9 @@ same interface to plug in another model.
 
 ### Pre-Built Chat Routes
 
-`createGenUIRoutes()` wires the HTMX + SSE plumbing for a chat interface:
+`createGenUIRoutes()` wires the chat interface: HTMX posts the message, and the
+HSX client bus holds the SSE connection that streams the reply back. Serve the
+bus at `/static/hsx-bus.js` alongside HTMX.
 
 ```tsx
 import {
@@ -905,7 +921,8 @@ if (stream.match(url.pathname)) return stream.handle(req);
 
 `page` (GET `/genui`) renders the chat shell, `send` (POST `/genui/send`)
 accepts user input and renders the user bubble plus an SSE-connected div, and
-`stream` (GET `/genui/stream/:id`) returns the AI's SSE response. The
+`stream` (GET `/genui/stream/:id`) returns the AI's SSE response, ending with a
+close frame so the browser does not reconnect and replay the turn. The
 conversation store is in-memory only; entries evict past 1000 conversations
 (LRU) or after 30 minutes idle, configurable via `maxSize` and `ttlMs`.
 

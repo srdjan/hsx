@@ -190,5 +190,6 @@ as explicit page samples.
 
 - **Lazy Copy**: Props are only copied when HSX attributes are present
 - **Single Pass**: HTML escaping uses regex for efficiency
-- **No Runtime**: Zero client-side overhead
+- **No Mandatory Runtime**: HTMX aside, a page ships JavaScript only when it
+  uses the client bus
 - **Stateless**: Each render is independent (no caching between requests)
