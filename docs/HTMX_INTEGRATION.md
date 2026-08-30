@@ -66,7 +66,7 @@ During rendering, HSX:
 | `preserve`          | `hx-preserve`            | Keep this element untouched across swaps                                                 |
 | `validate`          | `hx-validate`            | Run native form validation before the request                                            |
 | `config`            | `hx-config`              | Per-element request config in HCON or JSON                                               |
-| `status`            | `hx-status:CODE`         | Object keyed by `404`, `40x`, or `4xx`; one attribute per key                            |
+| `statusSwap`        | `hx-status:CODE`         | Object keyed by `404`, `40x`, or `4xx`; one attribute per key                            |
 | `morphSkip`         | `hx-morph-skip`          | Leave this element untouched when morphing                                               |
 | `morphSkipChildren` | `hx-morph-skip-children` | Leave this element's children untouched when morphing                                    |
 | `ignore`            | `hx-ignore`              | Stop HTMX processing this element and its subtree                                        |
@@ -127,21 +127,22 @@ a default config to `<head>`:
 <meta name="htmx-config" content='{"noSwap":[204,304,"4xx","5xx"]}'>
 ```
 
-Mount `<HtmxConfig/>` yourself to change it - the page's own tag wins, and
-`hsxPage` adds nothing when one is present. Pages built with plain `render` add
-it by hand. For a single element, `status` overrides one code:
+Pass `injectHtmxConfig: false` to `hsxPage` to take HTMX 4's own behaviour
+instead, or mount `<HtmxConfig/>` yourself to change it - the page's own tag
+wins, and `hsxPage` adds nothing when one is present. Pages built with plain
+`render` add it by hand. For a single element, `statusSwap` overrides one code:
 
 ```tsx
-<button get={routes.save} status={{ "422": "target:#form-errors" }}>
+<button get={routes.save} statusSwap={{ "422": "target:#form-errors" }}>
   Save
 </button>;
 ```
 
 HTMX tests `noSwap` before `hx-status:` at each of its three patterns - the
 exact code, the tens class, then the hundreds class. A class in `noSwap`
-therefore also disables the matching `status` key, so under the default config
-the `4xx` and `5xx` keys never fire. Key on the exact code (`422`) or the tens
-class (`42x`), or shorten `noSwap`.
+therefore also disables the matching `statusSwap` key, so under the default
+config the `4xx` and `5xx` keys never fire. Key on the exact code (`422`) or the
+tens class (`42x`), or shorten `noSwap`.
 
 ### Server-Sent Events
 
@@ -154,6 +155,16 @@ the element's `swap`:
 ```tsx
 <div sseConnect="/stream/42" sseSwap="message" swap="beforeend"></div>;
 ```
+
+The swap must be additive. `outerHTML`, `outerMorph`, `outerSync`, and `delete`
+all detach the element the stream is bound to, so the connection would close
+after the first frame; HSX rejects that combination at render time rather than
+truncating the stream silently.
+
+Frames may carry `swapOob` elements. HTMX runs its own out-of-band pipeline only
+on responses it fetched, so the bus applies them: an out-of-band element is
+taken out of the frame and applied to the wider page before the rest is swapped
+into the panel.
 
 Producers must announce the end of the stream. `renderSSE` sends a final
 `hsx-sse-close` frame automatically; a hand-rolled producer must send one too,

@@ -28,6 +28,7 @@
     "@srdjan/hsx-mcp": "./packages/hsx-mcp/mod.ts",
     "hsx/jsx-runtime": "./packages/hsx/jsx-runtime.ts",
     "@std/assert": "https://deno.land/std@0.208.0/assert/mod.ts",
+    "@b-fuze/deno-dom": "jsr:@b-fuze/deno-dom@0.1.49",
     "@std/path": "https://deno.land/std@0.208.0/path/mod.ts",
     "@luca/esbuild-deno-loader": "jsr:@luca/esbuild-deno-loader@0.11.1",
     "esbuild": "npm:esbuild@0.24.2",

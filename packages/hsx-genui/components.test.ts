@@ -63,7 +63,6 @@ Deno.test("send route renders a bus-driven SSE panel", async () => {
 // The GenUI handler must close its stream the same way renderSSE does.
 Deno.test("genui handler ends its stream with the close frame", async () => {
   const provider: AIProvider = {
-    // deno-lint-ignore require-await
     async *stream() {
       yield { tag: "text", content: "hello" } as const;
       yield { tag: "done" } as const;

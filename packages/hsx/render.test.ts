@@ -828,11 +828,15 @@ Deno.test("every attribute HTMX 4 inherits has an inherited variant", () => {
 // Per-Status Swap Overrides
 // =============================================================================
 
-Deno.test("status emits one hx-status attribute per code", () => {
+Deno.test("statusSwap emits one hx-status attribute per code", () => {
   const html = renderHtml(
     jsx("div", {
       get: "/x",
-      status: { "404": "swap:none", "40x": "target:#e", "5xx": "swap:none" },
+      statusSwap: {
+        "404": "swap:none",
+        "40x": "target:#e",
+        "5xx": "swap:none",
+      },
     }),
   );
   assertEquals(
@@ -842,26 +846,27 @@ Deno.test("status emits one hx-status attribute per code", () => {
   );
 });
 
-Deno.test("status rejects a key that is not a response code or class", () => {
+Deno.test("statusSwap rejects a key that is not a response code or class", () => {
   assertThrows(
-    () => renderHtml(jsx("div", { status: { 'x" onload="y': "swap:none" } })),
+    () =>
+      renderHtml(jsx("div", { statusSwap: { 'x" onload="y': "swap:none" } })),
     Error,
-    "Invalid status key",
+    "Invalid statusSwap key",
   );
 });
 
-Deno.test("status rejects a non-object value", () => {
+Deno.test("statusSwap rejects a non-object value", () => {
   assertThrows(
-    () => renderHtml(jsx("div", { status: "swap:none" })),
+    () => renderHtml(jsx("div", { statusSwap: "swap:none" })),
     Error,
-    "status must be an object keyed by response code",
+    "statusSwap must be an object keyed by response code",
   );
 });
 
 // An empty object emits no attribute, so it must not drag in the HTMX script.
-Deno.test("an empty status object does not inject HTMX", () => {
+Deno.test("an empty statusSwap object does not inject HTMX", () => {
   const html = renderHtml(
-    jsx("body", { children: jsx("div", { status: {} }) }),
+    jsx("body", { children: jsx("div", { statusSwap: {} }) }),
   );
   assertEquals(html, "<body><div></div></body>");
 });
@@ -929,5 +934,31 @@ Deno.test("swap accepts a style with modifiers", () => {
   assertEquals(
     renderHtml(jsx("div", { get: "/x", swap: "beforeend swap:100ms" })),
     '<div hx-get="/x" hx-swap="beforeend swap:100ms"></div>',
+  );
+});
+
+// `status` is a plausible attribute on a custom element. The per-status swap
+// alias is deliberately named statusSwap so a page using `status` keeps working.
+Deno.test("a plain status attribute renders untouched", () => {
+  assertEquals(
+    renderHtml(jsx("span", { status: "active", children: "x" })),
+    '<span status="active">x</span>',
+  );
+});
+
+// An outer-style swap detaches the element the stream is bound to, so the bus
+// closes the connection after the first frame. Reject it instead of truncating.
+Deno.test("an outer swap on an SSE panel is rejected", () => {
+  assertThrows(
+    () => renderHtml(jsx("div", { sseConnect: "/s", swap: "outerHTML" })),
+    Error,
+    "cannot be combined with sseConnect",
+  );
+});
+
+Deno.test("an additive swap on an SSE panel is allowed", () => {
+  assertEquals(
+    renderHtml(jsx("div", { sseConnect: "/s", swap: "beforeend" })),
+    '<div hx-swap="beforeend" data-hsx-sse-connect="/s"></div>',
   );
 });

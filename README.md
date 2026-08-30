@@ -279,7 +279,7 @@ Deno.serve(() => Page.render());
 | `headers`          | `hx-headers`          | Custom headers (JSON)          |
 | `behavior="boost"` | `hx-boost="true"`     | Enable boost mode (`<a>` only) |
 | `include`          | `hx-include`          | Extra values to send           |
-| `status`           | `hx-status:CODE`      | Per-status swap overrides      |
+| `statusSwap`       | `hx-status:CODE`      | Per-status swap overrides      |
 | `targetInherited`  | `hx-target:inherited` | Pass a target to descendants   |
 
 HTMX 4 defaults `implicitInheritance` to `false`, so a parent's value only

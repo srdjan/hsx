@@ -125,7 +125,7 @@ export type HsxAliasKey =
   | `${typeof INHERITABLE_ATTR_NAMES[number]}Inherited`
   | "boostInherited"
   | "params"
-  | "status";
+  | "statusSwap";
 
 /** Every source key that maps 1:1 onto a single hx-* attribute. */
 const HSX_HX_ATTRS: ReadonlyArray<readonly [string, string]> = [
@@ -134,7 +134,7 @@ const HSX_HX_ATTRS: ReadonlyArray<readonly [string, string]> = [
 ];
 
 /**
- * Response-status keys accepted by the `status` alias. HTMX 4 matches a status
+ * Response-status keys accepted by the `statusSwap` alias. HTMX 4 matches a status
  * against three patterns in order - the exact code, the tens class, then the
  * hundreds class - so `404`, `40x`, and `4xx` are all valid. The key becomes
  * part of an attribute name, so anything else is rejected rather than escaped.
@@ -189,7 +189,7 @@ const HSX_BUS_ATTRS = [
  */
 const HSX_SOURCE_KEYS: ReadonlySet<string> = new Set<string>([
   "params",
-  "status",
+  "statusSwap",
   ...HTTP_VERBS,
   ...HSX_HX_ATTRS.map(([src]) => src),
   ...HSX_BUS_ATTRS.map(([src]) => src),
@@ -250,26 +250,26 @@ function normalizeVerbs(
 }
 
 /**
- * `status={{ "422": "target:#errors" }}` becomes
+ * `statusSwap={{ "422": "target:#errors" }}` becomes
  * `hx-status:422="target:#errors"`. The key lands inside an attribute name, so
  * an unrecognized key is a hard error rather than something to escape and emit.
  * See STATUS_KEY for why the `4xx`/`5xx` class keys need a custom `noSwap`.
  */
 function normalizeStatus(next: Props, ctx: RenderContext): void {
-  const value = next.status;
-  delete next.status;
+  const value = next.statusSwap;
+  delete next.statusSwap;
   if (value === undefined) return;
 
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new Error(
-      `status must be an object keyed by response code, e.g. status={{ "422": "target:#errors" }}.`,
+      `statusSwap must be an object keyed by response code, e.g. statusSwap={{ "422": "target:#errors" }}.`,
     );
   }
 
   for (const [code, spec] of Object.entries(value)) {
     if (!STATUS_KEY.test(code)) {
       throw new Error(
-        `Invalid status key "${code}". Use a response code (404) or a class (40x, 4xx).`,
+        `Invalid statusSwap key "${code}". Use a response code (404) or a class (40x, 4xx).`,
       );
     }
     markHtmx(ctx);
@@ -297,6 +297,33 @@ function normalizeNonVerb(next: Props, ctx: RenderContext): void {
       }
       delete next[srcAttr];
     }
+  }
+}
+
+/**
+ * Swap styles that replace or remove the element they are applied to. On an SSE
+ * panel that is a trap: the first frame detaches the element, the bus closes
+ * the connection it was bound to, and the rest of the stream is lost. HSX
+ * rejects the combination rather than silently truncating the stream.
+ */
+const SELF_REPLACING_SWAPS: ReadonlySet<string> = new Set([
+  "outerHTML",
+  "outerMorph",
+  "outerSync",
+  "delete",
+]);
+
+function assertSseSwapIsAdditive(props: Props): void {
+  if (props.sseConnect === undefined) return;
+  const swap = props.swap;
+  if (typeof swap !== "string") return;
+  const style = swap.trim().split(/\s+/)[0];
+  if (SELF_REPLACING_SWAPS.has(style)) {
+    throw new Error(
+      `swap="${style}" cannot be combined with sseConnect: it replaces the ` +
+        `element the stream is bound to, so only the first frame would arrive. ` +
+        `Use an additive swap such as "beforeend", or "innerHTML".`,
+    );
   }
 }
 
@@ -335,6 +362,7 @@ function baseNormalize(
     delete next.params;
   }
 
+  assertSseSwapIsAdditive(next);
   normalizeVerbs(next, ctx, params);
   normalizeNonVerb(next, ctx);
   normalizeStatus(next, ctx);

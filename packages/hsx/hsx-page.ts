@@ -302,6 +302,14 @@ export interface HsxPageOptions {
    * Applies to `render()` only, for the same reason as `injectHtmx`.
    */
   injectBus?: boolean;
+  /**
+   * Add the default `<meta name="htmx-config">` to `<head>`. Default true.
+   *
+   * That config stops HTMX 4 from swapping 4xx and 5xx bodies into the target.
+   * Set it to false to take HTMX 4's own behaviour instead, or when the
+   * surrounding application writes that meta tag itself.
+   */
+  injectHtmxConfig?: boolean;
 }
 
 export interface HsxPage {
@@ -321,7 +329,14 @@ export function hsxPage(
   renderFn: () => Renderable,
   options: HsxPageOptions = {},
 ): HsxPage {
-  const { validateOnce = false, injectHtmx, injectBus } = options;
+  const {
+    validateOnce = false,
+    injectHtmx,
+    injectBus,
+    injectHtmxConfig = true,
+  } = options;
+  const withConfig = (tree: VNode): VNode =>
+    injectHtmxConfig ? withHtmxConfig(tree) : tree;
   let validated = false;
 
   const Component: ComponentType = (_props) => {
@@ -338,7 +353,7 @@ export function hsxPage(
       assertHtmlSkeleton(tree);
     }
 
-    return withHtmxConfig(tree);
+    return withConfig(tree);
   };
 
   return {
@@ -355,7 +370,7 @@ export function hsxPage(
         assertHtmlSkeleton(tree);
       }
 
-      const html = renderHtml(withHtmxConfig(tree), {
+      const html = renderHtml(withConfig(tree), {
         onElement: shouldValidate ? validateElement : undefined,
         injectHtmx,
         injectBus,

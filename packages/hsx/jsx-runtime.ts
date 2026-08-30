@@ -100,8 +100,13 @@ type HsxAttrs = {
   validate?: boolean;
   /** Per-element request configuration in HCON or JSON. Maps to hx-config. */
   config?: string | Record<string, unknown>;
-  /** Per-status swap overrides, e.g. {"4xx": "swap:none"}. Maps to hx-status:CODE. */
-  status?: Record<string, string>;
+  /**
+   * Per-status swap overrides, e.g. {"422": "target:#errors"}. Maps to
+   * hx-status:CODE. Named `statusSwap`, not `status`, because `status` is a
+   * plausible attribute on a custom element and claiming it would turn a
+   * working page into a render error.
+   */
+  statusSwap?: Record<string, string>;
   /** Leave this element untouched when morphing. Maps to hx-morph-skip. */
   morphSkip?: boolean;
   /** Leave this element's children untouched when morphing. Maps to hx-morph-skip-children. */
