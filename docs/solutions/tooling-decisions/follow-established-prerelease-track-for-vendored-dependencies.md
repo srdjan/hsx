@@ -28,6 +28,11 @@ tags:
 
 # Follow the established prerelease track when updating vendored dependencies
 
+> Superseded on 2026-08-30. htmx 4.0.0 shipped on 2026-08-28, so the `next` tag
+> no longer decides this. `latest` now points at the stable v4, and the
+> repository vendors `4.0.0`. The verification method below still applies; only
+> the tag-selection reasoning is obsolete.
+
 ## Context
 
 HSX serves HTMX from a checked-in browser asset. The renderer injects

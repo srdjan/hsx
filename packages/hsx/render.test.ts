@@ -865,3 +865,20 @@ Deno.test("an empty status object does not inject HTMX", () => {
   );
   assertEquals(html, "<body><div></div></body>");
 });
+
+// =============================================================================
+// QUERY (HTMX 4.0.0)
+// =============================================================================
+
+Deno.test("normalizes the query verb to hx-query", () => {
+  const html = renderHtml(jsx("button", { query: "/search" }));
+  assertEquals(html, '<button hx-query="/search"></button>');
+});
+
+Deno.test("query counts as a verb for the one-verb-per-form rule", () => {
+  assertThrows(
+    () => renderHtml(jsx("form", { query: "/search", post: "/save" })),
+    Error,
+    "cannot have multiple HTTP verb attributes",
+  );
+});

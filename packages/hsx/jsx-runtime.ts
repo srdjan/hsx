@@ -63,6 +63,8 @@ type HsxAttrs = {
   put?: Urlish;
   patch?: Urlish;
   delete?: Urlish;
+  /** HTTP QUERY request (HTMX 4.0.0): a read that carries a body. Maps to hx-query. */
+  query?: Urlish;
   params?: Params;
   target?: Id<string> | string;
   swap?: HsxSwap;

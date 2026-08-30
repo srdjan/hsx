@@ -22,13 +22,23 @@ export interface RenderContext {
 
 export type Props = Record<string, unknown>;
 
-/** HTTP verbs that map to hx-* attributes */
-const HTTP_VERBS = ["get", "post", "put", "patch", "delete"] as const;
+/**
+ * HTTP verbs that map to hx-* attributes. HTMX 4.0.0 added `query`, the safe
+ * read method for requests whose parameters do not fit in a URL.
+ */
+const HTTP_VERBS = [
+  "get",
+  "post",
+  "put",
+  "patch",
+  "delete",
+  "query",
+] as const;
 
 /**
  * HSX attributes that map to hx-* attributes (non-verb).
  *
- * Every entry here is an attribute HTMX 4.0.0-beta6 actually reads. HTMX 4
+ * Every entry here is an attribute HTMX 4.0.0 actually reads. HTMX 4
  * removed `hx-ext` (including the extension script is enough) and moved SSE
  * out of core, so neither has an alias; SSE lives in HSX_BUS_ATTRS below.
  */
@@ -63,7 +73,7 @@ const HSX_NON_VERB_ATTRS = [
  * `implicitInheritance` to false, so a parent only reaches its descendants
  * when it carries the `:inherited` modifier.
  *
- * This is exactly the set HTMX 4.0.0-beta6 reads through its `attributeValue`
+ * This is exactly the set HTMX 4.0.0 reads through its `attributeValue`
  * path. Attributes it reads with a plain `getAttribute` or a document-wide
  * `querySelectorAll` - `swapOob`, `preserve`, `morphSkip`, `morphSkipChildren`,
  * `ignore`, `historyElt` - are per-element and get no inherited variant.

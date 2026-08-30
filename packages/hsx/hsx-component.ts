@@ -20,7 +20,13 @@ import type { EventName, ParamsFromPath, Route } from "./hsx-types.ts";
 // =============================================================================
 
 /** HTTP methods supported by HSX Components */
-export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+export type HttpMethod =
+  | "GET"
+  | "POST"
+  | "PUT"
+  | "PATCH"
+  | "DELETE"
+  | "QUERY";
 
 /**
  * Error type for handlers that need to return an intentional HTTP response.
@@ -249,9 +255,12 @@ function extractParamNames(path: string): string[] {
 // Agent Descriptor
 // =============================================================================
 
-/** The method an agent invokes: first non-GET (the mutation), else GET. */
+/** Methods that read rather than mutate. QUERY is a read that carries a body. */
+const READ_METHODS: ReadonlySet<HttpMethod> = new Set(["GET", "QUERY"]);
+
+/** The method an agent invokes: the first mutation, else the first read. */
 function primaryMethod(methods: readonly HttpMethod[]): HttpMethod {
-  return methods.find((m) => m !== "GET") ?? methods[0] ?? "GET";
+  return methods.find((m) => !READ_METHODS.has(m)) ?? methods[0] ?? "GET";
 }
 
 /** Derive an AI-tool-safe name from method + path, e.g. POST /users/:id -> post_users_id. */

@@ -6,7 +6,7 @@ HSX integrates with HTMX entirely on the **server side**.
 
 You write HTML-ish JSX using HSX attributes:
 
-- `get`, `post`, `put`, `patch`, `delete` - HTTP verbs
+- `get`, `post`, `put`, `patch`, `delete`, `query` - HTTP verbs
 - `params` - Route parameters
 - `target`, `swap`, `trigger` - HTMX control
 - `vals`, `headers` - Additional data
@@ -46,6 +46,7 @@ During rendering, HSX:
 | `put`               | `hx-put`                 | URL string or Route                                                                      |
 | `patch`             | `hx-patch`               | URL string or Route                                                                      |
 | `delete`            | `hx-delete`              | URL string or Route                                                                      |
+| `query`             | `hx-query`               | URL string or Route; the HTMX 4.0.0 read verb, which carries a body                      |
 | `target`            | `hx-target`              | CSS selector or Id                                                                       |
 | `swap`              | `hx-swap`                | Swap strategy                                                                            |
 | `trigger`           | `hx-trigger`             | Event specification                                                                      |
@@ -271,7 +272,7 @@ Two attributes HTMX 4 does read have no alias by choice:
 
 ## HTMX Version
 
-HSX includes vendored HTMX 4.0.0-beta6. The file is located at:
+HSX includes vendored HTMX 4.0.0. The file is located at:
 
 ```
 vendor/htmx/htmx.js

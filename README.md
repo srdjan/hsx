@@ -271,6 +271,7 @@ Deno.serve(() => Page.render());
 | `put`              | `hx-put`              | HTTP PUT request               |
 | `patch`            | `hx-patch`            | HTTP PATCH request             |
 | `delete`           | `hx-delete`           | HTTP DELETE request            |
+| `query`            | `hx-query`            | HTTP QUERY request             |
 | `target`           | `hx-target`           | Element to update              |
 | `swap`             | `hx-swap`             | How to swap content            |
 | `trigger`          | `hx-trigger`          | Event that triggers request    |
@@ -1013,7 +1014,7 @@ examples/
   low-level-api/         # Manual render/renderHtml without hsxPage/hsxComponent
   hsx-widget/            # HSX widget SSR + embed shell example
 vendor/htmx/
-  htmx.js                # Vendored HTMX 4.0.0-beta6
+  htmx.js                # Vendored HTMX 4.0.0
 docs/
   EXAMPLES.md            # Full examples matrix
   USER_GUIDE.md          # Comprehensive user guide
