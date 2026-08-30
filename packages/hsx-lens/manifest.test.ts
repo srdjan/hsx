@@ -191,3 +191,31 @@ Deno.test("createHsxLens serves the workbench and manifest JSON", async () => {
 
   assertEquals(lens.handle(new Request("http://localhost/elsewhere")), null);
 });
+
+// The manifest is what an agent reads to discover the app's interactions, so a
+// verb missing from VERB_ATTRS makes that interaction invisible rather than
+// wrong. HTMX 4 added QUERY, and hsx-normalize emits hx-query for it.
+Deno.test("createHsxManifest records a query interaction", () => {
+  const manifest = createHsxManifest({
+    appName: "Search demo",
+    pages: [
+      {
+        name: "Search",
+        path: "/",
+        render: () =>
+          jsx("button", {
+            query: "/search",
+            target: id("results"),
+            children: "Search",
+          }),
+      },
+    ],
+  });
+
+  const found = manifest.interactions.find((entry) =>
+    entry.sourceAttr === "query"
+  );
+  assertExists(found);
+  assertEquals(found.method, "QUERY");
+  assertEquals(found.url, "/search");
+});

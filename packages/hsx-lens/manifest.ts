@@ -170,6 +170,7 @@ const VERB_ATTRS = [
   ["put", "PUT"],
   ["patch", "PATCH"],
   ["delete", "DELETE"],
+  ["query", "QUERY"],
 ] as const satisfies ReadonlyArray<readonly [string, HttpMethod]>;
 
 const INTERACTION_ATTRS = [

@@ -11,6 +11,7 @@
  * @module
  */
 
+import type { HsxAliasKey } from "./hsx-normalize.ts";
 import type {
   EventName,
   HsxSwap,
@@ -174,6 +175,18 @@ type HsxAttrs = {
   /** Override the DOM event that triggers a publish (click/submit/change/custom). Maps to data-hsx-trigger. */
   busTrigger?: HsxTrigger;
 };
+
+/**
+ * Compile-time guard: every alias key hsx-normalize.ts consumes must have a
+ * declared prop here. Adding a table entry without its prop fails
+ * `deno task check` rather than silently producing an unreachable attribute.
+ *
+ * The reverse direction (a prop with no table entry) is covered by the
+ * normalization tests, which render each alias and assert its output.
+ */
+type _MissingHsxAttrs = Exclude<HsxAliasKey, keyof HsxAttrs>;
+const _hsxAttrsCoverage: _MissingHsxAttrs extends never ? true : never = true;
+void _hsxAttrsCoverage;
 
 // =============================================================================
 // Standard HTML global attributes

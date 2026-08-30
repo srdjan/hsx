@@ -78,7 +78,7 @@ const HSX_NON_VERB_ATTRS = [
  * `querySelectorAll` - `swapOob`, `preserve`, `morphSkip`, `morphSkipChildren`,
  * `ignore`, `historyElt` - are per-element and get no inherited variant.
  */
-const INHERITABLE_ATTRS: ReadonlySet<string> = new Set([
+const INHERITABLE_ATTR_NAMES = [
   "target",
   "include",
   "swap",
@@ -96,7 +96,9 @@ const INHERITABLE_ATTRS: ReadonlySet<string> = new Set([
   "config",
   "encoding",
   "validate",
-]);
+] as const;
+
+const INHERITABLE_ATTRS: ReadonlySet<string> = new Set(INHERITABLE_ATTR_NAMES);
 
 /**
  * `<name>Inherited` variants that emit `hx-<attr>:inherited`. `boostInherited`
@@ -110,6 +112,20 @@ const HSX_INHERITED_ATTRS: ReadonlyArray<readonly [string, string]> = [
     .map(([src, hx]) => [`${src}Inherited`, `${hx}:inherited`] as const),
   ["boostInherited", "hx-boost:inherited"] as const,
 ];
+
+/**
+ * Every alias key this module consumes. Exported so jsx-runtime.ts can assert
+ * at compile time that HsxAttrs declares a prop for each one - the two lists
+ * are written by hand and would otherwise drift silently.
+ */
+export type HsxAliasKey =
+  | typeof HTTP_VERBS[number]
+  | typeof HSX_NON_VERB_ATTRS[number][0]
+  | typeof HSX_BUS_ATTRS[number][0]
+  | `${typeof INHERITABLE_ATTR_NAMES[number]}Inherited`
+  | "boostInherited"
+  | "params"
+  | "status";
 
 /** Every source key that maps 1:1 onto a single hx-* attribute. */
 const HSX_HX_ATTRS: ReadonlyArray<readonly [string, string]> = [
@@ -130,6 +146,25 @@ const HSX_HX_ATTRS: ReadonlyArray<readonly [string, string]> = [
  * your own `<HtmxConfig noSwap={...} />`.
  */
 const STATUS_KEY = /^[1-5](?:\d{2}|\dx|xx)$/;
+
+/**
+ * Attributes where "false" means something absence does not, so a `false` prop
+ * has to reach the browser as the string rather than dropping the attribute.
+ *
+ * `hx-boost` reads `hxBoost !== "false"` (htmx.js:949), which is how a child
+ * opts out of a boost inherited from its container. `hx-validate` is compared
+ * against a computed default (htmx.js:398), so a form that would validate by
+ * default needs the explicit "false" to stop.
+ *
+ * `hx-push-url` and `hx-replace-url` are deliberately absent: htmx normalizes
+ * "false" to null for both (htmx.js:1668), so absence already means off.
+ * Everything else in the tables is presence-keyed.
+ */
+const TRISTATE_HX_ATTRS: ReadonlySet<string> = new Set([
+  "hx-validate",
+  "hx-validate:inherited",
+  "hx-boost:inherited",
+]);
 
 /**
  * Client-bus attributes that map to data-hsx-* attributes. These are read by
@@ -249,11 +284,16 @@ function normalizeNonVerb(next: Props, ctx: RenderContext): void {
     if (value !== undefined) {
       markHtmx(ctx);
       if (next[hxAttr] == null) {
-        // hx-push-url / hx-swap-oob need the literal string "true" (a bare/valueless
-        // attribute is falsy to HTMX). Boolean false is left as-is so propsToAttrs
-        // omits the attribute entirely - emitting "false" would wrongly mark a
-        // swap-oob element as out-of-band (HTMX keys on attribute presence).
-        next[hxAttr] = value === true ? "true" : value;
+        // These attributes need the literal string "true" - a bare, valueless
+        // attribute is falsy to HTMX. For the tri-state ones "false" is a real
+        // value that turns the behaviour off, so it has to be emitted too. The
+        // rest are presence-keyed, where boolean false must drop the attribute
+        // entirely: emitting "false" would mark a swap-oob element as
+        // out-of-band, because HTMX keys those on presence alone.
+        next[hxAttr] = typeof value === "boolean" &&
+            (value || TRISTATE_HX_ATTRS.has(hxAttr))
+          ? String(value)
+          : value;
       }
       delete next[srcAttr];
     }

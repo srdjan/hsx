@@ -882,3 +882,52 @@ Deno.test("query counts as a verb for the one-verb-per-form rule", () => {
     "cannot have multiple HTTP verb attributes",
   );
 });
+
+// =============================================================================
+// Tri-state Boolean Attributes
+// =============================================================================
+
+// HTMX normalizes hx-push-url="false" to null (htmx.js:1668), so absence and
+// "false" mean the same thing and the attribute is dropped.
+Deno.test("replaceUrl false omits the attribute", () => {
+  assertEquals(renderHtml(jsx("div", { replaceUrl: false })), "<div></div>");
+});
+
+// hx-validate is compared against a computed default (htmx.js:398) and
+// hx-boost reads `!== "false"` (htmx.js:949), so for these "false" is how a
+// child opts out of behaviour it would otherwise get.
+Deno.test("validate false emits the literal false", () => {
+  assertEquals(
+    renderHtml(jsx("form", { validate: false })),
+    '<form hx-validate="false"></form>',
+  );
+});
+
+Deno.test("boostInherited false emits the literal false", () => {
+  assertEquals(
+    renderHtml(jsx("div", { boostInherited: false })),
+    '<div hx-boost:inherited="false"></div>',
+  );
+});
+
+Deno.test("preserve false stays presence-keyed and drops", () => {
+  assertEquals(renderHtml(jsx("div", { preserve: false })), "<div></div>");
+});
+
+// =============================================================================
+// HTMX 4 Swap Styles
+// =============================================================================
+
+Deno.test("swap accepts an HTMX 4 morph style", () => {
+  assertEquals(
+    renderHtml(jsx("div", { get: "/x", swap: "outerMorph" })),
+    '<div hx-get="/x" hx-swap="outerMorph"></div>',
+  );
+});
+
+Deno.test("swap accepts a style with modifiers", () => {
+  assertEquals(
+    renderHtml(jsx("div", { get: "/x", swap: "beforeend swap:100ms" })),
+    '<div hx-get="/x" hx-swap="beforeend swap:100ms"></div>',
+  );
+});

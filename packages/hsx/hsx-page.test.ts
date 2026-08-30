@@ -8,6 +8,7 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import { hsxPage } from "./hsx-page.ts";
 import { HtmxConfig } from "./htmx-config.ts";
+import { renderHtml } from "./render.ts";
 import { isVNode, jsx } from "./jsx-runtime.ts";
 import type { Renderable, VNodeType } from "./jsx-runtime.ts";
 
@@ -403,10 +404,12 @@ Deno.test("hsxPage adds a default htmx-config meta to head", async () => {
   const page = hsxPage(() => validPage(jsx("p", { children: "hi" })));
   const html = await page.render().text();
 
+  // Appended, not prepended: a config a child component renders lands earlier
+  // in document order and so wins HTMX's first-match lookup.
   assertEquals(
     html.includes(
-      '<head><meta name="htmx-config" content="{&quot;noSwap&quot;:' +
-        '[204,304,&quot;4xx&quot;,&quot;5xx&quot;]}">',
+      '<meta name="htmx-config" content="{&quot;noSwap&quot;:' +
+        '[204,304,&quot;4xx&quot;,&quot;5xx&quot;]}"></head>',
     ),
     true,
     html,
@@ -431,4 +434,42 @@ Deno.test("hsxPage keeps the page's own HtmxConfig", async () => {
 
   assertEquals(html.split('name="htmx-config"').length - 1, 1, html);
   assertEquals(html.includes("&quot;transitions&quot;:true"), true, html);
+});
+
+// configOf omits anything left at the HTMX 4 default, so the emitted meta
+// carries only what the page actually asked for.
+Deno.test("HtmxConfig emits every non-default option", () => {
+  const html = renderHtml(HtmxConfig({
+    noSwap: [204],
+    transitions: true,
+    history: "reload",
+    defaultSwap: "outerHTML",
+    defaultTimeout: 5000,
+    logAll: true,
+    extensions: "my-ext",
+  }));
+
+  for (
+    const fragment of [
+      "&quot;noSwap&quot;:[204]",
+      "&quot;transitions&quot;:true",
+      "&quot;history&quot;:&quot;reload&quot;",
+      "&quot;defaultSwap&quot;:&quot;outerHTML&quot;",
+      "&quot;defaultTimeout&quot;:5000",
+      "&quot;logAll&quot;:true",
+      "&quot;extensions&quot;:&quot;my-ext&quot;",
+    ]
+  ) {
+    assertEquals(
+      html.includes(fragment),
+      true,
+      `${fragment} missing from ${html}`,
+    );
+  }
+});
+
+Deno.test("HtmxConfig omits options left at their HTMX default", () => {
+  const html = renderHtml(HtmxConfig({ history: true, transitions: false }));
+  assertEquals(html.includes("history"), false, html);
+  assertEquals(html.includes("transitions"), false, html);
 });

@@ -6,7 +6,7 @@
  */
 
 import { assertEquals, assertExists, assertStringIncludes } from "@std/assert";
-import { hsxComponent } from "@srdjan/hsx";
+import { hsxComponent, SSE_CLOSE_EVENT } from "@srdjan/hsx";
 import { jsx } from "hsx/jsx-runtime";
 import type { AIProvider, Message } from "@srdjan/hsx-genui";
 import { createAppAgent } from "./app-agent.ts";
@@ -82,6 +82,10 @@ Deno.test("createAppAgent runs the real component and streams + feeds back its H
   assertStringIncludes(body, "<li>milk</li>");
   // The follow-up assistant text was streamed.
   assertStringIncludes(body, "Added milk to your list.");
+  // The stream ends with the close frame. Without it a browser EventSource
+  // reconnects on the server's close and replays the whole turn, re-running
+  // every mutation the agent just performed.
+  assertStringIncludes(body, `event: ${SSE_CLOSE_EVENT}`);
   // The model's tool_result carried the real rendered HTML as its observation.
   const secondTurn = turns[1];
   const toolResult = secondTurn.find((m) => m.role === "tool_result");

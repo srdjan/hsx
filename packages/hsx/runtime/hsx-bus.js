@@ -235,8 +235,43 @@
       POSITIONS[(el.getAttribute("hx-swap") || "").trim().split(/\s+/)[0]] ||
       "beforeend";
 
-    const insert = (el, pos, html) => {
-      if (pos === "none") return;
+    // Out-of-band elements in a frame target the wider page, not the panel.
+    // HTMX only runs its own OOB pipeline on responses it fetched, so a frame
+    // the bus inserts would drop them - and the agent path renders its
+    // canonical list with swapOob, so dropping them silently desynchronises
+    // the page. Pull them out of the frame and apply them first.
+    const takeOob = (html) => {
+      const tpl = document.createElement("template");
+      tpl.innerHTML = html;
+      for (const node of tpl.content.querySelectorAll("[hx-swap-oob]")) {
+        // "true" means replace the element with the matching id; any other
+        // value is "<style>" or "<style>:<selector>", as HTMX defines it.
+        const spec = node.getAttribute("hx-swap-oob") || "true";
+        node.removeAttribute("hx-swap-oob");
+        const [style, selector] = spec.split(/:(.*)/);
+        const sel = selector || (node.id ? "#" + node.id : "");
+        if (!sel) {
+          node.remove();
+          continue;
+        }
+        for (const dest of document.querySelectorAll(sel)) {
+          const copy = node.cloneNode(true);
+          const parent = dest.parentNode;
+          if (style === "true" || style === "outerHTML") dest.replaceWith(copy);
+          else if (style === "innerHTML") dest.replaceChildren(copy);
+          else dest.insertAdjacentElement(style, copy);
+          globalThis.htmx?.process?.(
+            (style === "true" || style === "outerHTML" ? parent : dest) ?? copy,
+          );
+        }
+        node.remove();
+      }
+      return tpl.innerHTML;
+    };
+
+    const insert = (el, pos, frame) => {
+      const html = takeOob(frame);
+      if (pos === "none" || html.trim() === "") return;
       if (pos === "delete") return el.remove();
       if (pos === "textContent") {
         el.textContent = html;
@@ -270,6 +305,22 @@
       for (const el of document.querySelectorAll("[data-hsx-sse-connect]")) {
         const url = el.getAttribute("data-hsx-sse-connect");
         if (!url || sources.has(el) || finished.has(el)) continue;
+        if (el.hasAttribute("data-hsx-sse-error")) continue;
+
+        // Same-origin only, matching the fetch mode HTMX pins for its own
+        // requests. A frame is inserted as HTML, so an off-origin stream would
+        // be script injection with extra steps.
+        let abs;
+        try {
+          abs = new URL(url, location.href);
+        } catch {
+          log("sse bad url", url);
+          continue;
+        }
+        if (abs.origin !== location.origin) {
+          log("sse blocked cross-origin", url);
+          continue;
+        }
 
         const name = el.getAttribute("data-hsx-sse-swap") || "message";
         const pos = positionOf(el);
@@ -277,26 +328,40 @@
         sources.set(el, src);
         log("sse open", url, name, pos);
 
-        const close = () => {
+        // finish() ends the turn for good; drop() frees the slot but lets a
+        // later rescan retry. The difference matters: a finished turn must
+        // never reopen, but a connection that never delivered anything should
+        // not brick the panel forever.
+        const finish = () => {
           src.close();
           sources.delete(el);
           finished.add(el);
         };
+        const drop = () => {
+          src.close();
+          sources.delete(el);
+        };
         src.addEventListener(name, (ev) => {
           insert(el, pos, ev.data);
-          if (!document.contains(el)) close();
+          // A frame can carry bus attributes of its own; the settle rescan
+          // does not run for an SSE insert, so register them here.
+          addCustomTriggers();
+          register();
+          if (!document.contains(el)) finish();
         });
         src.addEventListener(SSE_CLOSE, () => {
           log("sse close", url);
-          close();
+          finish();
         });
         src.addEventListener("error", () => {
-          // EventSource retries on its own while readyState is CONNECTING.
-          // CLOSED means the failure is fatal: drop the connection rather than
-          // leave a dead entry that blocks every later re-scan.
-          const fatal = src.readyState === EventSource.CLOSED;
-          log("sse error", url, fatal ? "fatal" : "retrying");
-          if (fatal) close();
+          // Every HSX SSE stream is a one-shot, non-resumable turn: the server
+          // replays it from the start on a new GET. EventSource reconnects by
+          // itself on a network drop, which would re-run the whole turn and
+          // repeat any mutation it performed. So end the connection on any
+          // error rather than letting it retry.
+          log("sse error", url);
+          el.setAttribute("data-hsx-sse-error", "");
+          drop();
         });
       }
     };
@@ -305,8 +370,8 @@
     register();
     connectSSE();
     // HTMX may swap in subscribers, emitters, or SSE elements; re-scan.
-    // Listen on document, not body: htmx dispatches settle on document when the
-    // swap detached its target, and that never reaches a body listener.
+    // Listen on document, not body, so the handler still runs for a swap whose
+    // target sits outside <body> or is replaced during the swap.
     document.addEventListener("htmx:after:settle", () => {
       addCustomTriggers();
       register();

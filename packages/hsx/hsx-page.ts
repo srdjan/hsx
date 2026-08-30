@@ -262,7 +262,10 @@ function withHtmxConfig(root: VNode): VNode {
     type: "head",
     props: {
       ...(head as VNode).props,
-      children: [HtmxConfig(), ...childrenOf(head as VNode)],
+      // Appended, not prepended: HTMX reads the FIRST htmx-config meta in
+      // document order, so a config this cannot detect - one a child component
+      // renders - still wins over the default.
+      children: [...childrenOf(head as VNode), HtmxConfig()],
     },
   };
   return {

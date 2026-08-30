@@ -43,7 +43,10 @@ export const SSE_CLOSE_EVENT = "hsx-sse-close";
 export function encodeSSEFrame(event: string, data: string): Uint8Array {
   const lines: string[] = [];
   lines.push(`event: ${event}`);
-  for (const line of data.split("\n")) {
+  // The SSE parser breaks lines on CR, LF, or CRLF, so splitting on LF alone
+  // would let a bare CR in rendered HTML start a new field line - enough to
+  // forge a close frame from user content.
+  for (const line of data.split(/\r\n|\r|\n/)) {
     lines.push(`data: ${line}`);
   }
   lines.push("", ""); // blank line terminates the frame

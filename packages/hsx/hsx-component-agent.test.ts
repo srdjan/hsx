@@ -117,3 +117,26 @@ Deno.test("agent descriptor carries the input assert guard", () => {
   AddTodo.agent?.assert?.({ text: "milk" });
   assertEquals(received, { text: "milk" });
 });
+
+// QUERY is a read, so it must not be picked as the mutation an agent invokes.
+Deno.test("agent method skips QUERY in favour of the real mutation", () => {
+  const Search = hsxComponent("/search", {
+    methods: ["QUERY", "POST"],
+    describe: "Search or save.",
+    input: { schema: {} },
+    handler: () => ({}),
+    render: () => "ok",
+  });
+  assertEquals(Search.agent?.method, "POST");
+});
+
+Deno.test("agent method falls back to the first read when all are reads", () => {
+  const Search = hsxComponent("/search", {
+    methods: ["GET", "QUERY"],
+    describe: "Search only.",
+    input: { schema: {} },
+    handler: () => ({}),
+    render: () => "ok",
+  });
+  assertEquals(Search.agent?.method, "GET");
+});

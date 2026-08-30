@@ -2,6 +2,10 @@
 
 Status: complete Date: 2026-08-30 Owner: srdjan
 
+> The version numbers below describe the state this plan was written against.
+> `4.0.0` stable shipped the same day and the repository now vendors it, so
+> every `4.0.0-beta6` reference here is history, not current state.
+
 ## Context
 
 The vendored runtime is already `4.0.0-beta6` (`vendor/htmx/htmx.js`). The

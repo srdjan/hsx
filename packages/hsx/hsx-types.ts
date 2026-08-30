@@ -210,14 +210,25 @@ export function event<Detail = void, Name extends string = string>(
  *
  * @see https://htmx.org/attributes/hx-swap/
  */
-export type HsxSwap =
+export type HsxSwapStyle =
   | "innerHTML"
   | "outerHTML"
+  | "innerMorph"
+  | "outerMorph"
+  | "outerSync"
+  | "textContent"
   | "beforebegin"
   | "afterbegin"
   | "beforeend"
   | "afterend"
+  | "delete"
   | "none";
+
+/**
+ * A swap style, optionally followed by HTMX modifiers such as
+ * `"beforeend swap:100ms"` or `"outerHTML transition:true"`.
+ */
+export type HsxSwap = HsxSwapStyle | `${HsxSwapStyle} ${string}`;
 
 /**
  * HTMX trigger events that initiate requests.

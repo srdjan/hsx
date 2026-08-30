@@ -120,7 +120,7 @@ path rather than a `jsr:` specifier.
 
 ```tsx
 import { createEmbedHandler } from "../../packages/hsx-widgets/embed/embed-handler.ts";
-import type { EmbeddableWidget } from "jsr:@srdjan/hsx-widgets";
+import type { EmbeddableWidget } from "../../packages/hsx-widgets/embed/embed-handler.ts";
 
 const widgets = new Map<string, EmbeddableWidget>([
   ["hsx-greeting", greetingWidget],

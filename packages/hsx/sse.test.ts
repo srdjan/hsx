@@ -6,7 +6,7 @@
 
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { jsx } from "hsx/jsx-runtime";
-import { renderSSE, SSE_CLOSE_EVENT } from "./sse.ts";
+import { encodeSSEFrame, renderSSE, SSE_CLOSE_EVENT } from "./sse.ts";
 
 // =============================================================================
 // Helpers
@@ -115,4 +115,20 @@ Deno.test("renderSSE closes the stream after an error frame", async () => {
   const output = await collectSSEResponse(renderSSE(failing()));
   assertStringIncludes(output, "event: error");
   assertStringIncludes(output, `event: ${SSE_CLOSE_EVENT}`);
+});
+
+// A bare CR is an SSE line terminator. If encodeSSEFrame only split on LF, a
+// CR inside rendered HTML would start a new field line on the wire, letting
+// user content forge a close frame and end the stream early.
+Deno.test("encodeSSEFrame keeps a carriage return inside the data payload", () => {
+  const frame = new TextDecoder().decode(
+    encodeSSEFrame("message", `a\revent: ${SSE_CLOSE_EVENT}`),
+  );
+
+  assertEquals(
+    frame.split("\n").filter((l) => l.startsWith("event:")).length,
+    1,
+  );
+  assertStringIncludes(frame, "data: a");
+  assertStringIncludes(frame, `data: event: ${SSE_CLOSE_EVENT}`);
 });
