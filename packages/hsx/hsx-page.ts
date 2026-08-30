@@ -283,6 +283,10 @@ export interface HsxPageOptions {
   /**
    * Force (true) or suppress (false) the HTMX script. Default auto, based on
    * whether the page itself uses an HSX attribute.
+   *
+   * Applies to `render()` only. `Component` hands its tree to the caller's own
+   * `render`/`renderHtml` call, which owns script injection; pass `injectHtmx`
+   * there instead.
    */
   injectHtmx?: boolean;
   /**
@@ -291,6 +295,8 @@ export interface HsxPageOptions {
    * Set this when the elements that need the bus arrive by a later swap rather
    * than in the first render - an SSE panel opened by a form POST, say. Auto
    * detection only sees the page it is rendering.
+   *
+   * Applies to `render()` only, for the same reason as `injectHtmx`.
    */
   injectBus?: boolean;
 }

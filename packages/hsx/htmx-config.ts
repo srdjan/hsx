@@ -38,6 +38,11 @@ export interface HtmxConfigProps {
    * so a bare "Internal Server Error" body would land in the target. HSX
    * defaults to [204, 304, "4xx", "5xx"], which keeps error bodies out of the
    * DOM. Pass [204, 304] to opt into the HTMX 4 default.
+   *
+   * HTMX tests this list before an element's `hx-status:` attribute at each
+   * pattern, so a class listed here also disables the matching `status` key.
+   * Under the default, `status={{ "4xx": ... }}` never fires; use the exact
+   * code (`422`) or the tens class (`42x`), or shorten this list.
    */
   noSwap?: ReadonlyArray<number | string>;
   /** Use the View Transitions API for swap animations. Default false. */

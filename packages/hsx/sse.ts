@@ -94,8 +94,12 @@ export function renderSSE(
           encodeSSEFrame("error", JSON.stringify({ error: message })),
         );
       } finally {
-        controller.enqueue(encodeSSEFrame(SSE_CLOSE_EVENT, ""));
-        controller.close();
+        // The consumer may already have disconnected, which makes both calls
+        // throw. Nothing is left to deliver either way.
+        try {
+          controller.enqueue(encodeSSEFrame(SSE_CLOSE_EVENT, ""));
+          controller.close();
+        } catch { /* stream already cancelled */ }
       }
     },
   });

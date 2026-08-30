@@ -88,7 +88,6 @@ export type HsxInteraction = {
   readonly trigger?: string;
   readonly indicator?: string;
   readonly select?: string;
-  readonly ext?: string;
   readonly sseConnect?: string;
   readonly sseSwap?: string;
   readonly pushUrl?: string;
@@ -179,7 +178,6 @@ const INTERACTION_ATTRS = [
   "trigger",
   "indicator",
   "select",
-  "ext",
   "sseConnect",
   "sseSwap",
   "pushUrl",
@@ -336,7 +334,6 @@ function collectInteraction(
     trigger: asString(props.trigger),
     indicator: asString(props.indicator),
     select: asString(props.select),
-    ext: asString(props.ext),
     sseConnect: asString(props.sseConnect),
     sseSwap: asString(props.sseSwap),
     pushUrl: asString(props.pushUrl),

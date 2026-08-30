@@ -118,14 +118,28 @@ type HsxAttrs = {
   swapInherited?: HsxSwap;
   /** Included element(s) for descendants. Maps to hx-include:inherited. */
   includeInherited?: Id<string> | string;
+  /** Trigger spec for descendants that declare none. Maps to hx-trigger:inherited. */
+  triggerInherited?: HsxTrigger;
+  /** Values added to every request inside. Maps to hx-vals:inherited. */
+  valsInherited?: Params;
   /** Confirmation prompt for every request inside. Maps to hx-confirm:inherited. */
   confirmInherited?: string;
   /** Headers attached to every request inside. Maps to hx-headers:inherited. */
   headersInherited?: Record<string, string>;
   /** Shared loading indicator for descendants. Maps to hx-indicator:inherited. */
   indicatorInherited?: Id<string> | string;
+  /** Element(s) descendants disable during their request. Maps to hx-disable:inherited. */
+  disableEltInherited?: Id<string> | string;
   /** Shared request synchronization for descendants. Maps to hx-sync:inherited. */
   syncInherited?: string;
+  /** Response subset descendants swap in. Maps to hx-select:inherited. */
+  selectInherited?: Id<string> | string;
+  /** Out-of-band response subset for descendants. Maps to hx-select-oob:inherited. */
+  selectOobInherited?: Id<string> | string;
+  /** History push behavior for descendants. Maps to hx-push-url:inherited. */
+  pushUrlInherited?: boolean | string;
+  /** History replace behavior for descendants. Maps to hx-replace-url:inherited. */
+  replaceUrlInherited?: boolean | string;
   /** Request configuration for descendants. Maps to hx-config:inherited. */
   configInherited?: string | Record<string, unknown>;
   /** Body encoding for descendants. Maps to hx-encoding:inherited. */

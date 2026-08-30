@@ -800,6 +800,30 @@ Deno.test("a non-inheritable alias has no inherited variant", () => {
   assertEquals(html, '<div swapOobInherited="true"></div>');
 });
 
+// HTMX 4 resolves these through its attributeValue path, so each one honors
+// the :inherited modifier and needs an alias.
+Deno.test("every attribute HTMX 4 inherits has an inherited variant", () => {
+  const html = renderHtml(
+    jsx("div", {
+      triggerInherited: "click",
+      valsInherited: { a: 1 },
+      disableEltInherited: "#save",
+      selectInherited: "#row",
+      selectOobInherited: "#side",
+      pushUrlInherited: true,
+      replaceUrlInherited: "/here",
+    }),
+  );
+  assertEquals(
+    html,
+    '<div hx-trigger:inherited="click"' +
+      ' hx-vals:inherited="{&quot;a&quot;:1}"' +
+      ' hx-disable:inherited="#save" hx-select:inherited="#row"' +
+      ' hx-select-oob:inherited="#side" hx-push-url:inherited="true"' +
+      ' hx-replace-url:inherited="/here"></div>',
+  );
+});
+
 // =============================================================================
 // Per-Status Swap Overrides
 // =============================================================================
@@ -832,4 +856,12 @@ Deno.test("status rejects a non-object value", () => {
     Error,
     "status must be an object keyed by response code",
   );
+});
+
+// An empty object emits no attribute, so it must not drag in the HTMX script.
+Deno.test("an empty status object does not inject HTMX", () => {
+  const html = renderHtml(
+    jsx("body", { children: jsx("div", { status: {} }) }),
+  );
+  assertEquals(html, "<body><div></div></body>");
 });

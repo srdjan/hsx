@@ -62,15 +62,27 @@ const HSX_NON_VERB_ATTRS = [
  * Attributes HTMX 4 resolves through the inheritance chain. HTMX 4 defaults
  * `implicitInheritance` to false, so a parent only reaches its descendants
  * when it carries the `:inherited` modifier.
+ *
+ * This is exactly the set HTMX 4.0.0-beta6 reads through its `attributeValue`
+ * path. Attributes it reads with a plain `getAttribute` or a document-wide
+ * `querySelectorAll` - `swapOob`, `preserve`, `morphSkip`, `morphSkipChildren`,
+ * `ignore`, `historyElt` - are per-element and get no inherited variant.
  */
 const INHERITABLE_ATTRS: ReadonlySet<string> = new Set([
   "target",
   "include",
   "swap",
+  "trigger",
+  "vals",
   "confirm",
   "headers",
   "indicator",
+  "disableElt",
   "sync",
+  "select",
+  "selectOob",
+  "pushUrl",
+  "replaceUrl",
   "config",
   "encoding",
   "validate",
@@ -100,6 +112,12 @@ const HSX_HX_ATTRS: ReadonlyArray<readonly [string, string]> = [
  * against three patterns in order - the exact code, the tens class, then the
  * hundreds class - so `404`, `40x`, and `4xx` are all valid. The key becomes
  * part of an attribute name, so anything else is rejected rather than escaped.
+ *
+ * HTMX tests `noSwap` before `hx-status:` at each pattern, so a key that is
+ * already in the page's `noSwap` list never fires. With the default `hsxPage`
+ * config (`noSwap: [204, 304, "4xx", "5xx"]`) that rules out the `4xx` and
+ * `5xx` keys: use the exact code (`422`) or the tens class (`42x`), or mount
+ * your own `<HtmxConfig noSwap={...} />`.
  */
 const STATUS_KEY = /^[1-5](?:\d{2}|\dx|xx)$/;
 
@@ -187,9 +205,10 @@ function normalizeVerbs(
 }
 
 /**
- * `status={{ "4xx": "swap:none" }}` becomes `hx-status:4xx="swap:none"`. The
- * key lands inside an attribute name, so an unrecognized key is a hard error
- * rather than something to escape and emit.
+ * `status={{ "422": "target:#errors" }}` becomes
+ * `hx-status:422="target:#errors"`. The key lands inside an attribute name, so
+ * an unrecognized key is a hard error rather than something to escape and emit.
+ * See STATUS_KEY for why the `4xx`/`5xx` class keys need a custom `noSwap`.
  */
 function normalizeStatus(next: Props, ctx: RenderContext): void {
   const value = next.status;
@@ -198,17 +217,17 @@ function normalizeStatus(next: Props, ctx: RenderContext): void {
 
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new Error(
-      `status must be an object keyed by response code, e.g. status={{ "4xx": "swap:none" }}.`,
+      `status must be an object keyed by response code, e.g. status={{ "422": "target:#errors" }}.`,
     );
   }
 
-  markHtmx(ctx);
   for (const [code, spec] of Object.entries(value)) {
     if (!STATUS_KEY.test(code)) {
       throw new Error(
         `Invalid status key "${code}". Use a response code (404) or a class (40x, 4xx).`,
       );
     }
+    markHtmx(ctx);
     const hxAttr = `hx-status:${code}`;
     if (next[hxAttr] == null) next[hxAttr] = spec;
   }

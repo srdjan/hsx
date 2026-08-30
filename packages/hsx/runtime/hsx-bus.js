@@ -206,6 +206,10 @@
 
     const SSE_CLOSE = "hsx-sse-close";
     const sources = new Map(); // element -> EventSource
+    // Elements whose stream already ended. They keep data-hsx-sse-connect in
+    // the DOM, so without this the next re-scan would reopen the connection and
+    // the server would replay the whole turn.
+    const finished = new WeakSet();
 
     const POSITIONS = {
       innerHTML: "innerHTML",
@@ -244,9 +248,16 @@
         globalThis.htmx?.process?.(parent);
         return;
       }
-      if (pos === "innerHTML") el.innerHTML = html;
-      else el.insertAdjacentHTML(pos, html);
-      globalThis.htmx?.process?.(el);
+      if (pos === "innerHTML") {
+        el.innerHTML = html;
+        globalThis.htmx?.process?.(el);
+        return;
+      }
+      el.insertAdjacentHTML(pos, html);
+      // beforebegin/afterend insert siblings, so the new nodes live in the
+      // parent; processing el would miss them.
+      const sibling = pos === "beforebegin" || pos === "afterend";
+      globalThis.htmx?.process?.((sibling ? el.parentNode : el) ?? el);
     };
 
     const connectSSE = () => {
@@ -258,7 +269,7 @@
       }
       for (const el of document.querySelectorAll("[data-hsx-sse-connect]")) {
         const url = el.getAttribute("data-hsx-sse-connect");
-        if (!url || sources.has(el)) continue;
+        if (!url || sources.has(el) || finished.has(el)) continue;
 
         const name = el.getAttribute("data-hsx-sse-swap") || "message";
         const pos = positionOf(el);
@@ -269,6 +280,7 @@
         const close = () => {
           src.close();
           sources.delete(el);
+          finished.add(el);
         };
         src.addEventListener(name, (ev) => {
           insert(el, pos, ev.data);
@@ -278,7 +290,14 @@
           log("sse close", url);
           close();
         });
-        src.addEventListener("error", () => log("sse error", url));
+        src.addEventListener("error", () => {
+          // EventSource retries on its own while readyState is CONNECTING.
+          // CLOSED means the failure is fatal: drop the connection rather than
+          // leave a dead entry that blocks every later re-scan.
+          const fatal = src.readyState === EventSource.CLOSED;
+          log("sse error", url, fatal ? "fatal" : "retrying");
+          if (fatal) close();
+        });
       }
     };
 
@@ -286,7 +305,9 @@
     register();
     connectSSE();
     // HTMX may swap in subscribers, emitters, or SSE elements; re-scan.
-    document.body.addEventListener("htmx:after:settle", () => {
+    // Listen on document, not body: htmx dispatches settle on document when the
+    // swap detached its target, and that never reaches a body listener.
+    document.addEventListener("htmx:after:settle", () => {
       addCustomTriggers();
       register();
       connectSSE();

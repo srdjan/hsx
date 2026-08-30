@@ -109,9 +109,12 @@ renders as:
 ```
 
 Inherited variants exist for the attributes HTMX resolves through the
-inheritance chain: `target`, `include`, `swap`, `confirm`, `headers`,
-`indicator`, `sync`, `config`, `encoding`, and `validate`. `boostInherited`
-covers boost, which on a non-anchor is always meant for descendants.
+inheritance chain: `target`, `include`, `swap`, `trigger`, `vals`, `confirm`,
+`headers`, `indicator`, `disableElt`, `sync`, `select`, `selectOob`, `pushUrl`,
+`replaceUrl`, `config`, `encoding`, and `validate`. `boostInherited` covers
+boost, which on a non-anchor is always meant for descendants. Attributes HTMX
+reads per element - `swapOob`, `preserve`, `morphSkip`, `morphSkipChildren`,
+`ignore`, `historyElt` - have no inherited variant.
 
 ### Response status handling
 
@@ -133,6 +136,12 @@ it by hand. For a single element, `status` overrides one code:
 </button>;
 ```
 
+HTMX tests `noSwap` before `hx-status:` at each of its three patterns - the
+exact code, the tens class, then the hundreds class. A class in `noSwap`
+therefore also disables the matching `status` key, so under the default config
+the `4xx` and `5xx` keys never fire. Key on the exact code (`422`) or the tens
+class (`42x`), or shorten `noSwap`.
+
 ### Server-Sent Events
 
 HTMX 4 removed SSE from core; it now ships as the `hx-sse.js` extension. HSX
@@ -150,7 +159,9 @@ Producers must announce the end of the stream. `renderSSE` sends a final
 because a browser `EventSource` reconnects whenever the server closes the
 stream. Serve the bus at `/static/hsx-bus.js` alongside HTMX. When the SSE
 element arrives by a later swap rather than in the first render, force the
-runtime in with `hsxPage(..., { injectBus: true })`.
+runtime in with `hsxPage(..., { injectBus: true })`. That option applies to
+`hsxPage(...).render()`; a page mounted as `<Page.Component />` gets its scripts
+from the caller's own `render` call, so pass `injectBus` there instead.
 
 ### Output HTML
 
