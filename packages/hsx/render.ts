@@ -136,7 +136,8 @@ function propsToAttrs(props: Props): string {
     }
 
     if (typeof value === "boolean") {
-      if (value) result += ` ${attrName}`;
+      if (attrName.startsWith("aria-")) result += ` ${attrName}="${value}"`;
+      else if (value) result += ` ${attrName}`;
       continue;
     }
 

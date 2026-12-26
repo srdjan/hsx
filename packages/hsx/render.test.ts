@@ -353,6 +353,21 @@ Deno.test("omits false boolean attributes", () => {
   assertEquals(html, '<input type="text">');
 });
 
+// ARIA states are "true"/"false" strings. A valueless attribute reads as unset,
+// and a collapsed control must say aria-expanded="false".
+Deno.test("aria booleans render as true and false strings", () => {
+  assertEquals(
+    renderHtml(
+      jsx("button", { "aria-pressed": true, "aria-expanded": false }),
+    ),
+    '<button aria-pressed="true" aria-expanded="false"></button>',
+  );
+  assertEquals(
+    renderHtml(jsx("div", { "aria-hidden": undefined, "data-open": true })),
+    "<div data-open></div>",
+  );
+});
+
 // =============================================================================
 // className to class Conversion Tests
 // =============================================================================
