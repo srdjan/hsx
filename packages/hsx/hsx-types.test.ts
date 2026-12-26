@@ -105,3 +105,16 @@ function assertRouteTypes(): void {
 }
 
 void assertRouteTypes;
+
+Deno.test("bind() rejects a value that cannot fill a path segment", () => {
+  const detail = route("/users/:id/edit");
+
+  for (const value of ["", ".", ".."]) {
+    assertThrows(
+      () => detail.bind({ id: value }),
+      TypeError,
+      'Route parameter "id" of "/users/:id/edit"',
+    );
+  }
+  assertEquals(detail.bind({ id: "..." }).path, "/users/.../edit");
+});

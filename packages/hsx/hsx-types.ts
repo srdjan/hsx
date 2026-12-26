@@ -41,17 +41,24 @@ export type Route<Path extends string> = {
   match(pathname: string): MatchedParamsFromPath<Path> | null;
 } & RouteBinder<Path>;
 
+const fail = (message: string): never => {
+  throw new TypeError(message);
+};
+
+/** Values that the URL parser removes or reads as a move between segments. */
+const UNBINDABLE_VALUES: readonly string[] = ["", ".", ".."];
+
 function parameterNames(path: string): readonly string[] {
   const names = path.split("/").flatMap((segment) => {
     if (segment.startsWith(":")) {
       const name = segment.slice(1);
       if (name.length === 0) {
-        throw new TypeError("Route parameter names must not be empty.");
+        return fail("Route parameter names must not be empty.");
       }
       return [name];
     }
     if (segment.includes(":")) {
-      throw new TypeError(
+      return fail(
         `Route parameters must occupy a complete path segment: "${segment}"`,
       );
     }
@@ -60,7 +67,7 @@ function parameterNames(path: string): readonly string[] {
   const seen = new Set<string>();
   for (const name of names) {
     if (seen.has(name)) {
-      throw new TypeError(
+      return fail(
         `Duplicate path parameter ":${name}" in route "${path}". ` +
           "Each parameter name must be unique.",
       );
@@ -95,7 +102,7 @@ function bindPath(
       missing.length > 0 ? `missing: ${missing.join(", ")}` : "",
       extra.length > 0 ? `extra: ${extra.join(", ")}` : "",
     ].filter(Boolean).join("; ");
-    throw new TypeError(`Invalid parameters for route "${path}" (${details})`);
+    return fail(`Invalid parameters for route "${path}" (${details})`);
   }
 
   return path.split("/").map((segment) => {
@@ -103,11 +110,15 @@ function bindPath(
     const name = segment.slice(1);
     const value = params[name];
     if (typeof value !== "string" && typeof value !== "number") {
-      throw new TypeError(
-        `Route parameter "${name}" must be a string or number`,
+      return fail(`Route parameter "${name}" must be a string or number`);
+    }
+    const text = String(value);
+    if (UNBINDABLE_VALUES.includes(text)) {
+      return fail(
+        `Route parameter "${name}" of "${path}" must not be empty, ".", or ".."`,
       );
     }
-    return encodeURIComponent(String(value));
+    return encodeURIComponent(text);
   }).join("/");
 }
 
