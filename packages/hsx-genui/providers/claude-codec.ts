@@ -7,14 +7,20 @@ export type ClaudeProtocolFailureCode =
   | "invalid_event"
   | "invalid_transition"
   | "invalid_tool_arguments"
-  | "truncated_stream";
+  | "truncated_stream"
+  | "api_error";
 
 export class ClaudeProtocolError extends Error {
   readonly tag = "claude_protocol_error";
+  override readonly name = "ClaudeProtocolError";
 
-  constructor(readonly code: ClaudeProtocolFailureCode, message: string) {
+  constructor(
+    readonly code: ClaudeProtocolFailureCode,
+    message: string,
+    /** Error type that the API reports, for the code `api_error`. */
+    readonly errorType: string | undefined,
+  ) {
     super(message);
-    this.name = "ClaudeProtocolError";
   }
 }
 
@@ -26,7 +32,8 @@ type ToolBlock = {
   readonly initialInput: Record<string, unknown>;
   readonly jsonChunks: ReadonlyArray<string>;
 };
-type ContentBlock = TextBlock | ToolBlock;
+type UnknownBlock = { readonly tag: "unknown" };
+type ContentBlock = TextBlock | ToolBlock | UnknownBlock;
 
 export type ClaudeCodecState = {
   readonly lineBuffer: string;
@@ -51,11 +58,23 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 const invalidEvent = (message: string): never => {
-  throw new ClaudeProtocolError("invalid_event", message);
+  throw new ClaudeProtocolError("invalid_event", message, undefined);
 };
 
 const invalidTransition = (message: string): never => {
-  throw new ClaudeProtocolError("invalid_transition", message);
+  throw new ClaudeProtocolError("invalid_transition", message, undefined);
+};
+
+const invalidArguments = (message: string): never => {
+  throw new ClaudeProtocolError("invalid_tool_arguments", message, undefined);
+};
+
+const apiError = (errorType: string): never => {
+  throw new ClaudeProtocolError(
+    "api_error",
+    `Anthropic reported an error: ${errorType}.`,
+    errorType,
+  );
 };
 
 const requireRecord = (
@@ -82,6 +101,7 @@ const parseEvent = (data: string): Record<string, unknown> => {
     throw new ClaudeProtocolError(
       "malformed_sse",
       "SSE data is not valid JSON.",
+      undefined,
     );
   }
 };
@@ -98,24 +118,19 @@ const replaceBlock = (
 };
 
 const parseToolCall = (block: ToolBlock): ToolCall => {
-  if (block.jsonChunks.length === 0) {
+  const json = block.jsonChunks.join("");
+  if (json === "") {
     return { id: block.id, name: block.name, arguments: block.initialInput };
   }
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(block.jsonChunks.join(""));
+    parsed = JSON.parse(json);
   } catch {
-    throw new ClaudeProtocolError(
-      "invalid_tool_arguments",
-      "Tool arguments are not valid JSON.",
-    );
+    return invalidArguments("Tool arguments are not valid JSON.");
   }
   if (!isRecord(parsed)) {
-    throw new ClaudeProtocolError(
-      "invalid_tool_arguments",
-      "Tool arguments must be an object.",
-    );
+    return invalidArguments("Tool arguments must be an object.");
   }
   return { id: block.id, name: block.name, arguments: parsed };
 };
@@ -139,6 +154,11 @@ const consumeEvent = (
 
     case "ping":
       return { state, events: [] };
+
+    case "error": {
+      const error = requireRecord(raw.error, "error");
+      return apiError(requireString(error.type, "error.type"));
+    }
 
     case "content_block_start": {
       if (state.phase !== "streaming") {
@@ -173,7 +193,13 @@ const consumeEvent = (
           events: [],
         };
       }
-      return invalidEvent(`Unsupported content block type: ${blockType}.`);
+      return {
+        state: {
+          ...state,
+          blocks: replaceBlock(state.blocks, index, { tag: "unknown" }),
+        },
+        events: [],
+      };
     }
 
     case "content_block_delta": {
@@ -187,6 +213,7 @@ const consumeEvent = (
       }
       const delta = requireRecord(raw.delta, "delta");
       const deltaType = requireString(delta.type, "delta.type");
+      if (block.tag === "unknown") return { state: state, events: [] };
       if (block.tag === "text" && deltaType === "text_delta") {
         return {
           state,
@@ -208,6 +235,9 @@ const consumeEvent = (
           state: { ...state, blocks: replaceBlock(state.blocks, index, next) },
           events: [],
         };
+      }
+      if (deltaType !== "text_delta" && deltaType !== "input_json_delta") {
+        return { state: state, events: [] };
       }
       return invalidTransition(
         `Delta ${deltaType} does not match content block ${index}.`,
@@ -250,8 +280,9 @@ const consumeEvent = (
         events: [{ tag: "done" }],
       };
 
+    // The API can add event types.
     default:
-      return invalidEvent(`Unsupported Anthropic event type: ${type}.`);
+      return { state: state, events: [] };
   }
 };
 
@@ -321,6 +352,7 @@ export const decodeClaudeStream = (
     throw new ClaudeProtocolError(
       "truncated_stream",
       "Anthropic stream ended before message_stop.",
+      undefined,
     );
   }
   return { state, events };

@@ -855,6 +855,10 @@ environment unless you pass `apiKey`; `model` defaults to `claude-sonnet-4-6`
 and `maxTokens` to `4096`. Implement the same interface to plug in another
 model.
 
+`claudeProvider()` skips stream events and content blocks that it does not know.
+An `error` event from the API throws `ClaudeProtocolError` with the code
+`api_error` and the API error type in `errorType`. The turn then fails.
+
 ### Chat routes
 
 `createGenUIRoutes()` wires the chat interface: HTMX posts the message, and the

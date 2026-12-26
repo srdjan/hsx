@@ -199,14 +199,6 @@ Deno.test("Claude codec rejects malformed fields and every illegal lifecycle tra
     ],
     [started + textStart + textStart, "invalid_transition"],
     [
-      started + frame({
-        type: "content_block_start",
-        index: 0,
-        content_block: { type: "unsupported" },
-      }),
-      "invalid_event",
-    ],
-    [
       frame({ type: "content_block_delta", index: 0, delta: {} }),
       "invalid_transition",
     ],
@@ -233,7 +225,7 @@ Deno.test("Claude codec rejects malformed fields and every illegal lifecycle tra
       started + textStart + frame({ type: "message_stop" }),
       "invalid_transition",
     ],
-    [started + frame({ type: "something_new" }), "invalid_event"],
+    [started + frame({ type: "error", error: {} }), "invalid_event"],
     [
       started + frame({ type: "message_stop" }) + frame({ type: "ping" }),
       "invalid_transition",
@@ -503,4 +495,81 @@ Deno.test("claudeProvider aborts its request when the signal aborts", async () =
 
   assertEquals(await Promise.race([outcome, open]), "rejected");
   clearTimeout(timer);
+});
+
+Deno.test("claudeProvider ignores event, block, and delta types that it does not know", async () => {
+  const delta = (index: number, value: Record<string, unknown>) =>
+    frame({ type: "content_block_delta", index, delta: value });
+  const source = [
+    frame({ type: "new_event_before_start" }),
+    frame({ type: "message_start", message: {} }),
+    frame({
+      type: "content_block_start",
+      index: 0,
+      content_block: { type: "new_block" },
+    }),
+    delta(0, { type: "new_delta" }),
+    delta(0, { type: "text_delta", text: "hidden" }),
+    frame({ type: "content_block_stop", index: 0 }),
+    frame({
+      type: "content_block_start",
+      index: 1,
+      content_block: { type: "text", text: "" },
+    }),
+    delta(1, { type: "new_delta" }),
+    delta(1, { type: "text_delta", text: "shown" }),
+    frame({ type: "content_block_stop", index: 1 }),
+    frame({ type: "new_event" }),
+    frame({ type: "message_stop" }),
+  ].join("");
+
+  assertEquals(await collect([encode(source)]), [
+    { tag: "text", content: "shown" },
+    { tag: "done" },
+  ]);
+});
+
+Deno.test("claudeProvider names the error type of an error event", async () => {
+  const source = frame({ type: "message_start", message: {} }) + frame({
+    type: "error",
+    error: { type: "overloaded_error", message: "vendor detail" },
+  });
+  try {
+    await collect([encode(source)]);
+    throw new Error("Expected a protocol failure.");
+  } catch (error) {
+    assertInstanceOf(error, ClaudeProtocolError);
+    assertEquals(error.code, "api_error");
+    assertEquals(error.errorType, "overloaded_error");
+    assertStringIncludes(error.message, "overloaded_error");
+    assertEquals(error.message.includes("vendor detail"), false);
+  }
+});
+
+Deno.test("claudeProvider reads an empty tool JSON as the input of the block", async () => {
+  const source = [
+    frame({ type: "message_start", message: {} }),
+    frame({
+      type: "content_block_start",
+      index: 0,
+      content_block: {
+        type: "tool_use",
+        id: "call",
+        name: "clear",
+        input: {},
+      },
+    }),
+    frame({
+      type: "content_block_delta",
+      index: 0,
+      delta: { type: "input_json_delta", partial_json: "" },
+    }),
+    frame({ type: "content_block_stop", index: 0 }),
+    frame({ type: "message_stop" }),
+  ].join("");
+
+  assertEquals(await collect([encode(source)]), [
+    { tag: "tool_call", call: { id: "call", name: "clear", arguments: {} } },
+    { tag: "done" },
+  ]);
 });
