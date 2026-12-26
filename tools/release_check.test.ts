@@ -27,6 +27,10 @@ const validManifests = (): ReadonlyMap<string, unknown> =>
     },
   }]));
 
+const allDirectories: ReadonlySet<string> = new Set(
+  expectedPackages.map((pkg) => pkg.directory),
+);
+
 Deno.test("release manifest validator accepts exact versions and recursive excludes", () => {
   assertEquals(validateReleaseManifests(validManifests()), []);
 });
@@ -138,16 +142,40 @@ Deno.test("published version validator rejects immutable target collisions", asy
     return Promise.resolve(
       new Response(JSON.stringify({ versions: { [version]: {} } })),
     );
-  });
+  }, allDirectories);
 
   assertEquals(failures, [
     "@srdjan/hsx-agent@0.2.0 is already published and immutable.",
   ]);
 });
 
+Deno.test("a release may leave an unchanged package at its published version", async () => {
+  const everythingPublished: typeof fetch = () =>
+    Promise.resolve(
+      new Response(JSON.stringify({
+        versions: Object.fromEntries(
+          expectedPackages.map((pkg) => [pkg.version, {}]),
+        ),
+      })),
+    );
+
+  assertEquals(
+    await validatePublishedVersions(
+      everythingPublished,
+      new Set(["packages/hsx"]),
+    ),
+    ["@srdjan/hsx@2.0.0 is already published and immutable."],
+  );
+  assertEquals(
+    await validatePublishedVersions(everythingPublished, new Set()),
+    [],
+  );
+});
+
 Deno.test("published version validator fails closed on malformed metadata", async () => {
-  const failures = await validatePublishedVersions(() =>
-    Promise.resolve(new Response("{}"))
+  const failures = await validatePublishedVersions(
+    () => Promise.resolve(new Response("{}")),
+    allDirectories,
   );
   assertEquals(failures.length, expectedPackages.length);
   assertStringIncludes(failures[0], "invalid JSR metadata");

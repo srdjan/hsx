@@ -221,11 +221,17 @@ export function validateChangedPackageVersions(
   return failures;
 }
 
+/**
+ * Reject a changed package whose target version is already on JSR. An unchanged
+ * package keeps its published version, and `deno publish` skips it.
+ */
 export async function validatePublishedVersions(
-  fetchCapability: typeof fetch = fetch,
+  fetchCapability: typeof fetch,
+  changedDirectories: ReadonlySet<string>,
 ): Promise<ReadonlyArray<string>> {
   const failures: string[] = [];
   for (const expected of expectedPackages) {
+    if (!changedDirectories.has(expected.directory)) continue;
     let response: Response;
     try {
       response = await fetchCapability(
@@ -430,6 +436,7 @@ if (import.meta.main) {
     selectHeadReleaseTag(await versionTagsAtHead());
   const reachableTags = await reachableVersionTags();
   const tag = selectBaselineVersionTag(reachableTags, releaseTag);
+  const changedDirectories = await changedPackageDirectories(tag);
   const failures = [
     ...validateWorkspaceManifest(await readRootManifest()),
     ...validateReleaseManifests(manifests),
@@ -437,9 +444,9 @@ if (import.meta.main) {
     ...validateChangedPackageVersions(
       manifests,
       await baselineVersions(tag),
-      await changedPackageDirectories(tag),
+      changedDirectories,
     ),
-    ...await validatePublishedVersions(),
+    ...await validatePublishedVersions(fetch, changedDirectories),
   ];
   if (failures.length > 0) {
     for (const failure of failures) console.error(`release check: ${failure}`);
