@@ -354,7 +354,8 @@ function renderPage(page: PageRenderable, ctx: RenderContext): string {
   try {
     const html = renderNode(page.tree, ctx);
     page.onRendered?.();
-    return html;
+    // Without a doctype the browser lays the page out in quirks mode.
+    return `<!DOCTYPE html>${html}`;
   } finally {
     ctx.onElement = previous.onElement;
     ctx.injectHtmxOverride = previous.injectHtmx;
@@ -452,7 +453,8 @@ export interface RenderHtmlOptions {
  * Processes the JSX tree, normalizes HSX attributes to hx-* attributes,
  * and automatically injects the HTMX script tag when HTMX features are used.
  *
- * Note: Does NOT include `<!DOCTYPE html>`. Add it manually if needed.
+ * Note: Only an `hsxPage()` page starts with `<!DOCTYPE html>`. Add it yourself
+ * when you render a plain `<html>` tree.
  *
  * @param node - The JSX element or component to render
  * @param options - Rendering options (maxDepth, maxNodes)

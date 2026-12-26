@@ -457,6 +457,9 @@ validates it for semantic cleanliness:
 - Composition is limited to semantic HTML, standard document tags, and HSX
   components
 
+The rendered page starts with `<!DOCTYPE html>`. A plain `render()` does not add
+it.
+
 ```tsx
 import { hsxComponent, hsxPage } from "jsr:@srdjan/hsx";
 

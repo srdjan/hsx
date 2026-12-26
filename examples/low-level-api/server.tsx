@@ -66,10 +66,7 @@ button { padding: 0.5rem 0.75rem; margin-right: 0.5rem; }
 // Simple handlers
 function handleTime(): Response {
   const now = new Date();
-  const html = renderHtml(<div>The time is {now.toLocaleTimeString()}.</div>);
-  return new Response(html, {
-    headers: { "content-type": "text/html; charset=utf-8" },
-  });
+  return render(<div>The time is {now.toLocaleTimeString()}.</div>);
 }
 
 function handleJoke(): Response {
@@ -90,7 +87,12 @@ Deno.serve(async (req) => {
   if (url.pathname === "/favicon.ico") {
     return new Response(null, { status: 204 });
   }
-  if (url.pathname === "/") return render(<Page />);
+  if (url.pathname === "/") {
+    // hsxPage adds the doctype for you; the low-level path declares it.
+    return new Response(`<!DOCTYPE html>${renderHtml(<Page />)}`, {
+      headers: { "content-type": "text/html; charset=utf-8" },
+    });
+  }
   if (url.pathname === routes.time.path) return handleTime();
   if (url.pathname === routes.joke.path) return handleJoke();
 

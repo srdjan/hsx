@@ -235,6 +235,9 @@ and validates that:
 - `<style>` tags live in `<head>`; CSS belongs there, not inline
 - Composition stays within semantic HTML + HSX components
 
+The rendered page starts with `<!DOCTYPE html>`. A plain `render()` does not add
+it.
+
 ```tsx
 import { hsxComponent, hsxPage } from "jsr:@srdjan/hsx";
 

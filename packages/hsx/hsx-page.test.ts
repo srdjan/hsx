@@ -494,3 +494,12 @@ Deno.test("HtmxConfig omits options left at their HTMX default", () => {
   assertEquals(html.includes("history"), false, html);
   assertEquals(html.includes("transitions"), false, html);
 });
+
+// Without a doctype the browser lays the page out in quirks mode.
+Deno.test("a page starts with the doctype on both render paths", async () => {
+  const page = hsxPage(() => validPage(jsx("p", { children: "Hi" })));
+
+  const rendered = await page.render().text();
+  assertEquals(rendered.startsWith("<!DOCTYPE html><html"), true);
+  assertEquals(renderHtml(jsx(page.Component, {})), rendered);
+});
