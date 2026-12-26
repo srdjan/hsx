@@ -10,12 +10,16 @@ files in `packages/`, `examples/`, and `tools/` were measured.
 | State                                           | Findings |
 | ----------------------------------------------- | -------- |
 | No layer headers                                | 2,793    |
-| Adapter headers on 59 edge files                | 1,152    |
+| Adapter headers on 58 edge files                | 1,155    |
 | Headers and the plugin autofix (does not build) | 840      |
 
-The 1,152 findings are in 33 files. The five largest are `jsx-runtime.ts` (277),
+The 1,155 findings are in 34 files. The five largest are `jsx-runtime.ts` (277),
 `conversation.ts` (219), `render.ts` (105), `hsx-normalize.ts` (84), and
 `manifest.ts` (66).
+
+`packages/hsx-styles/mod.ts` has no header, although it is a package entry
+point. A change to that file requires a new `hsx-styles` version. Add the header
+in the next `hsx-styles` release, and remove its 3 findings from the baseline.
 
 The autofix is not safe here. It marks the mutable state of the renderer and of
 the conversation repository as `readonly`, and `deno check` then fails.
@@ -46,7 +50,7 @@ The check counts suppressed findings, because `Deno.lint.runPlugin` ignores
    `lint:light-fp` to
    `deno test --quiet --allow-read tools/light_fp_baseline.ts`.
 3. Add `tools/light_fp_baseline.ts`.
-4. Add `tools/light_fp_baseline.json`: 33 files, 1,152 findings. Make it from
+4. Add `tools/light_fp_baseline.json`: 34 files, 1,155 findings. Make it from
    the failure output of the check with an empty baseline.
 5. Keep the three new `deno.lock` entries for the plugin.
 6. Describe the check in `CLAUDE.md`.

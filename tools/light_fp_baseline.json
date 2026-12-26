@@ -101,6 +101,10 @@
     "light-fp/module-forms": 1,
     "light-fp/record-forms": 1
   },
+  "packages/hsx-styles/mod.ts": {
+    "light-fp/module-forms": 2,
+    "light-fp/pure-module": 1
+  },
   "packages/hsx-widgets/build/gen-entry.ts": {
     "light-fp/ambient-names": 1,
     "light-fp/no-throw": 1,
