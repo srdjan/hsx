@@ -46,7 +46,7 @@ During rendering, HSX:
 | `patch`             | `hx-patch`               | URL string or bound route                                                                |
 | `delete`            | `hx-delete`              | URL string or bound route                                                                |
 | `query`             | `hx-query`               | URL string or bound route; the HTMX 4.0.0 read verb, which carries a body                |
-| `target`            | `hx-target`              | CSS selector or Id                                                                       |
+| `target`            | `hx-target`              | CSS selector or Id; `_blank`, `_self`, `_parent`, and `_top` stay a native `target`      |
 | `swap`              | `hx-swap`                | Swap strategy                                                                            |
 | `trigger`           | `hx-trigger`             | Event specification                                                                      |
 | `vals`              | `hx-vals`                | JSON-encoded object                                                                      |

@@ -205,10 +205,10 @@ These trigger HTMX requests:
 
 Control where content goes:
 
-| Attribute | Renders To  | Description                     |
-| --------- | ----------- | ------------------------------- |
-| `target`  | `hx-target` | CSS selector for target element |
-| `swap`    | `hx-swap`   | How to swap content into target |
+| Attribute | Renders To  | Description                                                                            |
+| --------- | ----------- | -------------------------------------------------------------------------------------- |
+| `target`  | `hx-target` | CSS selector for target element (`_blank`, `_self`, `_parent`, and `_top` stay native) |
+| `swap`    | `hx-swap`   | How to swap content into target                                                        |
 
 These apply to the element that carries them. HTMX 4 does not pass a parent's
 value down, so to share one target across several buttons put `targetInherited`

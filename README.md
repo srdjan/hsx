@@ -269,23 +269,23 @@ Deno.serve(() => Page.render());
 
 ## HSX Attributes
 
-| HSX Attribute      | Renders To            | Description                    |
-| ------------------ | --------------------- | ------------------------------ |
-| `get`              | `hx-get`              | HTTP GET request               |
-| `post`             | `hx-post`             | HTTP POST request              |
-| `put`              | `hx-put`              | HTTP PUT request               |
-| `patch`            | `hx-patch`            | HTTP PATCH request             |
-| `delete`           | `hx-delete`           | HTTP DELETE request            |
-| `query`            | `hx-query`            | HTTP QUERY request             |
-| `target`           | `hx-target`           | Element to update              |
-| `swap`             | `hx-swap`             | How to swap content            |
-| `trigger`          | `hx-trigger`          | Event that triggers request    |
-| `vals`             | `hx-vals`             | Additional values (JSON)       |
-| `headers`          | `hx-headers`          | Custom headers (JSON)          |
-| `behavior="boost"` | `hx-boost="true"`     | Enable boost mode (`<a>` only) |
-| `include`          | `hx-include`          | Extra values to send           |
-| `statusSwap`       | `hx-status:CODE`      | Per-status swap overrides      |
-| `targetInherited`  | `hx-target:inherited` | Pass a target to descendants   |
+| HSX Attribute      | Renders To            | Description                                                              |
+| ------------------ | --------------------- | ------------------------------------------------------------------------ |
+| `get`              | `hx-get`              | HTTP GET request                                                         |
+| `post`             | `hx-post`             | HTTP POST request                                                        |
+| `put`              | `hx-put`              | HTTP PUT request                                                         |
+| `patch`            | `hx-patch`            | HTTP PATCH request                                                       |
+| `delete`           | `hx-delete`           | HTTP DELETE request                                                      |
+| `query`            | `hx-query`            | HTTP QUERY request                                                       |
+| `target`           | `hx-target`           | Element to update (`_blank`, `_self`, `_parent`, and `_top` stay native) |
+| `swap`             | `hx-swap`             | How to swap content                                                      |
+| `trigger`          | `hx-trigger`          | Event that triggers request                                              |
+| `vals`             | `hx-vals`             | Additional values (JSON)                                                 |
+| `headers`          | `hx-headers`          | Custom headers (JSON)                                                    |
+| `behavior="boost"` | `hx-boost="true"`     | Enable boost mode (`<a>` only)                                           |
+| `include`          | `hx-include`          | Extra values to send                                                     |
+| `statusSwap`       | `hx-status:CODE`      | Per-status swap overrides                                                |
+| `targetInherited`  | `hx-target:inherited` | Pass a target to descendants                                             |
 
 HTMX 4 defaults `implicitInheritance` to `false`, so a parent's value only
 reaches its descendants through an `Inherited` alias. The full table, including

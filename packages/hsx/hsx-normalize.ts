@@ -288,9 +288,16 @@ function normalizeStatus(next: Props, ctx: RenderContext): void {
   }
 }
 
+/** Browsing-context keywords: a native `target`, never a CSS selector. */
+const NATIVE_TARGET_RE = /^_(?:blank|self|parent|top)$/i;
+
 function normalizeNonVerb(next: Props, ctx: RenderContext): void {
   for (const [srcAttr, hxAttr] of HSX_HX_ATTRS) {
     const value = next[srcAttr];
+    if (
+      srcAttr === "target" && typeof value === "string" &&
+      NATIVE_TARGET_RE.test(value)
+    ) continue;
     if (value !== undefined) {
       markHtmx(ctx);
       if (next[hxAttr] == null) {

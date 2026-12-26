@@ -1099,3 +1099,26 @@ Deno.test("an additive swap on an SSE panel is allowed", () => {
     '<div hx-swap="beforeend" data-hsx-sse-connect="/s"></div>',
   );
 });
+
+// A browsing-context keyword is never a CSS target, so it stays native and does
+// not pull HTMX into a page that uses no HTMX.
+Deno.test("browser target keywords stay native", () => {
+  assertEquals(
+    renderHtml(jsx("body", {
+      children: jsx("a", { href: "https://x.test", target: "_blank" }),
+    })),
+    '<body><a href="https://x.test" target="_blank"></a></body>',
+  );
+  assertEquals(
+    renderHtml(jsx("form", { action: "/export", target: "_top" })),
+    '<form action="/export" target="_top"></form>',
+  );
+  assertEquals(
+    renderHtml(jsx("base", { href: "/", target: "preview" })),
+    '<base href="/" target="preview">',
+  );
+  assertEquals(
+    renderHtml(jsx("a", { get: "/x", target: "#list" })),
+    '<a hx-get="/x" hx-target="#list"></a>',
+  );
+});

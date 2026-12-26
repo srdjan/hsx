@@ -210,6 +210,9 @@ function normalizeProps(tag: string, props: Props, ctx: RenderContext): Props {
       return normalizeFormProps(props, ctx);
     case "a":
       return normalizeAnchorProps(props, ctx);
+    case "base":
+      // <base target> names a browsing context, never an HTMX target.
+      return props;
     default:
       return normalizeGenericHsxProps(props, ctx);
   }
