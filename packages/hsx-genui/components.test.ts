@@ -15,7 +15,7 @@ import {
 } from "./conversation.ts";
 import { createGenUIRoutes, GenUIConversationField } from "./components.tsx";
 import { createGenUIHandler, type GenUIHandler } from "./handler.ts";
-import type { AIProvider } from "./provider.ts";
+import type { AIProvider, Message } from "./provider.ts";
 import { renderHtml } from "@srdjan/hsx/core";
 
 const createRepository = () => {
@@ -993,4 +993,40 @@ Deno.test("with owner, a conversation is open only to the owner who started it",
     (await sendAs("alice", "again", alice.conversationId)).html,
   );
   assertEquals(again.conversationId, alice.conversationId);
+});
+
+Deno.test("a cut reply is reported, and an empty reply leaves no assistant message", async () => {
+  const requests: (readonly Message[])[] = [];
+  const provider: AIProvider = {
+    async *stream(messages) {
+      requests.push(messages);
+      if (requests.length === 1) {
+        yield {
+          tag: "tool_call",
+          call: { id: "cut", name: "chart", arguments: {} },
+        };
+        yield { tag: "done", stop: "truncated" };
+        return;
+      }
+      yield { tag: "done" };
+    },
+  };
+  const routes = createGenUIRoutes({
+    handler: createGenUIHandler({ catalog: createCatalog([]), provider }),
+    repository: createRepository(),
+  });
+
+  const ids = streamIds((await send(routes.send, "one")).html);
+  const cut = await streamBody(routes, ids);
+  assertStringIncludes(cut, "The reply was cut off.");
+  assertEquals(cut.includes("genui-tool-output"), false);
+  for (const message of ["two", "three"]) {
+    const next = await send(routes.send, message, ids.conversationId);
+    await streamBody(routes, streamIds(next.html));
+  }
+
+  assertEquals(
+    requests[2].map((message) => message.role),
+    ["system", "user", "user", "user"],
+  );
 });

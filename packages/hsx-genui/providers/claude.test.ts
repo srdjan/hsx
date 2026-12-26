@@ -675,3 +675,36 @@ Deno.test("claudeProvider builds the content of a reply from another provider", 
 
   assertEquals(messages, [{ role: "assistant", content: "Hello." }]);
 });
+
+Deno.test("claudeProvider tells whether a reply is complete, truncated, or refused", async () => {
+  const stopOf = async (delta: Record<string, unknown>) =>
+    (await collect([encode([
+      frame({ type: "message_start", message: {} }),
+      frame({ type: "message_delta", delta }),
+      frame({ type: "message_stop" }),
+    ].join(""))])).at(-1);
+
+  for (
+    const delta of [
+      {},
+      { stop_reason: null },
+      { stop_reason: "end_turn" },
+      { stop_reason: "stop_sequence" },
+      { stop_reason: "tool_use" },
+    ]
+  ) {
+    assertEquals(await stopOf(delta), { tag: "done" });
+  }
+  assertEquals(await stopOf({ stop_reason: "refusal" }), {
+    tag: "done",
+    stop: "refused",
+  });
+  for (
+    const reason of ["max_tokens", "model_context_window_exceeded", "new_one"]
+  ) {
+    assertEquals(await stopOf({ stop_reason: reason }), {
+      tag: "done",
+      stop: "truncated",
+    });
+  }
+});

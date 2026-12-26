@@ -3,7 +3,7 @@
 import { escapeHtml } from "@srdjan/hsx/core";
 import type { ToolDefinition, WidgetCatalog } from "@srdjan/hsx-widgets";
 import { createDesignGuidelines, formatForAI } from "@srdjan/hsx-widgets";
-import { runAgentLoop } from "./agent-loop.ts";
+import { type AgentLoopFailure, runAgentLoop } from "./agent-loop.ts";
 import type { TurnId } from "./conversation.ts";
 import type { AIProvider, Message } from "./provider.ts";
 
@@ -33,7 +33,13 @@ export type RenderedFrame = {
 
 export type RenderedTurnFailure =
   | { readonly tag: "tool_failure"; readonly message: "Tool call failed." }
-  | { readonly tag: "turn_failure"; readonly message: "Agent turn failed." };
+  | { readonly tag: "turn_failure"; readonly message: "Agent turn failed." }
+  | {
+    readonly tag: "incomplete_reply";
+    readonly message:
+      | "The reply was cut off."
+      | "The model declined to answer.";
+  };
 
 export type RenderedTurnEvent =
   | { readonly tag: "frame"; readonly frame: RenderedFrame }
@@ -54,6 +60,29 @@ const TURN_FAILURE = {
   tag: "turn_failure",
   message: "Agent turn failed.",
 } as const;
+const INCOMPLETE_REPLY = {
+  truncated: {
+    tag: "incomplete_reply",
+    message: "The reply was cut off.",
+  },
+  refused: {
+    tag: "incomplete_reply",
+    message: "The model declined to answer.",
+  },
+} as const;
+
+const publicFailure = (failure: AgentLoopFailure): RenderedTurnFailure => {
+  switch (failure.tag) {
+    case "executor_failure":
+      return TOOL_FAILURE;
+    case "incomplete_reply":
+      return INCOMPLETE_REPLY[failure.stop];
+    case "duplicate_tool_call":
+    case "max_turns":
+    case "provider_failure":
+      return TURN_FAILURE;
+  }
+};
 
 export const assistantPlaceholderId = (turnId: TurnId): string =>
   `genui-assistant-${turnId}`;
@@ -173,12 +202,7 @@ export function createGenUIHandler(options: GenUIHandlerOptions): GenUIHandler {
               ) {
                 report(options.reportError, event.error.cause);
               }
-              yield {
-                tag: "failed",
-                error: event.error.tag === "executor_failure"
-                  ? TOOL_FAILURE
-                  : TURN_FAILURE,
-              };
+              yield { tag: "failed", error: publicFailure(event.error) };
               return;
           }
         }

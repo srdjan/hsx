@@ -62,11 +62,11 @@
   "packages/hsx-genui/providers/claude-codec.ts": {
     "light-fp/ambient-names": 5,
     "light-fp/function-forms": 2,
-    "light-fp/no-discarded-values": 5,
+    "light-fp/no-discarded-values": 4,
     "light-fp/no-oo": 3,
     "light-fp/no-throw": 9,
     "light-fp/operator-forms": 12,
-    "light-fp/record-forms": 9,
+    "light-fp/record-forms": 8,
     "light-fp/statement-forms": 1,
     "light-fp/type-forms": 5
   },

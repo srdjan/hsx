@@ -53,7 +53,12 @@ export type ToolCall = {
 export type StreamEvent =
   | { readonly tag: "text"; readonly content: string }
   | { readonly tag: "tool_call"; readonly call: ToolCall }
-  | { readonly tag: "done"; readonly native?: ProviderContent };
+  | {
+    readonly tag: "done";
+    readonly native?: ProviderContent;
+    /** How the reply ended. Absent means complete. */
+    readonly stop?: "complete" | "truncated" | "refused";
+  };
 
 // =============================================================================
 // Provider Port

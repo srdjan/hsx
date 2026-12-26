@@ -70,6 +70,7 @@ export type ClaudeCodecState = {
   readonly blocks: ReadonlyMap<number, ContentBlock>;
   /** Stopped blocks with their index, as a later request sends them back. */
   readonly content: readonly (readonly [number, Record<string, unknown>])[];
+  readonly stop: "truncated" | "refused" | undefined;
 };
 
 export type ClaudeCodecResult = {
@@ -83,6 +84,7 @@ export const createClaudeCodecState = (): ClaudeCodecState => ({
   phase: "awaiting_message",
   blocks: new Map(),
   content: [],
+  stop: undefined,
 });
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -208,6 +210,18 @@ const sentBlock = (
     case "unknown":
       return undefined;
   }
+};
+
+const COMPLETE_STOP_REASONS: readonly string[] = [
+  "end_turn",
+  "stop_sequence",
+  "tool_use",
+];
+
+const stopOf = (reason: string): ClaudeCodecState["stop"] => {
+  if (reason === "refusal") return "refused";
+  if (COMPLETE_STOP_REASONS.includes(reason)) return undefined;
+  return "truncated";
 };
 
 const consumeEvent = (
@@ -349,12 +363,17 @@ const consumeEvent = (
       };
     }
 
-    case "message_delta":
+    case "message_delta": {
       if (state.phase !== "streaming") {
         return invalidTransition("message_delta preceded message_start.");
       }
-      requireRecord(raw.delta, "delta");
-      return { state, events: [] };
+      const reason = requireRecord(raw.delta, "delta").stop_reason;
+      if (reason === undefined || reason === null) {
+        return { state: state, events: [] };
+      }
+      const stop = stopOf(requireString(reason, "delta.stop_reason"));
+      return { state: { ...state, stop: stop }, events: [] };
+    }
 
     case "message_stop": {
       if (state.phase !== "streaming") {
@@ -369,16 +388,12 @@ const consumeEvent = (
       const thought = content.some((block) =>
         block.type === "thinking" || block.type === "redacted_thinking"
       );
+      const done: StreamEvent = thought
+        ? { tag: "done", native: { provider: "anthropic", content: content } }
+        : { tag: "done" };
       return {
         state: { ...state, phase: "stopped" },
-        events: [
-          thought
-            ? {
-              tag: "done",
-              native: { provider: "anthropic", content: content },
-            }
-            : { tag: "done" },
-        ],
+        events: [state.stop ? { ...done, stop: state.stop } : done],
       };
     }
 

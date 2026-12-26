@@ -864,6 +864,11 @@ For a reply with thinking, `claudeProvider()` puts the content of the reply in
 repository must store each message with all its fields. Thinking counts toward
 `maxTokens`, so set a higher value for a model that thinks by default.
 
+The `done` event can report `stop: "truncated"` or `stop: "refused"`. The loop
+then runs no tool call of that reply, and the turn fails. The chat shows "The
+reply was cut off." or "The model declined to answer." A cut reply keeps its
+text in the history.
+
 ### Chat routes
 
 `createGenUIRoutes()` wires the chat interface: HTMX posts the message, and the

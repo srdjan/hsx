@@ -10,7 +10,11 @@ import {
   type RenderedTurnEvent,
   type TurnId,
 } from "@srdjan/hsx-genui";
-import { runAgentLoop, type ToolExecution } from "@srdjan/hsx-genui/agent-loop";
+import {
+  type AgentLoopFailure,
+  runAgentLoop,
+  type ToolExecution,
+} from "@srdjan/hsx-genui/agent-loop";
 import { createAgentRegistry } from "./registry.ts";
 import type {
   AgentComponent,
@@ -46,6 +50,26 @@ const DEFAULT_SYSTEM_PROMPT =
 const INVALID_ARGUMENTS_MESSAGE = "Tool arguments are invalid.";
 const TOOL_FAILURE_MESSAGE = "Tool call failed.";
 const TURN_FAILURE_MESSAGE = "Agent turn failed.";
+
+const publicFailure = (
+  failure: AgentLoopFailure,
+): Extract<RenderedTurnEvent, { readonly tag: "failed" }>["error"] => {
+  switch (failure.tag) {
+    case "executor_failure":
+      return { tag: "tool_failure", message: TOOL_FAILURE_MESSAGE };
+    case "incomplete_reply":
+      return {
+        tag: "incomplete_reply",
+        message: failure.stop === "truncated"
+          ? "The reply was cut off."
+          : "The model declined to answer.",
+      };
+    case "duplicate_tool_call":
+    case "max_turns":
+    case "provider_failure":
+      return { tag: "turn_failure", message: TURN_FAILURE_MESSAGE };
+  }
+};
 
 const renderTextReplacement = (turnId: TurnId, text: string): string =>
   `<div id="${assistantTextId(turnId)}" class="agent-text" ` +
@@ -172,12 +196,7 @@ export function createAppAgent(options: AppAgentOptions): AppAgent {
               ) {
                 reportFailure(options.reportError, event.error.cause);
               }
-              yield {
-                tag: "failed",
-                error: event.error.tag === "executor_failure"
-                  ? { tag: "tool_failure", message: TOOL_FAILURE_MESSAGE }
-                  : { tag: "turn_failure", message: TURN_FAILURE_MESSAGE },
-              };
+              yield { tag: "failed", error: publicFailure(event.error) };
               return;
           }
         }

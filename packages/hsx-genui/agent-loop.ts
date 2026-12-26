@@ -22,6 +22,10 @@ export type ExecuteTool<Output> = (
 export type AgentLoopFailure =
   | { readonly tag: "duplicate_tool_call"; readonly callId: string }
   | { readonly tag: "max_turns"; readonly maxTurns: number }
+  | {
+    readonly tag: "incomplete_reply";
+    readonly stop: "truncated" | "refused";
+  }
   | { readonly tag: "provider_failure"; readonly cause: unknown }
   | {
     readonly tag: "executor_failure";
@@ -108,6 +112,27 @@ export async function* runAgentLoop<Output>(
           cause: incompleteProviderStream(),
         },
       };
+      return;
+    }
+
+    // An incomplete reply can hold a partial tool call, so none runs.
+    if (done.stop === "truncated" || done.stop === "refused") {
+      if (done.stop === "truncated" && text !== "") {
+        yield {
+          tag: "transcript",
+          message: { role: "assistant", content: text },
+        };
+      }
+      yield {
+        tag: "failed",
+        error: { tag: "incomplete_reply", stop: done.stop },
+      };
+      return;
+    }
+
+    // A provider rejects an empty assistant message in a later request.
+    if (text === "" && calls.length === 0) {
+      yield { tag: "completed", messages: messages };
       return;
     }
 

@@ -551,3 +551,48 @@ Deno.test("a tool that never answers ends the turn and frees the conversation", 
   );
   assertEquals(JSON.stringify(conversation).includes("late result"), false);
 });
+
+Deno.test("createAppAgent runs no tool of an incomplete reply and says why", async () => {
+  const store: string[] = [];
+  const run = async (stop: "truncated" | "refused") => {
+    const agent = createAppAgent({
+      components: [makeAddTodo(store)],
+      provider: {
+        async *stream() {
+          yield { tag: "text", content: "I will" };
+          yield {
+            tag: "tool_call",
+            call: { id: "cut", name: "post_todos", arguments: { text: "a" } },
+          };
+          yield { tag: "done", stop };
+        },
+      },
+      invokeTool,
+    });
+    const events = await collectTurn(agent.handleTurn({
+      turnId: asTurnId("turn-1"),
+      message: "add a",
+      history: [],
+      sourceRequest: sourceRequest(),
+    }));
+    return events.filter((event) => event.tag !== "frame");
+  };
+
+  assertEquals(await run("truncated"), [
+    { tag: "transcript", message: { role: "assistant", content: "I will" } },
+    {
+      tag: "failed",
+      error: { tag: "incomplete_reply", message: "The reply was cut off." },
+    },
+  ]);
+  assertEquals(await run("refused"), [
+    {
+      tag: "failed",
+      error: {
+        tag: "incomplete_reply",
+        message: "The model declined to answer.",
+      },
+    },
+  ]);
+  assertEquals(store, []);
+});
