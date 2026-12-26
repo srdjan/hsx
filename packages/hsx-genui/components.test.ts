@@ -13,7 +13,11 @@ import {
   type ConversationRepository,
   createInMemoryConversationRepository,
 } from "./conversation.ts";
-import { createGenUIRoutes, GenUIConversationField } from "./components.tsx";
+import {
+  createGenUIRoutes,
+  type GenUIChatOptions,
+  GenUIConversationField,
+} from "./components.tsx";
 import { createGenUIHandler, type GenUIHandler } from "./handler.ts";
 import type { AIProvider, Message } from "./provider.ts";
 import { renderHtml } from "@srdjan/hsx/core";
@@ -133,6 +137,67 @@ Deno.test("send accepts only same-origin and allow-listed browser requests", asy
     await status({ origin: partner, "sec-fetch-site": "cross-site" }),
     200,
   );
+});
+
+// A rebound DNS name reaches a local server with a Host and an Origin that agree,
+// so an equal origin is proof only for a host that DNS cannot change.
+Deno.test("send accepts an equal origin only on loopback, with an owner, or from the list", async () => {
+  let turns = 0;
+  const handler: GenUIHandler = {
+    tools: [],
+    async *handleTurn() {
+      turns++;
+      yield { tag: "completed" };
+    },
+  };
+  const status = async (
+    origin: string,
+    headers: Record<string, string>,
+    options: Partial<GenUIChatOptions> = {},
+  ): Promise<number> => {
+    const body = new FormData();
+    body.set("message", "hello");
+    const response = await createGenUIRoutes({
+      handler,
+      repository: createRepository(),
+      ...options,
+    }).send.handle(
+      new Request(`${origin}/genui/send`, { method: "POST", body, headers }),
+    );
+    await response.text();
+    return response.status;
+  };
+  const rebound = "http://rebound.example:8000";
+
+  assertEquals(await status(rebound, { origin: rebound }), 403);
+  assertEquals(
+    await status(rebound, { origin: rebound, "sec-fetch-site": "same-origin" }),
+    403,
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assertEquals(turns, 0);
+
+  assertEquals(
+    await status("http://127.0.0.1:8000", { origin: "http://127.0.0.1:8000" }),
+    200,
+  );
+  assertEquals(
+    await status("http://[::1]:8000", { origin: "http://[::1]:8000" }),
+    200,
+  );
+  assertEquals(
+    await status("http://app.localhost", { origin: "http://app.localhost" }),
+    200,
+  );
+  assertEquals(
+    await status(rebound, { origin: rebound }, { allowedOrigins: [rebound] }),
+    200,
+  );
+  assertEquals(
+    await status(rebound, { origin: rebound }, { owner: () => "ada" }),
+    200,
+  );
+  assertEquals(await status(rebound, {}), 200);
 });
 
 Deno.test("two sends retain one conversation and render one placeholder per turn", async () => {

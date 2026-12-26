@@ -37,7 +37,10 @@ export type GenUIChatOptions = {
   readonly conversationFieldId?: string;
   readonly reportError?: GenUIErrorReporter;
   readonly claimRetry?: GenUIClaimRetryOptions;
-  /** Other origins whose pages may post to the send route. */
+  /**
+   * Origins whose pages may post to the send route. The page's own origin needs
+   * no entry on a loopback host, or on any host when `owner` is set.
+   */
   readonly allowedOrigins?: ReadonlyArray<string>;
   /** Largest accepted send body in bytes. Default: 1 MiB. */
   readonly maxBodyBytes?: number;
@@ -304,22 +307,33 @@ const responseFromFrames = (
   return createSSEResponse(stream);
 };
 
+/** Host names that a browser never resolves through an attacker's DNS. */
+const LOOPBACK_HOST_RE =
+  /^(?:localhost|.+\.localhost|127(?:\.\d{1,3}){3}|\[::1\])$/;
+
 /**
  * A browser states the relation in Sec-Fetch-Site, which stays correct behind a
  * TLS proxy. Older browsers and plain-HTTP hosts send only Origin. A client that
  * sends neither header is not a browser.
+ *
+ * A rebound DNS name makes an attacker's page same-origin with a local server.
+ * Same-origin thus counts only on a loopback host, or when `owner` identifies
+ * the user, because the browser sends no cookies of the real host to that name.
  */
-const isCrossSite = (
+const originAllowed = (
   request: Request,
   allowedOrigins: ReadonlySet<string>,
+  hasOwner: boolean,
 ): boolean => {
   const origin = request.headers.get("origin");
-  if (origin !== null && allowedOrigins.has(origin)) return false;
+  if (origin !== null && allowedOrigins.has(origin)) return true;
   const site = request.headers.get("sec-fetch-site");
-  if (site !== null) return site !== "same-origin" && site !== "none";
-  if (origin === null) return false;
-  return !URL.canParse(origin) ||
-    new URL(origin).host !== new URL(request.url).host;
+  if (origin === null && site === null) return true;
+  const target = new URL(request.url);
+  if (!hasOwner && !LOOPBACK_HOST_RE.test(target.hostname)) return false;
+  if (site !== null) return site === "same-origin" || site === "none";
+  return origin !== null && URL.canParse(origin) &&
+    new URL(origin).host === target.host;
 };
 
 const parseCursor = (request: Request, turnId: TurnId): number | undefined => {
@@ -451,8 +465,13 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
   const send = hsxComponent(`${basePath}/send`, {
     methods: ["POST"],
     async handler(request) {
-      if (isCrossSite(request, allowedOrigins)) {
-        throw new HsxHttpError(403, "Cross-site requests are not allowed.");
+      if (
+        !originAllowed(request, allowedOrigins, options.owner !== undefined)
+      ) {
+        throw new HsxHttpError(
+          403,
+          "Origin is not allowed. Check the allowedOrigins option.",
+        );
       }
       const caller = await options.owner?.(request);
       if (options.owner && caller === undefined) {

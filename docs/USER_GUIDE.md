@@ -921,8 +921,10 @@ Exhaustion atomically records safe error and close frames while failing the
 pending turn, so it cannot block later turns.
 
 `send` returns HTTP 403 for a browser request from another site, because a turn
-runs tools with the visitor's request. List any other origin that may post to it
-in `allowedOrigins`.
+runs tools with the visitor's request. A request from the page's own origin
+passes on a loopback host such as `localhost`, or on any host when `owner` is
+set. List every other origin in `allowedOrigins`. A public chat without `owner`
+must thus list its own origin, for example `https://chat.example.com`.
 
 `send` accepts a request body of at most 1 MiB, and returns HTTP 413 for a
 larger one. Set `maxBodyBytes` to change the limit. For your own routes,
