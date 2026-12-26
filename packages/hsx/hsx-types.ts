@@ -79,11 +79,7 @@ function parameterNames(path: string): readonly string[] {
  * ASCII stays as written, so an encoded template is not encoded again.
  */
 const encodeStatic = (segment: string): string =>
-  [...segment].map((char) =>
-    char > "\u007f"
-      ? new URL(char, "http://localhost/").pathname.slice(1)
-      : char
-  ).join("");
+  segment.replace(/\P{ASCII}+/gu, (text) => encodeURIComponent(text));
 
 function pathPattern(path: string): RegExp {
   const pattern = path.split("/").map((segment) => {
