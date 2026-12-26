@@ -118,3 +118,14 @@ Deno.test("bind() rejects a value that cannot fill a path segment", () => {
   }
   assertEquals(detail.bind({ id: "..." }).path, "/users/.../edit");
 });
+
+Deno.test("a static segment outside ASCII matches the pathname of a Request", () => {
+  const dish = route("/café/:id");
+  const { pathname } = new URL(new Request("http://localhost/café/1").url);
+
+  assertEquals(dish.match(pathname), { id: "1" });
+  assertEquals(dish.match("/café/1"), { id: "1" });
+  assertEquals(dish.bind({ id: 1 }).path, "/caf%C3%A9/1");
+  assertEquals(dish.path, "/café/:id");
+  assertEquals(route("/caf%C3%A9").bind().path, "/caf%C3%A9");
+});

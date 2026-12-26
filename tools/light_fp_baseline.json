@@ -176,7 +176,7 @@
   "packages/hsx/hsx-types.ts": {
     "light-fp/ambient-names": 5,
     "light-fp/function-forms": 1,
-    "light-fp/no-discarded-values": 2,
+    "light-fp/no-discarded-values": 1,
     "light-fp/no-throw": 2,
     "light-fp/no-unsafe-cast": 6,
     "light-fp/operator-forms": 4,

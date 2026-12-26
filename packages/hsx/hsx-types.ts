@@ -64,25 +64,35 @@ function parameterNames(path: string): readonly string[] {
     }
     return [];
   });
-  const seen = new Set<string>();
-  for (const name of names) {
-    if (seen.has(name)) {
-      return fail(
-        `Duplicate path parameter ":${name}" in route "${path}". ` +
-          "Each parameter name must be unique.",
-      );
-    }
-    seen.add(name);
+  const duplicate = names.find((name, index) => names.indexOf(name) !== index);
+  if (duplicate !== undefined) {
+    return fail(
+      `Duplicate path parameter ":${duplicate}" in route "${path}". ` +
+        "Each parameter name must be unique.",
+    );
   }
   return names;
 }
 
+/**
+ * Encode the characters outside ASCII as they appear in a `Request` pathname.
+ * ASCII stays as written, so an encoded template is not encoded again.
+ */
+const encodeStatic = (segment: string): string =>
+  [...segment].map((char) =>
+    char > "\u007f"
+      ? new URL(char, "http://localhost/").pathname.slice(1)
+      : char
+  ).join("");
+
 function pathPattern(path: string): RegExp {
-  const pattern = path.split("/").map((segment) =>
-    segment.startsWith(":")
-      ? "([^/]+)"
-      : segment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-  ).join("/");
+  const pattern = path.split("/").map((segment) => {
+    if (segment.startsWith(":")) return "([^/]+)";
+    const forms = [segment, encodeStatic(segment)].map((form) =>
+      form.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    );
+    return `(?:${forms.join("|")})`;
+  }).join("/");
   return new RegExp(`^${pattern}$`);
 }
 
@@ -106,7 +116,7 @@ function bindPath(
   }
 
   return path.split("/").map((segment) => {
-    if (!segment.startsWith(":")) return segment;
+    if (!segment.startsWith(":")) return encodeStatic(segment);
     const name = segment.slice(1);
     const value = params[name];
     if (typeof value !== "string" && typeof value !== "number") {

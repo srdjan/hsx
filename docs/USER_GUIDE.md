@@ -309,7 +309,9 @@ routes.todos.detail.match("/todos/42"); // { id: "42" }
 `bind()` needs every parameter and rejects extra ones. It accepts strings and
 numbers, and URL-encodes each value. It rejects a value that is empty, `.`, or
 `..`. `match(pathname)` returns decoded string parameters or `null`. Each
-`:param` must fill one complete path segment.
+`:param` must fill one complete path segment. A fixed segment can contain
+characters outside ASCII, such as `/café`. `bind()` returns them in encoded
+form, which is the form of a `Request` pathname.
 
 ### IDs
 
