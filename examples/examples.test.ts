@@ -1,0 +1,297 @@
+// @light-fp adapter -- browser tests
+/**
+ * Runs each example server as a separate process and uses it in Chrome.
+ */
+import { assert, assertEquals } from "@std/assert";
+import { chromium, type Page } from "playwright";
+import { expect } from "playwright/test";
+
+// =============================================================================
+// Helper
+// =============================================================================
+
+type ServerAccess = {
+  readonly flags?: readonly string[];
+  readonly env?: Readonly<Record<string, string>>;
+};
+
+async function listeningUrl(
+  reader: ReadableStreamDefaultReader<string>,
+  seen = "",
+): Promise<string> {
+  const url = seen.match(/Listening on (http:\/\/[\d.:]+)\//)?.[1];
+  if (url) return url;
+  const chunk = await reader.read();
+  assert(!chunk.done, `The server did not start:\n${seen}`);
+  return listeningUrl(reader, seen + chunk.value);
+}
+
+/**
+ * Starts an example, runs the test body in a new page, and stops both.
+ * Each example must render in standards mode and must cause no page error,
+ * console error, or response with an error status.
+ */
+async function withExample(
+  name: string,
+  body: (page: Page, url: string) => Promise<void>,
+  { flags = [], env = {} }: ServerAccess = {},
+): Promise<void> {
+  const server = new Deno.Command(Deno.execPath(), {
+    args: [
+      "run",
+      "--allow-read",
+      "--allow-net=127.0.0.1",
+      ...flags,
+      `examples/${name}/server.tsx`,
+    ],
+    cwd: new URL("..", import.meta.url),
+    env: { DENO_SERVE_ADDRESS: "tcp:127.0.0.1:0", NO_COLOR: "1", ...env },
+    stdin: "null",
+    stdout: "null",
+    stderr: "piped",
+  }).spawn();
+  try {
+    const reader = server.stderr.pipeThrough(new TextDecoderStream())
+      .getReader();
+    const url = await listeningUrl(reader);
+    await reader.cancel();
+    const browser = await chromium.launch({ channel: "chrome" });
+    try {
+      const page = await browser.newPage();
+      const problems: string[] = [];
+      page.on("pageerror", (error) => problems.push(error.message));
+      page.on("console", (message) => {
+        if (message.type() === "error") {
+          problems.push(`${message.text()} ${message.location().url}`);
+        }
+      });
+      page.on("response", (response) => {
+        if (response.status() >= 400) {
+          problems.push(`${response.status()} ${response.url()}`);
+        }
+      });
+      await body(page, url);
+      assertEquals(
+        await page.evaluate(() => document.compatMode),
+        "CSS1Compat",
+      );
+      assertEquals(problems, []);
+    } finally {
+      await browser.close();
+    }
+  } finally {
+    server.kill();
+    await server.status;
+  }
+}
+
+// =============================================================================
+// Tests
+// =============================================================================
+
+Deno.test("active-search: typing filters the contacts", () =>
+  withExample("active-search", async (page, url) => {
+    await page.goto(url);
+    await page.getByPlaceholder("Search contacts...").pressSequentially("acme");
+
+    await expect(page.getByRole("cell")).toHaveText([
+      "Alice Johnson",
+      "alice@example.com",
+      "Acme Corp",
+      "Carol Williams",
+      "carol@example.com",
+      "Acme Corp",
+    ]);
+  }));
+
+Deno.test("lazy-loading: deferred content appears", () =>
+  withExample("lazy-loading", async (page, url) => {
+    await page.goto(url);
+    await expect(page.getByText("1,234")).toBeVisible();
+    await expect(page.getByText("89%")).toBeVisible();
+
+    const loader = page.getByText("Loading more users...");
+    await loader.scrollIntoViewIfNeeded();
+    await expect(page.getByText("David Brown")).toBeVisible();
+    await page.keyboard.press("End");
+    await expect(page.getByText("Grace Chen")).toBeVisible();
+    await page.keyboard.press("End");
+
+    await expect(page.getByRole("listitem")).toContainText([
+      "Alice Johnson",
+      "Bob Smith",
+      "Carol Williams",
+      "David Brown",
+      "Eva Martinez",
+      "Frank Lee",
+      "Grace Chen",
+      "Henry Wilson",
+      "Ivy Taylor",
+      "Jack Anderson",
+      "Kate Thomas",
+    ]);
+    await expect(page.getByRole("listitem")).toHaveCount(11);
+    await expect(loader).toHaveCount(0);
+  }));
+
+Deno.test("form-validation: fields report errors and a valid form succeeds", () =>
+  withExample("form-validation", async (page, url) => {
+    await page.goto(url);
+    const username = page.getByLabel("Username");
+    await page.getByText("Username", { exact: true }).click();
+    await expect(username).toBeFocused();
+
+    await username.pressSequentially("admin");
+    await page.keyboard.press("Tab");
+    await expect(page.getByText("Username is already taken")).toBeVisible();
+
+    await username.fill("newuser");
+    await page.keyboard.press("Tab");
+    await expect(page.getByText("Username is available")).toBeVisible();
+    await page.getByLabel("Email").fill("new@example.com");
+    await page.keyboard.press("Tab");
+    await expect(page.getByText("Email looks good")).toBeVisible();
+    await page.getByLabel("Password").pressSequentially("Abcdef123456");
+    await expect(page.getByText("Strong password")).toBeVisible();
+    await page.getByRole("button", { name: "Create Account" }).click();
+
+    await expect(page.getByText("Account created successfully!")).toBeVisible();
+  }));
+
+Deno.test("auras-showcase: a scene tab changes the scene", () =>
+  withExample("auras-showcase", async (page, url) => {
+    await page.goto(url);
+    const launch = page.getByRole("heading", {
+      name: "Ship a polished launch page from semantic building blocks.",
+    });
+    await expect(launch).toBeVisible();
+
+    await page.getByRole("button", { name: "Ops View" }).click();
+
+    await expect(
+      page.getByRole("heading", { name: "Dense screens still read cleanly." }),
+    ).toBeVisible();
+    await expect(launch).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Ops View" }))
+      .toHaveAttribute("aria-pressed", "true");
+  }));
+
+Deno.test("ats: a background check runs to its completed state", () =>
+  withExample("ats", async (page, url) => {
+    await page.goto(url);
+    await page.getByText("Alice Johnson").click();
+    await page.getByRole("button", { name: "Start Background Check" }).click();
+    await expect(page.getByText("Pending", { exact: true })).toBeVisible();
+
+    // The simulated provider finishes after 8 seconds of server time, and the
+    // page polls every 3 seconds. A fake browser clock cannot shorten this.
+    await expect(page.getByText(/^Completed: /)).toBeVisible({
+      timeout: 15_000,
+    });
+  }));
+
+Deno.test("event-bus: filter, toast, and optimistic add react", () =>
+  withExample("event-bus", async (page, url) => {
+    await page.goto(url);
+    const visibleItems = page.getByRole("listitem").filter({ visible: true });
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect(visibleItems).toHaveText([
+      "Walk the dog",
+      "Ship the event bus",
+    ]);
+    await expect(page.getByText("Server pings: 1")).toBeVisible();
+
+    await page.getByRole("button", { name: "Show toast" }).click();
+    await expect(page.getByRole("status")).toHaveText("Saved!");
+
+    await page.getByRole("button", { name: "All" }).click();
+    await expect(page.getByText("Server pings: 2")).toBeVisible();
+    await page.getByPlaceholder("Type a todo, press Enter...")
+      .pressSequentially("Call mom");
+    await page.keyboard.press("Enter");
+
+    await expect(visibleItems).toHaveText([
+      "Buy milk",
+      "Walk the dog",
+      "Write HSX docs",
+      "Ship the event bus",
+      "Call mom",
+    ]);
+  }));
+
+Deno.test("hsx-widget: the widget links show the widgets", () =>
+  withExample("hsx-widget", async (page, url) => {
+    await page.goto(url);
+    await page.getByRole("link", { name: "/widgets/greeting/World" }).click();
+    await expect(page.getByRole("heading", { name: "World" })).toBeVisible();
+    await expect(page.getByText("Hello, World!")).toBeVisible();
+
+    await page.goBack();
+    await page.getByRole("link", { name: "/widgets/status/Build%20Healthy" })
+      .click();
+
+    await expect(page.getByText("Build Healthy", { exact: true }))
+      .toBeVisible();
+  }));
+
+Deno.test("todos-copilot: the form and an MCP client add todos", () =>
+  withExample("todos-copilot", async (page, url) => {
+    await page.goto(url);
+    await page.getByPlaceholder("New todo...").fill("Buy milk");
+    await page.getByRole("button", { name: "Add" }).click();
+    await expect(page.getByRole("listitem")).toContainText(["Buy milk"]);
+    await expect(page.getByRole("listitem")).toHaveCount(1);
+    await expect(page.getByRole("heading", { name: "Todos Copilot" }))
+      .toBeVisible();
+
+    const response = await fetch(`${url}/mcp`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "accept": "application/json, text/event-stream",
+        "mcp-protocol-version": "2025-11-25",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "add_todo", arguments: { text: "Walk the dog" } },
+      }),
+    });
+    await response.body?.cancel();
+    assertEquals(response.status, 200);
+    await page.reload();
+
+    await expect(page.getByRole("listitem")).toContainText([
+      "Buy milk",
+      "Walk the dog",
+    ]);
+    await expect(page.getByRole("listitem")).toHaveCount(2);
+  }, { flags: ["--allow-env"], env: { ANTHROPIC_API_KEY: "test" } }));
+
+Deno.test("hsx-page: the form adds a todo", () =>
+  withExample("hsx-page", async (page, url) => {
+    await page.goto(url);
+    await page.getByPlaceholder("Add a task").fill("Write tests");
+    await page.getByRole("button", { name: "Add" }).click();
+
+    await expect(page.getByRole("listitem")).toHaveText([
+      "Ship hsxPage",
+      "Enforce semantic layouts",
+      "Write tests",
+    ]);
+    // Without HTMX the form navigates to the bare list, so the page must stay.
+    await expect(page.getByRole("heading", { name: "hsxPage" })).toBeVisible();
+  }));
+
+Deno.test("low-level-api: the buttons load content", () =>
+  withExample("low-level-api", async (page, url) => {
+    await page.goto(url);
+    await page.getByRole("button", { name: "Show Time" }).click();
+    await expect(page.getByText(/^The time is \d.*\.$/)).toBeVisible();
+
+    await page.getByRole("button", { name: "Tell Joke" }).click();
+
+    await expect(page.getByText(/dark mode|10 kinds|undocumented feature/))
+      .toBeVisible();
+  }));
