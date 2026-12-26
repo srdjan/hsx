@@ -71,9 +71,9 @@ const publicFailure = (
   }
 };
 
-const renderTextReplacement = (turnId: TurnId, text: string): string =>
-  `<div id="${assistantTextId(turnId)}" class="agent-text" ` +
-  `hx-swap-oob="outerHTML"><p>${escapeHtml(text)}</p></div>`;
+const renderTextAppend = (turnId: TurnId, delta: string): string =>
+  `<div hx-swap-oob="beforeend:#${assistantTextId(turnId)}">` +
+  `${escapeHtml(delta)}</div>`;
 
 const renderToolInsert = (
   turnId: TurnId,
@@ -124,7 +124,6 @@ export function createAppAgent(options: AppAgentOptions): AppAgent {
         ...history,
         { role: "user", content: message },
       ];
-      let accumulatedText = "";
       let toolIndex = 0;
 
       try {
@@ -165,12 +164,11 @@ export function createAppAgent(options: AppAgentOptions): AppAgent {
         ) {
           switch (event.tag) {
             case "text":
-              accumulatedText += event.content;
               yield {
                 tag: "frame",
                 frame: {
                   event: "message",
-                  data: renderTextReplacement(turnId, accumulatedText),
+                  data: renderTextAppend(turnId, event.content),
                 },
               };
               break;

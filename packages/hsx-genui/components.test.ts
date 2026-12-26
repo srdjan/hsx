@@ -1030,3 +1030,35 @@ Deno.test("a cut reply is reported, and an empty reply leaves no assistant messa
     ["system", "user", "user", "user"],
   );
 });
+
+Deno.test("a long reply stays replayable from the start", async () => {
+  const deltas = Array.from(
+    { length: 400 },
+    (_, index) => `${index} `.padEnd(20, "x"),
+  );
+  const provider: AIProvider = {
+    async *stream() {
+      for (const content of deltas) yield { tag: "text", content };
+      yield { tag: "done" };
+    },
+  };
+  const routes = createGenUIRoutes({
+    handler: createGenUIHandler({ catalog: createCatalog([]), provider }),
+    repository: createRepository(),
+  });
+  const ids = streamIds((await send(routes.send, "go")).html);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  const response = await routes.stream.handle(
+    streamRequest(ids.conversationId, ids.turnId),
+  );
+
+  assertEquals(response.status, 200);
+  const appended = (await response.text()).matchAll(
+    /hx-swap-oob="beforeend:#genui-assistant-text-turn-1">([^<]*)</g,
+  );
+  assertEquals(
+    [...appended].map((match) => match[1]).join(""),
+    deltas.join(""),
+  );
+});

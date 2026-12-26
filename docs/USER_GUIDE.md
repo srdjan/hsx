@@ -951,6 +951,9 @@ repository must store the `owner` argument of `createConversation` and return it
 as `Conversation.owner`. Without the `owner` option, the conversation ID alone
 gives access.
 
+Each frame of reply text appends only the new text to the element with the class
+`genui-text` of that turn. Style the reply through this class.
+
 The repository port is async so applications can provide durable storage.
 Implement the `ConversationRepository` type: `createConversation`,
 `getConversation`, `createTurn`, `getTurn`, `claimTurn`, `appendTranscript`,

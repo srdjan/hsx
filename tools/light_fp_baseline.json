@@ -4,7 +4,7 @@
     "light-fp/function-forms": 1,
     "light-fp/no-discarded-values": 3,
     "light-fp/no-throw": 2,
-    "light-fp/operator-forms": 3,
+    "light-fp/operator-forms": 2,
     "light-fp/record-forms": 6,
     "light-fp/statement-forms": 2,
     "light-fp/type-forms": 5
@@ -51,7 +51,7 @@
     "light-fp/function-forms": 1,
     "light-fp/no-discarded-values": 5,
     "light-fp/no-throw": 2,
-    "light-fp/operator-forms": 3,
+    "light-fp/operator-forms": 2,
     "light-fp/record-forms": 7,
     "light-fp/statement-forms": 2,
     "light-fp/type-forms": 6

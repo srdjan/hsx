@@ -84,7 +84,7 @@ header h1 { font-size: 1.5rem; margin: 0 0 1rem; }
   align-self: flex-end; background: #4f46e5; color: #fff;
   padding: 0.4rem 0.7rem; border-radius: 0.9rem 0.9rem 0.2rem 0.9rem; max-width: 85%;
 }
-.agent-text p { margin: 0; line-height: 1.45; }
+.genui-text { margin: 0; line-height: 1.45; }
 .agent-error { color: #dc2626; font-size: 0.85rem; }
 .agent-result:empty { display: none; }
 `;

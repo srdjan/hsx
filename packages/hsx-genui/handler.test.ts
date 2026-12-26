@@ -16,7 +16,7 @@ import {
 } from "./handler.ts";
 import { asTurnId } from "./conversation.ts";
 
-Deno.test("later cumulative text replaces only the inner text target and preserves tool output", async () => {
+Deno.test("each text frame appends its delta to the text target and preserves tool output", async () => {
   let providerTurn = 0;
   const provider: AIProvider = {
     async *stream() {
@@ -66,10 +66,10 @@ Deno.test("later cumulative text replaces only the inner text target and preserv
     );
     assertStringIncludes(
       frames[1].frame.data,
-      `id="${assistantTextId(turnId)}"`,
+      `hx-swap-oob="beforeend:#${assistantTextId(turnId)}"`,
     );
     assertStringIncludes(frames[1].frame.data, ">Do<");
-    assertStringIncludes(frames[2].frame.data, ">Done<");
+    assertStringIncludes(frames[2].frame.data, ">ne<");
     assertEquals(
       frames[2].frame.data.includes(`id="${assistantPlaceholderId(turnId)}"`),
       false,
