@@ -920,6 +920,23 @@ chat shows "Agent turn timed out.", and the next message runs. Set
 `turnTimeoutMs` to change the limit, from 1 to 2147483647. A tool that does not
 answer can still finish after the limit, so make tools safe to repeat.
 
+Set `owner` in an application with a login. It names the user of a request:
+
+```ts
+const routes = createGenUIRoutes({
+  handler,
+  repository,
+  owner: (request) => sessionUserId(request),
+});
+```
+
+A conversation then stays with the user who started it. `send` and `stream`
+return HTTP 401 when `owner` returns `undefined`. For a conversation of another
+user, `send` starts a new conversation and `stream` returns HTTP 404. A custom
+repository must store the `owner` argument of `createConversation` and return it
+as `Conversation.owner`. Without the `owner` option, the conversation ID alone
+gives access.
+
 The repository port is async so applications can provide durable storage.
 Implement the `ConversationRepository` type: `createConversation`,
 `getConversation`, `createTurn`, `getTurn`, `claimTurn`, `appendTranscript`,

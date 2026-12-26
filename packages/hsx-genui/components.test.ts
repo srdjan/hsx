@@ -913,3 +913,84 @@ Deno.test("createGenUIRoutes accepts turnTimeoutMs from 1 to the timer maximum",
   create(1)();
   create(2_147_483_647)();
 });
+
+Deno.test("with owner, a conversation is open only to the owner who started it", async () => {
+  const histories: string[][] = [];
+  const repository = createRepository();
+  const routes = createGenUIRoutes({
+    handler: {
+      tools: [],
+      async *handleTurn({ message, history }) {
+        histories.push([...history.map((entry) => entry.content), message]);
+        yield { tag: "completed" };
+      },
+    },
+    repository,
+    owner: (request) =>
+      Promise.resolve(request.headers.get("x-user") ?? undefined),
+  });
+  const sendAs = async (
+    user: string | undefined,
+    message: string,
+    conversationId?: string,
+  ): Promise<{ readonly status: number; readonly html: string }> => {
+    const body = new FormData();
+    body.set("message", message);
+    if (conversationId) body.set("conversation_id", conversationId);
+    const response = await routes.send.handle(
+      new Request("http://localhost/genui/send", {
+        method: "POST",
+        headers: user ? { "x-user": user } : undefined,
+        body,
+      }),
+    );
+    return { status: response.status, html: await response.text() };
+  };
+  const streamAs = async (
+    user: string | undefined,
+    conversationId: string,
+    turnId: string,
+  ) => {
+    const response = await routes.stream.handle(
+      new Request(
+        `http://localhost/genui/stream/${conversationId}/${turnId}`,
+        { headers: user ? { "x-user": user } : undefined },
+      ),
+    );
+    return {
+      status: response.status,
+      headers: [...response.headers],
+      body: await response.text(),
+    };
+  };
+
+  const alice = streamIds((await sendAs("alice", "from alice")).html);
+  const bob = streamIds(
+    (await sendAs("bob", "from bob", alice.conversationId)).html,
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assertEquals(bob.conversationId === alice.conversationId, false);
+  assertEquals(histories, [["from alice"], ["from bob"]]);
+  assertEquals(
+    await streamAs("bob", alice.conversationId, alice.turnId),
+    await streamAs("bob", alice.conversationId, "missing-turn"),
+  );
+  assertEquals(
+    (await streamAs("bob", alice.conversationId, alice.turnId)).status,
+    404,
+  );
+  assertEquals(
+    (await streamAs("alice", alice.conversationId, alice.turnId)).status,
+    200,
+  );
+  assertEquals((await sendAs(undefined, "anonymous")).status, 401);
+  assertEquals(
+    (await streamAs(undefined, alice.conversationId, alice.turnId)).status,
+    401,
+  );
+  const again = streamIds(
+    (await sendAs("alice", "again", alice.conversationId)).html,
+  );
+  assertEquals(again.conversationId, alice.conversationId);
+});

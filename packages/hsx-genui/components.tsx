@@ -43,6 +43,14 @@ export type GenUIChatOptions = {
   readonly maxBodyBytes?: number;
   /** Longest run of one turn in milliseconds. Default: 10 minutes. */
   readonly turnTimeoutMs?: number;
+  /**
+   * Name the user of a request. Each conversation then stays with the user who
+   * started it. `undefined` answers 401. Without this option, the conversation
+   * ID alone gives access.
+   */
+  readonly owner?: (
+    request: Request,
+  ) => string | undefined | Promise<string | undefined>;
 };
 
 export type GenUIClaimRetryOptions = {
@@ -463,6 +471,10 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
       if (isCrossSite(request, allowedOrigins)) {
         throw new HsxHttpError(403, "Cross-site requests are not allowed.");
       }
+      const caller = await options.owner?.(request);
+      if (options.owner && caller === undefined) {
+        throw new HsxHttpError(401, "Authentication is required.");
+      }
       const form = await limitBody(request, maxBodyBytes).formData();
       const rawMessage = form.get("message");
       const message = typeof rawMessage === "string" ? rawMessage.trim() : "";
@@ -475,7 +487,11 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
       const existing = requestedId
         ? await repository.getConversation(requestedId)
         : undefined;
-      const conversation = existing ?? await repository.createConversation();
+      // Another owner's conversation counts as unknown.
+      const conversation = existing &&
+          (!options.owner || existing.owner === caller)
+        ? existing
+        : await repository.createConversation(caller);
       const created = await repository.createTurn(conversation.id, message);
       void claimAndStart(conversation.id, created.turn.id, request);
       return {
@@ -520,6 +536,10 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
       if (request.method !== "GET") {
         return new Response("Method Not Allowed", { status: 405 });
       }
+      const caller = await options.owner?.(request);
+      if (options.owner && caller === undefined) {
+        return new Response("Authentication is required.", { status: 401 });
+      }
       const params = streamRoute.match(new URL(request.url).pathname);
       if (!params) return new Response("Not Found", { status: 404 });
       const conversationId = parseConversationId(params.conversationId);
@@ -533,7 +553,9 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
       }
 
       const lookup = await repository.getTurn(conversationId, turnId);
-      if (!lookup) {
+      if (
+        !lookup || (options.owner && lookup.conversation.owner !== caller)
+      ) {
         return new Response("Conversation turn not found", { status: 404 });
       }
       try {

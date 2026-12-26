@@ -57,6 +57,8 @@ export type Turn = {
 
 export type Conversation = {
   readonly id: ConversationId;
+  /** Owner that started the conversation. A repository must keep it. */
+  readonly owner?: string;
   readonly messages: ReadonlyArray<Message>;
   readonly turns: ReadonlyArray<Turn>;
   readonly createdAt: number;
@@ -79,7 +81,7 @@ export type FrameDraft = {
 };
 
 export type ConversationRepository = {
-  readonly createConversation: () => Promise<Conversation>;
+  readonly createConversation: (owner?: string) => Promise<Conversation>;
   readonly getConversation: (
     id: ConversationId,
   ) => Promise<Conversation | undefined>;
@@ -199,6 +201,7 @@ type TurnEntry = {
 
 type ConversationEntry = {
   readonly id: ConversationId;
+  readonly owner: string | undefined;
   readonly turns: Map<TurnId, TurnEntry>;
   readonly claimWaiters: Set<() => void>;
   readonly createdAt: number;
@@ -223,7 +226,7 @@ const encoder = new TextEncoder();
 
 const deepFreeze = <Value>(
   value: Value,
-  seen = new WeakSet<object>(),
+  seen: WeakSet<object>,
 ): Value => {
   if (typeof value !== "object" || value === null || seen.has(value)) {
     return value;
@@ -236,7 +239,7 @@ const deepFreeze = <Value>(
 const freezeToolCall = (call: ToolCall): ToolCall =>
   Object.freeze({
     ...call,
-    arguments: deepFreeze(structuredClone(call.arguments)),
+    arguments: deepFreeze(structuredClone(call.arguments), new WeakSet()),
   });
 
 const freezeMessage = (message: Message): Message => {
@@ -274,6 +277,7 @@ const snapshotConversation = (entry: ConversationEntry): Conversation => {
   });
   return Object.freeze({
     id: entry.id,
+    owner: entry.owner,
     messages: Object.freeze(
       [...entry.turns.values()].flatMap((turn) =>
         turn.messages.map(freezeMessage)
@@ -466,13 +470,14 @@ export function createInMemoryConversationRepository(
   };
 
   return {
-    createConversation(): Promise<Conversation> {
+    createConversation(owner): Promise<Conversation> {
       const now = clock();
       cleanup(now);
       const id = asConversationId(ids.conversation());
       if (entries.has(id)) throw new TypeError("Duplicate conversation ID.");
       const entry: ConversationEntry = {
         id,
+        owner: owner,
         turns: new Map(),
         claimWaiters: new Set(),
         createdAt: now,
