@@ -19,6 +19,12 @@ deno task test               # Run all unit tests
 # Type check
 deno task check              # Type check all packages
 
+# Lint, with the Light FP baseline check
+deno task lint
+
+# Full gate: run before each commit
+deno task quality
+
 # Run examples
 deno task example:todos      # Todos example on port 8000
 deno task example:hsx-components  # HSX Components example
@@ -26,6 +32,12 @@ deno task example:hsx-components  # HSX Components example
 # Run any server file directly
 deno run --allow-net --allow-read examples/todos/server.tsx
 ```
+
+**Light FP lint:** `tools/light_fp_baseline.json` records the permitted
+`light-fp-lint` findings for each file and rule. Fix each new finding. When you
+remove a finding, lower its count. Never raise a count without approval from the
+user. A new file that serves HTTP, renders views, or runs in the browser starts
+with `// @light-fp adapter -- <reason>`. Never add that header to hide findings.
 
 ## Architecture
 

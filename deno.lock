@@ -4,6 +4,7 @@
     "jsr:@b-fuze/deno-dom@0.1.49": "0.1.49",
     "jsr:@luca/esbuild-deno-loader@*": "0.11.1",
     "jsr:@luca/esbuild-deno-loader@0.11.1": "0.11.1",
+    "jsr:@srdjan/light-fp-lint@0.14.0": "0.14.0",
     "jsr:@std/bytes@^1.0.2": "1.0.6",
     "jsr:@std/encoding@^1.0.5": "1.0.10",
     "jsr:@std/internal@^1.0.12": "1.0.12",
@@ -26,6 +27,9 @@
         "jsr:@std/encoding",
         "jsr:@std/path@^1.0.6"
       ]
+    },
+    "@srdjan/light-fp-lint@0.14.0": {
+      "integrity": "4aadbf1876906e6f0d97f4c4ca965d1404ce4de2008c669e8f60cc7d0c4b6adf"
     },
     "@std/bytes@1.0.6": {
       "integrity": "f6ac6adbd8ccd99314045f5703e23af0a68d7f7e58364b47d2c7f408aeb5820a"
@@ -359,6 +363,7 @@
     "dependencies": [
       "jsr:@b-fuze/deno-dom@0.1.49",
       "jsr:@luca/esbuild-deno-loader@0.11.1",
+      "jsr:@srdjan/light-fp-lint@0.14.0",
       "jsr:@std/path@1.1.6",
       "npm:ajv@8.20.0",
       "npm:esbuild@0.28.2",

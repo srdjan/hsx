@@ -1,0 +1,66 @@
+# Light FP lint adoption
+
+Status: the layer headers and the baseline check are active on local `main`.
+
+## Measured state
+
+The plugin is `jsr:@srdjan/light-fp-lint@0.14.0`, on Deno 2.9.10. All 122 source
+files in `packages/`, `examples/`, and `tools/` were measured.
+
+| State                                           | Findings |
+| ----------------------------------------------- | -------- |
+| No layer headers                                | 2,793    |
+| Adapter headers on 59 edge files                | 1,152    |
+| Headers and the plugin autofix (does not build) | 840      |
+
+The 1,152 findings are in 33 files. The five largest are `jsx-runtime.ts` (277),
+`conversation.ts` (219), `render.ts` (105), `hsx-normalize.ts` (84), and
+`manifest.ts` (66).
+
+The autofix is not safe here. It marks the mutable state of the renderer and of
+the conversation repository as `readonly`, and `deno check` then fails.
+
+Zero findings need an API redesign. The renderer throws for a manual `hx-*`
+attribute, `hsx-genui` exports error classes, and the option types are public.
+
+## Design
+
+One check compares the findings with a reviewed baseline, for each file and each
+rule. The check is part of `deno task lint`. Thus it runs in
+`deno task quality`, in `release:check`, and in the GitHub workflow.
+
+- A new finding fails the check.
+- A new file starts with no permitted findings.
+- A removed finding fails the check until the baseline is lowered.
+- An adapter header on a file with recorded findings fails the check, because
+  the counts change.
+
+The check counts suppressed findings, because `Deno.lint.runPlugin` ignores
+`deno-lint-ignore` comments.
+
+## Changes
+
+1. In `deno.json`, add the import
+   `"light-fp-lint": "jsr:@srdjan/light-fp-lint@0.14.0"`.
+2. In `deno.json`, set `lint` to `deno lint && deno task lint:light-fp`. Set
+   `lint:light-fp` to
+   `deno test --quiet --allow-read tools/light_fp_baseline.ts`.
+3. Add `tools/light_fp_baseline.ts`.
+4. Add `tools/light_fp_baseline.json`: 33 files, 1,152 findings. Make it from
+   the failure output of the check with an empty baseline.
+5. Keep the three new `deno.lock` entries for the plugin.
+6. Describe the check in `CLAUDE.md`.
+
+## Test results in the clone
+
+- The full gate passes with the check: seven steps, exit 0.
+- `deno task lint` takes 3.4 to 3.8 seconds.
+- The check fails for a new file that calls `Date.now()`.
+- The check fails for a new `Set` at module scope in `bus.ts`.
+- The check fails for an adapter header on `render.ts`.
+
+## Open item
+
+A pre-commit hook (`.githooks/pre-commit` that runs `deno task lint`) is not
+tested. It needs `core.hooksPath` in the local Git configuration, and auto mode
+blocked that test.

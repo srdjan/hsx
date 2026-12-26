@@ -14,6 +14,7 @@
   },
   "license": "MIT",
   "imports": {
+    "light-fp-lint": "jsr:@srdjan/light-fp-lint@0.14.0",
     "@srdjan/hsx": "./packages/hsx/mod.ts",
     "@srdjan/hsx/core": "./packages/hsx/core.ts",
     "@srdjan/hsx/components": "./packages/hsx/components.ts",
@@ -50,7 +51,8 @@
   },
   "tasks": {
     "fmt": "deno fmt --check",
-    "lint": "deno lint",
+    "lint": "deno lint && deno task lint:light-fp",
+    "lint:light-fp": "deno test --quiet --allow-read tools/light_fp_baseline.ts",
     "test": "deno test --allow-read --allow-net --ignore=packages/hsx-widgets/build/ packages/ tools/ && deno task test:hsx-widgets:build",
     "test:e2e": "deno test --allow-read --allow-net packages/hsx/runtime/hsx-bus-sse.test.ts packages/hsx-genui/components.test.ts packages/hsx-agent/app-agent.test.ts",
     "test:styles:no-read": "deno test --deny-read packages/hsx-styles/mod.test.ts",
