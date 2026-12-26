@@ -105,6 +105,10 @@ Deno.serve(async (req) => {
   const url = new URL(req.url);
   const { pathname } = url;
 
+  if (pathname === "/favicon.ico") {
+    return new Response(null, { status: 204 });
+  }
+
   if (pathname === "/static/htmx.js") {
     const js = await Deno.readTextFile(
       new URL("../../vendor/htmx/htmx.js", import.meta.url),

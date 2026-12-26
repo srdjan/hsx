@@ -25,6 +25,11 @@ const StatusRoute = widgetToHsxComponent(statusWidget, {
   path: "/widgets/status/:label",
 });
 
+// A widget route returns a fragment. The links below open it as a page, so add
+// the doctype to keep the browser in standards mode.
+const asPage = async (fragment: Response): Promise<Response> =>
+  new Response(`<!DOCTYPE html>${await fragment.text()}`, fragment);
+
 // =============================================================================
 // Page Layout
 // =============================================================================
@@ -99,10 +104,10 @@ Deno.serve((req) => {
 
   // SSR widget route
   if (GreetingRoute.match(pathname)) {
-    return GreetingRoute.handle(req);
+    return GreetingRoute.handle(req).then(asPage);
   }
   if (StatusRoute.match(pathname)) {
-    return StatusRoute.handle(req);
+    return StatusRoute.handle(req).then(asPage);
   }
 
   return new Response("Not Found", { status: 404 });
