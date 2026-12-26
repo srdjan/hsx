@@ -1,7 +1,7 @@
 // @light-fp adapter -- HTTP routes and views
 /** Durable GenUI POST and replayable SSE route adapters. */
 
-import { hsxComponent, HsxHttpError } from "@srdjan/hsx/components";
+import { hsxComponent, HsxHttpError, limitBody } from "@srdjan/hsx/components";
 import {
   createSSEResponse,
   encodeSSEFrame,
@@ -38,6 +38,8 @@ export type GenUIChatOptions = {
   readonly claimRetry?: GenUIClaimRetryOptions;
   /** Other origins whose pages may post to the send route. */
   readonly allowedOrigins?: ReadonlyArray<string>;
+  /** Largest accepted send body in bytes. Default: 1 MiB. */
+  readonly maxBodyBytes?: number;
 };
 
 export type GenUIClaimRetryOptions = {
@@ -295,6 +297,10 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
   ) {
     throw new TypeError("claimRetry.maxAttempts must be between 1 and 10.");
   }
+  const maxBodyBytes = options.maxBodyBytes ?? 1_048_576;
+  if (!Number.isSafeInteger(maxBodyBytes) || maxBodyBytes < 1) {
+    throw new TypeError("maxBodyBytes must be a positive safe integer.");
+  }
   const waitForClaimRetry = options.claimRetry?.wait ??
     ((failedAttempt: number) =>
       new Promise<void>((resolve) =>
@@ -394,7 +400,7 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
       if (isCrossSite(request, allowedOrigins)) {
         throw new HsxHttpError(403, "Cross-site requests are not allowed.");
       }
-      const form = await request.formData();
+      const form = await limitBody(request, maxBodyBytes).formData();
       const rawMessage = form.get("message");
       const message = typeof rawMessage === "string" ? rawMessage.trim() : "";
       if (message === "") throw new HsxHttpError(400, "Message is required.");

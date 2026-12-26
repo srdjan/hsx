@@ -16,6 +16,7 @@
  * @module mcp-handler
  */
 
+import { HsxHttpError, limitBody } from "@srdjan/hsx/components";
 import {
   JSONRPC_INTERNAL_ERROR,
   JSONRPC_INVALID_REQUEST,
@@ -126,6 +127,10 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
   const allowedOrigins = new Set(options.allowedOrigins ?? []);
   const hasAuthorization = options.authorize !== undefined ||
     options.bearerToken !== undefined;
+  const maxBodyBytes = options.maxBodyBytes ?? 1_048_576;
+  if (!Number.isSafeInteger(maxBodyBytes) || maxBodyBytes < 1) {
+    throw new TypeError("maxBodyBytes must be a positive safe integer.");
+  }
   const ctx = createProtocolContext(options);
 
   async function respond(req: Request): Promise<Response> {
@@ -175,8 +180,14 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
 
     let body: unknown;
     try {
-      body = await req.json();
-    } catch {
+      body = await limitBody(req, maxBodyBytes).json();
+    } catch (cause) {
+      if (cause instanceof HsxHttpError) {
+        return json(
+          rpcError(null, JSONRPC_INVALID_REQUEST, cause.message),
+          cause.status,
+        );
+      }
       return json(rpcError(null, JSONRPC_PARSE_ERROR, "Parse error"), 400);
     }
 

@@ -909,6 +909,11 @@ pending turn, so it cannot block later turns.
 runs tools with the visitor's request. List any other origin that may post to it
 in `allowedOrigins`.
 
+`send` accepts a request body of at most 1 MiB, and returns HTTP 413 for a
+larger one. Set `maxBodyBytes` to change the limit. For your own routes,
+`limitBody()` from `@srdjan/hsx/components` returns a request that applies the
+same limit.
+
 The repository port is async so applications can provide durable storage.
 Implement the `ConversationRepository` type: `createConversation`,
 `getConversation`, `createTurn`, `getTurn`, `claimTurn`, `appendTranscript`,
@@ -1110,6 +1115,10 @@ cross-origin `Origin` header are rejected unless listed in `allowedOrigins`;
 requests without an `Origin` header (MCP CLIs) pass. Without `bearerToken` or
 `authorize`, a same-origin browser request passes only on a loopback host such
 as `localhost`. For any other host, list the origin in `allowedOrigins`.
+
+The endpoint accepts a request body of at most 1 MiB. A larger body gets HTTP
+413 with a JSON-RPC error, and no tool runs. Set `maxBodyBytes` to change the
+limit.
 
 ### Manifest resource
 

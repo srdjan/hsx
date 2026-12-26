@@ -780,3 +780,54 @@ Deno.test("hidden conversation field is reusable by custom forms", () => {
   assertStringIncludes(html, 'value="custom-id"');
   assertEquals(html.includes("hx-swap-oob"), false);
 });
+
+// The body arrives as a stream with a false Content-Length, so only the bytes
+// that are read can bound it.
+Deno.test("send answers 413 above the body limit and starts no turn", async () => {
+  let turns = 0;
+  const routes = createGenUIRoutes({
+    handler: {
+      tools: [],
+      async *handleTurn() {
+        turns++;
+        yield { tag: "completed" };
+      },
+    },
+    repository: createRepository(),
+  });
+  const limit = 1_048_576;
+  const status = async (bytes: number): Promise<number> => {
+    const response = await routes.send.handle(
+      new Request("http://localhost/genui/send", {
+        method: "POST",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          "content-length": "10",
+        },
+        body: new Blob([`message=${"x".repeat(bytes - 8)}`]).stream(),
+      }),
+    );
+    await response.text();
+    return response.status;
+  };
+
+  assertEquals(await status(limit + 1), 413);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assertEquals(turns, 0);
+  assertEquals(await status(limit), 200);
+});
+
+Deno.test("createGenUIRoutes rejects an invalid maxBodyBytes", () => {
+  for (const maxBodyBytes of [0, -1, 1.5, Number.NaN]) {
+    assertThrows(
+      () =>
+        createGenUIRoutes({
+          handler: completeHandler(),
+          repository: createRepository(),
+          maxBodyBytes,
+        }),
+      TypeError,
+      "maxBodyBytes",
+    );
+  }
+});

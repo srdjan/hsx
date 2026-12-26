@@ -504,3 +504,50 @@ Deno.test("MCP passes the originating request to the tool invoker", async () => 
 
   assertEquals(sourceRequest, request);
 });
+
+// The body arrives as a stream with no usable Content-Length, so only the bytes
+// that are read can bound it.
+Deno.test("a body above maxBodyBytes gets 413 and runs no tool", async () => {
+  const store: string[] = [];
+  const call = (text: string) =>
+    JSON.stringify(
+      rpc(1, "tools/call", { name: "post_todos", arguments: { text } }),
+    );
+  const atLimit = call("x".repeat(20));
+  const mcp = createTestMcpHandler({
+    components: [makeAddTodo(store)],
+    maxBodyBytes: atLimit.length,
+  });
+  const streamed = (body: string) =>
+    new Request("http://localhost:8000/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json", "content-length": "1" },
+      body: new Blob([body]).stream(),
+    });
+
+  const rejected = await mcp.handle(streamed(call("x".repeat(21))))!;
+
+  assertEquals(rejected.status, 413);
+  assertEquals(await rejected.json(), {
+    jsonrpc: "2.0",
+    id: null,
+    error: { code: -32600, message: "Request body is too large." },
+  });
+  assertEquals(store, []);
+
+  const accepted = await mcp.handle(streamed(atLimit))!;
+  await accepted.text();
+
+  assertEquals(accepted.status, 200);
+  assertEquals(store, ["x".repeat(20)]);
+});
+
+Deno.test("createMcpHandler rejects an invalid maxBodyBytes", () => {
+  for (const maxBodyBytes of [0, -1, 1.5, Number.NaN]) {
+    assertThrows(
+      () => createTestMcpHandler({ components: [], maxBodyBytes }),
+      TypeError,
+      "maxBodyBytes",
+    );
+  }
+});

@@ -27,6 +27,8 @@ export type McpHandlerOptions = {
   readonly serverVersion?: string;
   /** Optional `instructions` string returned from initialize. */
   readonly instructions?: string;
+  /** Largest accepted request body in bytes. Default: 1 MiB. */
+  readonly maxBodyBytes?: number;
   /** Max characters of result HTML returned per tool call. Default: 4096. */
   readonly observationCap?: number;
   /**
