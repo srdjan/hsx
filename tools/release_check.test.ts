@@ -172,6 +172,25 @@ Deno.test("a release may leave an unchanged package at its published version", a
   );
 });
 
+Deno.test("a rerun of a release tag accepts only the versions that the tag published", async () => {
+  const publishedAt = (createdAt?: string): typeof fetch => () =>
+    Promise.resolve(
+      new Response(JSON.stringify({ versions: { "3.0.0": { createdAt } } })),
+    );
+  const rerun = (createdAt?: string) =>
+    validatePublishedVersions(
+      publishedAt(createdAt),
+      new Set(["packages/hsx"]),
+      new Date("2026-12-26T16:24:41-05:00"),
+    );
+  const collision = ["@srdjan/hsx@3.0.0 is already published and immutable."];
+
+  assertEquals(await rerun("2026-12-26T21:30:00.000000Z"), []);
+  assertEquals(await rerun("2026-12-26T21:20:00.000000Z"), collision);
+  assertEquals(await rerun("not a date"), collision);
+  assertEquals(await rerun(), collision);
+});
+
 Deno.test("published version validator fails closed on malformed metadata", async () => {
   const failures = await validatePublishedVersions(
     () => Promise.resolve(new Response("{}")),

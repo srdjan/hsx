@@ -222,13 +222,23 @@ export function validateChangedPackageVersions(
   return failures;
 }
 
+const isFromRelease = (published: unknown, commitDate?: Date): boolean =>
+  commitDate !== undefined && isRecord(published) &&
+  typeof published.createdAt === "string" &&
+  Date.parse(published.createdAt) > commitDate.getTime();
+
 /**
  * Reject a changed package whose target version is already on JSR. An unchanged
  * package keeps its published version, and `deno publish` skips it.
+ *
+ * `releaseCommitDate` lets a release tag run again after a partial publish. A
+ * version that is newer than the tagged commit counts as part of that release.
+ * An older version cannot come from that commit, so it is still a collision.
  */
 export async function validatePublishedVersions(
   fetchCapability: typeof fetch,
   changedDirectories: ReadonlySet<string>,
+  releaseCommitDate?: Date,
 ): Promise<ReadonlyArray<string>> {
   const failures: string[] = [];
   for (const expected of expectedPackages) {
@@ -260,7 +270,10 @@ export async function validatePublishedVersions(
       failures.push(`${expected.name}: invalid JSR metadata.`);
       continue;
     }
-    if (Object.hasOwn(metadata.versions, expected.version)) {
+    if (
+      Object.hasOwn(metadata.versions, expected.version) &&
+      !isFromRelease(metadata.versions[expected.version], releaseCommitDate)
+    ) {
       failures.push(
         `${expected.name}@${expected.version} is already published and immutable.`,
       );
@@ -438,6 +451,11 @@ if (import.meta.main) {
   const reachableTags = await reachableVersionTags();
   const tag = selectBaselineVersionTag(reachableTags, releaseTag);
   const changedDirectories = await changedPackageDirectories(tag);
+  // Only the publish workflow names its tag, and its checkout is clean. A local
+  // run at a tagged commit can have edits, so it stays strict.
+  const releaseCommitDate = configuredReleaseTag
+    ? new Date(await git(["log", "-1", "--format=%cI", "HEAD"]))
+    : undefined;
   const failures = [
     ...validateWorkspaceManifest(await readRootManifest()),
     ...validateReleaseManifests(manifests),
@@ -447,13 +465,17 @@ if (import.meta.main) {
       await baselineVersions(tag),
       changedDirectories,
     ),
-    ...await validatePublishedVersions(fetch, changedDirectories),
+    ...await validatePublishedVersions(
+      fetch,
+      changedDirectories,
+      releaseCommitDate,
+    ),
   ];
   if (failures.length > 0) {
     for (const failure of failures) console.error(`release check: ${failure}`);
     Deno.exit(1);
   }
   console.log(
-    `Release manifests, changes since ${tag}, and unpublished target versions are valid.`,
+    `Release manifests, changes since ${tag}, and target versions are valid.`,
   );
 }
