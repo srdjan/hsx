@@ -276,6 +276,29 @@
       }
     };
 
+    // The frame is parsed as HTML. In an SVG host such nodes do not draw, so
+    // they need a second parse with the host as the context.
+    const inNamespaceOf = (host, nodes) => {
+      if (host.namespaceURI === document.documentElement.namespaceURI) {
+        return nodes;
+      }
+      const source = document.createElement("template");
+      source.content.append(...nodes);
+      const context = host.cloneNode(false);
+      context.innerHTML = source.innerHTML;
+      return [...context.childNodes];
+    };
+
+    const place = (el, pos, nodes) => {
+      // outerHTML, beforebegin, and afterend put the new nodes in the parent,
+      // so processing el would miss them.
+      const inParent = pos === "outerHTML" || pos === "beforebegin" ||
+        pos === "afterend";
+      const host = (inParent ? el.parentNode : el) ?? el;
+      el[PLACE.get(pos)](...inNamespaceOf(host, nodes));
+      globalThis.htmx?.process?.(host);
+    };
+
     // Out-of-band elements in a frame target the wider page, not the panel.
     // HTMX only runs its own OOB pipeline on responses it fetched, so a frame
     // the bus inserts would drop them - and the agent path renders its
@@ -292,21 +315,18 @@
         const position = style === "true"
           ? "outerHTML"
           : POSITIONS[style] || style;
-        const outer = position === "outerHTML";
         const targets = oobTargets(node, selector);
         targets.forEach((dest, i) => {
           // The last target takes the node itself, which keeps its shadow roots.
           const copy = i === targets.length - 1 ? node : node.cloneNode(true);
-          const parent = dest.parentNode;
           if (position === "textContent") dest.textContent = copy.textContent;
           else if (position === "delete") dest.remove();
-          else if (outer) dest.replaceWith(copy);
+          else if (position === "outerHTML") place(dest, position, [copy]);
           else if (PLACE.has(position)) {
             // HTMX strips the response wrapper for every non-outer OOB swap.
             const from = copy.tagName === "TEMPLATE" ? copy.content : copy;
-            dest[PLACE.get(position)](...from.childNodes);
+            place(dest, position, [...from.childNodes]);
           }
-          globalThis.htmx?.process?.((outer ? parent : dest) ?? copy);
         });
       }
     };
@@ -323,13 +343,7 @@
         el.textContent = frame.textContent;
         return;
       }
-      // outerHTML, beforebegin, and afterend put the new nodes in the parent,
-      // so processing el would miss them.
-      const inParent = pos === "outerHTML" || pos === "beforebegin" ||
-        pos === "afterend";
-      const parent = el.parentNode;
-      el[PLACE.get(pos)](...nodes);
-      globalThis.htmx?.process?.((inParent ? parent : el) ?? el);
+      place(el, pos, nodes);
     };
 
     // A panel can leave the page by any route, and an HTMX delete swap fires no

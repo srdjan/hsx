@@ -155,6 +155,27 @@ Deno.test("client bus: a frame keeps shadow roots, finds its targets, and runs n
     },
   ));
 
+Deno.test("client bus: a frame draws in an SVG panel and an SVG target", () =>
+  withPage(
+    [
+      jsx("svg", { id: "chart", sseConnect: "/points" }),
+      jsx("svg", { children: jsx("g", { id: "legend" }) }),
+    ],
+    {
+      "/points": stream([
+        jsx("circle", { id: "point", cx: 50, cy: 50, r: 10 }),
+        jsx("g", {
+          swapOob: "beforeend:#legend",
+          children: jsx("rect", { id: "key", width: 10, height: 10 }),
+        }),
+      ]),
+    },
+    async (page) => {
+      await expect(page.locator("#chart #point")).toBeVisible();
+      await expect(page.locator("#legend #key")).toBeVisible();
+    },
+  ));
+
 Deno.test("client bus: a panel that leaves the page closes its connection", () => {
   const feed = openStream();
   const ticker = openStream();
