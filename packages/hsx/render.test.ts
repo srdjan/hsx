@@ -257,6 +257,23 @@ Deno.test("rejects manual hx-target attribute", () => {
   );
 });
 
+// HTMX reads the data- form too, and HTML ignores the case of a name.
+Deno.test("rejects each spelling of a manual HTMX attribute", () => {
+  for (
+    const name of ["data-hx-get", "data-hx-on:click", "HX-Get", "Data-HX-Get"]
+  ) {
+    assertThrows(
+      () => renderHtml(jsx("button", { [name]: "/api" })),
+      Error,
+      `Found ${name} on <button>`,
+    );
+  }
+  assertEquals(
+    renderHtml(jsx("i", { "data-hxid": "1" })),
+    '<i data-hxid="1"></i>',
+  );
+});
+
 // =============================================================================
 // DoS Protection Tests
 // =============================================================================

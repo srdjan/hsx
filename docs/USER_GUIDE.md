@@ -199,8 +199,8 @@ A trigger also accepts HTMX modifiers, such as `keyup changed delay:300ms`.
 
 ### Manual `hx-*` attributes
 
-A manual `hx-*` attribute throws during rendering. This keeps routes typed, and
-lets HSX see that a page needs HTMX.
+A manual `hx-*` or `data-hx-*` attribute throws during rendering. This keeps
+routes typed, and lets HSX see that a page needs HTMX.
 
 Attributes with no HSX alias, because HTMX 4 no longer reads them:
 

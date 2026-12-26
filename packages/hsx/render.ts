@@ -183,7 +183,9 @@ function propsToAttrs(props: Props): string {
 
 function assertNoManualHxProps(tag: string, props: Props): void {
   for (const key in props) {
-    if (key.startsWith("hx-")) {
+    // HTMX reads both prefixes, and HTML ignores the case of a name.
+    const name = key.toLowerCase();
+    if (name.startsWith("hx-") || name.startsWith("data-hx-")) {
       throw new Error(
         `Manual hx-* props are disallowed; use HSX aliases (get/post/target/...) instead. Found ${key} on <${tag}>.`,
       );
