@@ -1238,6 +1238,9 @@ want inspected.
   `on*` attributes.
 - **Raw elements.** HSX does not escape the content of `<script>` and `<style>`.
   Never put user input there.
+- **Style objects.** HSX leaves out a declaration that can load a file, such as
+  `url()` or `image-set()`, and one with a backslash. Put these in a stylesheet.
+  HSX does not check a `style` string.
 - **URLs.** Your application owns the values of attributes such as `href`,
   `src`, and `srcdoc`. Validate untrusted values first.
 - **Route parameters.** `match()` returns strings from the URL. Validate them in

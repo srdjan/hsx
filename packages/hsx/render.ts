@@ -91,10 +91,13 @@ function isValidStyleValue(v: unknown): v is string | number {
  * - Property names must match /^[a-zA-Z][a-zA-Z-]*$/ (no semicolons, colons, etc.)
  * - Values must be strings or finite numbers (no NaN, Infinity)
  * - Value strings have ;{} removed to prevent breaking out of CSS context
+ * - A declaration that can load a file is left out. A backslash counts too,
+ *   because a CSS escape can hide the function name.
  */
 const CAMEL_TO_KEBAB_RE = /[A-Z]/g;
 const CSS_BREAK_CHARS_RE = /[;{}]/g;
-const CSS_DANGEROUS_FN_RE = /url\s*\(|expression\s*\(|@import/gi;
+const CSS_UNSAFE_VALUE_RE =
+  /\\|(?:url|src|image|image-set|expression)\s*\(|@import/i;
 
 function camelToKebab(m: string): string {
   return "-" + m.toLowerCase();
@@ -106,11 +109,13 @@ function styleObjectToCss(style: Record<string, string | number>): string {
     const v = style[k];
     if (!CSS_PROPERTY_RE.test(k)) continue;
     if (!isValidStyleValue(v)) continue;
-    const prop = k.replace(CAMEL_TO_KEBAB_RE, camelToKebab);
-    const safeValue = String(v)
-      .replace(CSS_BREAK_CHARS_RE, "")
-      .replace(CSS_DANGEROUS_FN_RE, "/* blocked */");
-    result += `${prop}:${safeValue};`;
+    const value = String(v).replace(CSS_BREAK_CHARS_RE, "");
+    if (CSS_UNSAFE_VALUE_RE.test(value)) continue;
+    // The name of a custom property is case-sensitive.
+    const prop = k.startsWith("--")
+      ? k
+      : k.replace(CAMEL_TO_KEBAB_RE, camelToKebab);
+    result += `${prop}:${value};`;
   }
   return result;
 }

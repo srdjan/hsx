@@ -186,21 +186,15 @@ Deno.test("filters Infinity values from styles", () => {
 });
 
 Deno.test("sanitizes semicolons from style values", () => {
-  const style = { color: "red; background: url(evil)" };
+  const style = { color: "red; background: blue" };
   const html = renderHtml(jsx("div", { style }));
-  assertEquals(
-    html,
-    '<div style="color:red background: /* blocked */evil);"></div>',
-  );
+  assertEquals(html, '<div style="color:red background: blue;"></div>');
 });
 
 Deno.test("sanitizes curly braces from style values", () => {
-  const style = { color: "red} .evil { background: url()" };
+  const style = { color: "red} .evil { background: blue" };
   const html = renderHtml(jsx("div", { style }));
-  assertEquals(
-    html,
-    '<div style="color:red .evil  background: /* blocked */);"></div>',
-  );
+  assertEquals(html, '<div style="color:red .evil  background: blue;"></div>');
 });
 
 // =============================================================================
@@ -463,6 +457,11 @@ Deno.test("accepts CSS custom properties (--variable-name)", () => {
   );
 });
 
+Deno.test("keeps the case of a CSS custom property", () => {
+  const html = renderHtml(jsx("div", { style: { "--cardWidth": "9px" } }));
+  assertEquals(html, '<div style="--cardWidth:9px;"></div>');
+});
+
 Deno.test("rejects malicious CSS custom property names", () => {
   const style = { "--foo;background:url(evil)": "red" };
   const html = renderHtml(jsx("div", { style }));
@@ -473,13 +472,34 @@ Deno.test("rejects malicious CSS custom property names", () => {
 // CSS Value Sanitization Tests (Phase 1B)
 // =============================================================================
 
-Deno.test("blocks url() in style values", () => {
-  const style = { background: "url(javascript:alert('xss'))" };
-  const html = renderHtml(jsx("div", { style }));
-  assertEquals(
-    html,
-    `<div style="background:/* blocked */javascript:alert(&#x27;xss&#x27;));"></div>`,
-  );
+// A function that loads a file, a CSS escape that can hide one, and old syntax.
+Deno.test("leaves out a style declaration that can load a file", () => {
+  for (
+    const value of [
+      'url("https://example.com/a")',
+      "URL (https://example.com/a)",
+      'ur;l("https://example.com/a")',
+      '\\75rl("https://example.com/a")',
+      'image-set("https://example.com/a" 1x)',
+      '-webkit-image-set("https://example.com/a" 1x)',
+      'image\\-set("https://example.com/a" 1x)',
+      'image("https://example.com/a")',
+      'src("https://example.com/a")',
+      "expression(document.body.clientWidth)",
+      "@import 'evil.css'",
+    ]
+  ) {
+    const style = {
+      width: "9px",
+      background: value,
+      "--img": value,
+      color: "red",
+    };
+    assertEquals(
+      renderHtml(jsx("div", { style })),
+      '<div style="width:9px;color:red;"></div>',
+    );
+  }
 });
 
 Deno.test("preserves calc() in style values", () => {
@@ -488,21 +508,12 @@ Deno.test("preserves calc() in style values", () => {
   assertEquals(html, '<div style="width:calc(100% - 20px);"></div>');
 });
 
-Deno.test("blocks expression() in style values", () => {
-  const style = { width: "expression(document.body.clientWidth)" };
+Deno.test("preserves gradients in style values", () => {
+  const style = { backgroundImage: "linear-gradient(red, blue)" };
   const html = renderHtml(jsx("div", { style }));
   assertEquals(
     html,
-    '<div style="width:/* blocked */document.body.clientWidth);"></div>',
-  );
-});
-
-Deno.test("blocks @import in style values", () => {
-  const style = { content: "@import 'evil.css'" };
-  const html = renderHtml(jsx("div", { style }));
-  assertEquals(
-    html,
-    `<div style="content:/* blocked */ &#x27;evil.css&#x27;;"></div>`,
+    '<div style="background-image:linear-gradient(red, blue);"></div>',
   );
 });
 
