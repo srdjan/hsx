@@ -106,6 +106,14 @@ function styleObjectToCss(style: Record<string, string | number>): string {
   return result;
 }
 
+/** Typed props whose HTML attribute has a different name. */
+const HTML_ATTRIBUTE_NAMES: ReadonlyMap<string, string> = new Map([
+  ["className", "class"],
+  ["htmlFor", "for"],
+  ["httpEquiv", "http-equiv"],
+  ["acceptCharset", "accept-charset"],
+]);
+
 function propsToAttrs(props: Props): string {
   let result = "";
   for (const key of Object.keys(props)) {
@@ -117,7 +125,7 @@ function propsToAttrs(props: Props): string {
       typeof value === "function"
     ) continue;
 
-    const attrName = key === "className" ? "class" : key;
+    const attrName = HTML_ATTRIBUTE_NAMES.get(key) ?? key;
     if (!ATTRIBUTE_NAME_RE.test(attrName)) {
       throw new TypeError(`Invalid HTML attribute name: "${attrName}"`);
     }
@@ -273,7 +281,12 @@ function renderElement(node: VNode, ctx: RenderContext): string {
     ctx.onElement(tag, rawProps as Record<string, unknown>, ctx.ancestors);
   }
 
-  const props = normalizeProps(tag, rawProps, ctx);
+  let props = normalizeProps(tag, rawProps, ctx);
+  if (tag === "textarea" && props.value != null) {
+    // HTML has no textarea value attribute: the content is the value.
+    const { value, ...rest } = props;
+    props = { ...rest, children: value };
+  }
   const attrs = propsToAttrs(props);
   const children = props.children as Renderable;
 

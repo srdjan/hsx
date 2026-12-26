@@ -362,6 +362,28 @@ Deno.test("converts className to class attribute", () => {
   assertEquals(html, '<div class="foo bar"></div>');
 });
 
+Deno.test("typed props with an HTML spelling reach the browser as that name", () => {
+  assertEquals(
+    renderHtml(jsx("label", { htmlFor: "email", children: "Email" })),
+    '<label for="email">Email</label>',
+  );
+  assertEquals(
+    renderHtml(jsx("meta", { httpEquiv: "refresh", content: "5" })),
+    '<meta http-equiv="refresh" content="5">',
+  );
+  assertEquals(
+    renderHtml(jsx("form", { acceptCharset: "utf-8" })),
+    '<form accept-charset="utf-8"></form>',
+  );
+});
+
+Deno.test("a textarea value becomes its escaped content", () => {
+  assertEquals(
+    renderHtml(jsx("textarea", { name: "note", value: "a </textarea> b" })),
+    '<textarea name="note">a &lt;/textarea&gt; b</textarea>',
+  );
+});
+
 // =============================================================================
 // Primitive Rendering Tests
 // =============================================================================
