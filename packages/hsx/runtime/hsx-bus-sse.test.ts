@@ -300,6 +300,27 @@ Deno.test("a custom event name is honoured", async () => {
 // Event publishing and declarative actions
 // =============================================================================
 
+// HTMX re-creates every script in a swapped <body>, so a boosted navigation or a
+// history restore loads the runtime into the same document again.
+Deno.test("loading the runtime again in one document changes nothing", async () => {
+  const doc = await boot(
+    `<meta name="hsx-bus-config" content='{"root":"#source"}'>` +
+      `<template id="row"><li>new</li></template><ul id="list"></ul>` +
+      `<button id="source" data-hsx-emit="added"></button>` +
+      `<div data-hsx-on="added" ` +
+      `data-hsx-act="clone-template #row into #list"></div>` +
+      `<div data-hsx-sse-connect="/stream"></div>`,
+  );
+  await import(`./hsx-bus.js?case=${crypto.randomUUID()}`);
+
+  doc.getElementById("source").dispatchEvent(
+    new CustomEvent("click", { bubbles: true }),
+  );
+
+  assertEquals(doc.querySelectorAll("#list > li").length, 1);
+  assertEquals(opened.length, 1);
+});
+
 Deno.test("field events publish parsed detail and the current value", async () => {
   const doc = await boot(
     `<meta name="hsx-bus-config" content='{"root":"#source"}'>` +

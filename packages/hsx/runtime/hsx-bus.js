@@ -21,6 +21,12 @@
 (() => {
   "use strict";
 
+  // One runtime per document. HTMX re-creates every <script> in a swapped <body>,
+  // so a boosted navigation or a history restore loads this file again.
+  const RUNNING = Symbol.for("hsx.bus.running");
+  if (document[RUNNING]) return;
+  document[RUNNING] = true;
+
   const run = () => {
     const meta = document.querySelector('meta[name="hsx-bus-config"]');
     const cfg = { root: "body", debug: false };
