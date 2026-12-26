@@ -176,6 +176,17 @@ const executeTurn = async (
   });
   let iterator: AsyncIterator<RenderedTurnEvent> | undefined;
   let openCallIds: ReadonlyArray<string> = [];
+  // A provider rejects a history with a tool call that has no result.
+  const failTurn = async (publicMessage: string): Promise<void> => {
+    for (const toolCallId of openCallIds) {
+      await repository.appendTranscript(conversationId, turnId, {
+        role: "tool_result",
+        toolCallId,
+        content: "Tool call failed.",
+      });
+    }
+    await appendFailure(repository, conversationId, turnId, publicMessage);
+  };
   let terminal = false;
   try {
     iterator = handler.handleTurn({
@@ -191,20 +202,7 @@ const executeTurn = async (
         : await Promise.race([deadline, iterator.next()]);
       if (!next) {
         report(reporter, controller.signal.reason);
-        // Each stored tool call needs a result before the next turn.
-        for (const toolCallId of openCallIds) {
-          await repository.appendTranscript(conversationId, turnId, {
-            role: "tool_result",
-            toolCallId,
-            content: "Tool call failed.",
-          });
-        }
-        await appendFailure(
-          repository,
-          conversationId,
-          turnId,
-          "Agent turn timed out.",
-        );
+        await failTurn("Agent turn timed out.");
         terminal = true;
         return;
       }
@@ -238,33 +236,18 @@ const executeTurn = async (
           terminal = true;
           return;
         case "failed":
-          await appendFailure(
-            repository,
-            conversationId,
-            turnId,
-            event.error.message,
-          );
+          await failTurn(event.error.message);
           terminal = true;
           return;
       }
     }
-    await appendFailure(
-      repository,
-      conversationId,
-      turnId,
-      "Agent turn failed.",
-    );
+    await failTurn("Agent turn failed.");
     terminal = true;
   } catch (cause) {
     report(reporter, cause);
     if (!terminal) {
       try {
-        await appendFailure(
-          repository,
-          conversationId,
-          turnId,
-          "Agent turn failed.",
-        );
+        await failTurn("Agent turn failed.");
       } catch (failureCause) {
         report(reporter, failureCause);
         try {

@@ -117,7 +117,7 @@ export async function* runAgentLoop<Output>(
 
     // An incomplete reply can hold a partial tool call, so none runs.
     if (done.stop === "truncated" || done.stop === "refused") {
-      if (done.stop === "truncated" && text !== "") {
+      if (done.stop === "truncated" && text.trim() !== "") {
         yield {
           tag: "transcript",
           message: { role: "assistant", content: text },
@@ -130,8 +130,8 @@ export async function* runAgentLoop<Output>(
       return;
     }
 
-    // A provider rejects an empty assistant message in a later request.
-    if (text === "" && calls.length === 0) {
+    // Claude rejects a history with an assistant message that has no visible text.
+    if (text.trim() === "" && calls.length === 0) {
       yield { tag: "completed", messages: messages };
       return;
     }

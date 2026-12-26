@@ -900,6 +900,47 @@ Deno.test("a turn past turnTimeoutMs ends and frees the conversation", async () 
   assertEquals(await streamBody(routes, ids), first);
 });
 
+Deno.test("a failed turn leaves a result for each stored tool call", async () => {
+  const call = (id: string) => ({ id, name: "save", arguments: {} });
+  const repository = createRepository();
+  const routes = createGenUIRoutes({
+    handler: {
+      tools: [],
+      async *handleTurn() {
+        yield {
+          tag: "transcript",
+          message: {
+            role: "assistant",
+            content: "",
+            toolCalls: [call("first"), call("second")],
+          },
+        };
+        yield {
+          tag: "transcript",
+          message: { role: "tool_result", toolCallId: "first", content: "ok" },
+        };
+        throw new Error("The handler stopped.");
+      },
+    },
+    repository,
+  });
+
+  const ids = streamIds((await send(routes.send, "one")).html);
+  assertStringIncludes(await streamBody(routes, ids), "Agent turn failed.");
+
+  const conversation = await repository.getConversation(
+    asConversationId(ids.conversationId),
+  );
+  assertEquals(conversation?.messages.slice(2), [
+    { role: "tool_result", toolCallId: "first", content: "ok" },
+    {
+      role: "tool_result",
+      toolCallId: "second",
+      content: "Tool call failed.",
+    },
+  ]);
+});
+
 Deno.test("createGenUIRoutes accepts turnTimeoutMs from 1 to the timer maximum", () => {
   const create = (turnTimeoutMs: number) => () =>
     createGenUIRoutes({
@@ -1008,6 +1049,7 @@ Deno.test("a cut reply is reported, and an empty reply leaves no assistant messa
         yield { tag: "done", stop: "truncated" };
         return;
       }
+      yield { tag: "text", content: "\n\n" };
       yield { tag: "done" };
     },
   };
