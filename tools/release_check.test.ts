@@ -15,7 +15,7 @@ const validManifests = (): ReadonlyMap<string, unknown> =>
     version: pkg.version,
     exports: { ".": "./mod.ts" },
     imports: pkg.name === "@srdjan/hsx-agent"
-      ? { hsx: "jsr:@srdjan/hsx@2.0.0/core" }
+      ? { hsx: "jsr:@srdjan/hsx@3.0.0/core" }
       : {},
     publish: {
       exclude: [
@@ -41,12 +41,12 @@ Deno.test("release manifest validator rejects ranges and shallow test excludes",
     string,
     unknown
   >;
-  agent.imports = { hsx: "jsr:@srdjan/hsx@^2.0.0/core" };
+  agent.imports = { hsx: "jsr:@srdjan/hsx@^3.0.0/core" };
   agent.publish = { exclude: ["*.test.ts"] };
   manifests.set("packages/hsx-agent", agent);
 
   const failures = validateReleaseManifests(manifests).join("\n");
-  assertStringIncludes(failures, "must pin @srdjan/hsx to 2.0.0");
+  assertStringIncludes(failures, "must pin @srdjan/hsx to 3.0.0");
   assertStringIncludes(failures, "must recursively exclude **/*.test.ts");
 });
 
@@ -61,7 +61,7 @@ Deno.test("release manifest validator rejects local internal dependencies", () =
 
   assertStringIncludes(
     validateReleaseManifests(manifests).join("\n"),
-    "must pin @srdjan/hsx to 2.0.0",
+    "must pin @srdjan/hsx to 3.0.0",
   );
 });
 
@@ -71,7 +71,7 @@ Deno.test("release manifest validator rejects alias identity substitution", () =
     string,
     unknown
   >;
-  agent.imports = { hsx: "jsr:@srdjan/hsx-widgets@0.2.0" };
+  agent.imports = { hsx: "jsr:@srdjan/hsx-widgets@0.3.0" };
   manifests.set("packages/hsx-agent", agent);
 
   assertStringIncludes(
@@ -138,14 +138,14 @@ Deno.test("changed packages require a version greater than the release tag", () 
 Deno.test("published version validator rejects immutable target collisions", async () => {
   const failures = await validatePublishedVersions((input) => {
     const url = String(input);
-    const version = url.includes("hsx-agent") ? "0.2.0" : "older";
+    const version = url.includes("hsx-agent") ? "0.3.0" : "older";
     return Promise.resolve(
       new Response(JSON.stringify({ versions: { [version]: {} } })),
     );
   }, allDirectories);
 
   assertEquals(failures, [
-    "@srdjan/hsx-agent@0.2.0 is already published and immutable.",
+    "@srdjan/hsx-agent@0.3.0 is already published and immutable.",
   ]);
 });
 
@@ -164,7 +164,7 @@ Deno.test("a release may leave an unchanged package at its published version", a
       everythingPublished,
       new Set(["packages/hsx"]),
     ),
-    ["@srdjan/hsx@2.0.0 is already published and immutable."],
+    ["@srdjan/hsx@3.0.0 is already published and immutable."],
   );
   assertEquals(
     await validatePublishedVersions(everythingPublished, new Set()),

@@ -7,31 +7,31 @@ export type ExpectedPackage = {
 };
 
 export const expectedPackages: ReadonlyArray<ExpectedPackage> = Object.freeze([
-  { directory: "packages/hsx", name: "@srdjan/hsx", version: "2.0.0" },
+  { directory: "packages/hsx", name: "@srdjan/hsx", version: "3.0.0" },
   {
     directory: "packages/hsx-agent",
     name: "@srdjan/hsx-agent",
-    version: "0.2.0",
+    version: "0.3.0",
   },
   {
     directory: "packages/hsx-genui",
     name: "@srdjan/hsx-genui",
-    version: "0.2.0",
+    version: "0.3.0",
   },
   {
     directory: "packages/hsx-lens",
     name: "@srdjan/hsx-lens",
-    version: "0.2.0",
+    version: "0.3.0",
   },
   {
     directory: "packages/hsx-mcp",
     name: "@srdjan/hsx-mcp",
-    version: "0.2.0",
+    version: "0.3.0",
   },
   {
     directory: "packages/hsx-widgets",
     name: "@srdjan/hsx-widgets",
-    version: "0.2.0",
+    version: "0.3.0",
   },
   {
     directory: "packages/hsx-styles",
