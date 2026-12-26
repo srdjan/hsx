@@ -38,6 +38,8 @@ deno run --allow-net --allow-read examples/todos/server.tsx
 remove a finding, lower its count. Never raise a count without approval from the
 user. A new file that serves HTTP, renders views, or runs in the browser starts
 with `// @light-fp adapter -- <reason>`. Never add that header to hide findings.
+The pre-commit hook runs `deno task lint`. Enable it once per clone with
+`git config core.hooksPath .githooks`.
 
 ## Architecture
 

@@ -59,8 +59,8 @@ The check counts suppressed findings, because `Deno.lint.runPlugin` ignores
 - The check fails for a new `Set` at module scope in `bus.ts`.
 - The check fails for an adapter header on `render.ts`.
 
-## Open item
+## Commit hook
 
-A pre-commit hook (`.githooks/pre-commit` that runs `deno task lint`) is not
-tested. It needs `core.hooksPath` in the local Git configuration, and auto mode
-blocked that test.
+`.githooks/pre-commit` runs `deno task lint` on the working tree. Enable it once
+per clone with `git config core.hooksPath .githooks`. The hook passes on a clean
+tree and fails for a new file that calls `Date.now()`.
