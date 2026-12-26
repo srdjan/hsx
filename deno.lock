@@ -176,16 +176,16 @@
     "members": {
       "packages/hsx-agent": {
         "dependencies": [
-          "jsr:@srdjan/hsx-genui@0.4",
+          "jsr:@srdjan/hsx-genui@0.5",
           "jsr:@srdjan/hsx-widgets@~0.3.1",
-          "jsr:@srdjan/hsx@^3.1.0",
+          "jsr:@srdjan/hsx@^3.1.1",
           "npm:ajv@8.20.0"
         ]
       },
       "packages/hsx-genui": {
         "dependencies": [
           "jsr:@srdjan/hsx-widgets@~0.3.1",
-          "jsr:@srdjan/hsx@^3.1.0"
+          "jsr:@srdjan/hsx@^3.1.1"
         ]
       },
       "packages/hsx-lens": {
@@ -196,8 +196,8 @@
       },
       "packages/hsx-mcp": {
         "dependencies": [
-          "jsr:@srdjan/hsx-agent@0.4",
-          "jsr:@srdjan/hsx@^3.1.0"
+          "jsr:@srdjan/hsx-agent@0.5",
+          "jsr:@srdjan/hsx@^3.1.1"
         ]
       },
       "packages/hsx-widgets": {

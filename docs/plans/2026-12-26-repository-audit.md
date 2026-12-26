@@ -235,10 +235,10 @@ limit.** Read. Effort M, risk MED. `hsx-genui/provider.ts:70-76` has no
 `AbortSignal`, and `conversation.ts:357-366` never evicts a running turn. Fix:
 add a turn deadline.
 
-**A6 (fixed in `05b48df`). The chat send route accepts cross-site requests.**
-Read. Effort S, risk LOW-MED. `hsx-genui/components.tsx:369-392` has no `Origin`
-check, and no document mentions CSRF. `SameSite` cookies reduce the risk for
-applications with login.
+**A6 (fixed in `05b48df` and `f4e0555`). The chat send route accepts cross-site
+requests.** Read. Effort S, risk LOW-MED. `hsx-genui/components.tsx:369-392` has
+no `Origin` check, and no document mentions CSRF. `SameSite` cookies reduce the
+risk for applications with login.
 
 **A7 (fixed in `3a7224b`). Each text delta sends the whole reply again.** Read.
 Effort M, risk MED. `hsx-agent/app-agent.ts:141-150` and the same case in
