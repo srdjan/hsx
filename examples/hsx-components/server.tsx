@@ -49,8 +49,8 @@ const TodoList = hsxComponent("/todos", {
   render({ todos }) {
     const remaining = todos.filter((t) => !t.done).length;
     return (
-      <>
-        <ul id="todo-list" data-layout="stack" data-gap="2">
+      <div id="todo-list" data-layout="stack" data-gap="4">
+        <ul data-layout="stack" data-gap="2">
           {todos.map((t) => (
             <li
               data-layout="row"
@@ -83,7 +83,7 @@ const TodoList = hsxComponent("/todos", {
         <p>
           {remaining} item{remaining !== 1 ? "s" : ""} left
         </p>
-      </>
+      </div>
     );
   },
 });

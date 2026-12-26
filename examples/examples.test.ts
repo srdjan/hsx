@@ -333,3 +333,27 @@ Deno.test("polling: both panels keep updating and the process completes", () =>
       () => expect(page.getByText("Complete!")).toBeVisible({ timeout: 100 }),
     );
   }));
+
+Deno.test("hsx-components: adding todos keeps one correct counter", () =>
+  withExample("hsx-components", async (page, url) => {
+    await page.goto(url);
+    const input = page.getByPlaceholder("What needs to be done?");
+    await input.fill("Write tests");
+    await page.getByRole("button", { name: "Add" }).click();
+    await expect(page.getByRole("listitem")).toHaveCount(4);
+    await input.fill("Review docs");
+    await page.getByRole("button", { name: "Add" }).click();
+
+    await expect(page.getByRole("listitem")).toContainText([
+      "Learn HSX Components",
+      "Build something awesome",
+      "Ship to production",
+      "Write tests",
+      "Review docs",
+    ]);
+    await expect(page.getByRole("listitem")).toHaveCount(5);
+    await expect(page.getByText(/items? left/)).toHaveText(["4 items left"]);
+    await expect(
+      page.getByRole("heading", { name: "HSX Components Demo" }),
+    ).toBeVisible();
+  }));
