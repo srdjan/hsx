@@ -197,7 +197,6 @@
       "packages/hsx-mcp": {
         "dependencies": [
           "jsr:@srdjan/hsx-agent@0.3.0",
-          "jsr:@srdjan/hsx-widgets@0.3.0",
           "jsr:@srdjan/hsx@3.0.0"
         ]
       },

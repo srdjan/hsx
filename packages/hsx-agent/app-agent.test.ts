@@ -22,9 +22,7 @@ import {
   type Message,
   type RenderedTurnEvent,
 } from "@srdjan/hsx-genui";
-import { createAppAgent } from "./app-agent.ts";
-import { toRequest } from "./request-build.ts";
-import type { AgentToolInvoker } from "./types.ts";
+import { type AgentToolInvoker, createAppAgent, toRequest } from "./mod.ts";
 
 const addTodoSchema = {
   type: "object",

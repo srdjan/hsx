@@ -31,16 +31,4 @@ export {
   type AppAgentOptions,
   createAppAgent,
 } from "./app-agent.ts";
-export {
-  type AgentRegistry,
-  type AgentToolFailure,
-  type AgentToolResolution,
-  createAgentRegistry,
-} from "./registry.ts";
-export { toRequest } from "./request-build.ts";
-export type {
-  AgentComponent,
-  AgentErrorReporter,
-  AgentToolInvocation,
-  AgentToolInvoker,
-} from "./types.ts";
+export * from "./registry-entry.ts";

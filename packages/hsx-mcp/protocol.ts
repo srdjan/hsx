@@ -20,8 +20,8 @@ import {
   type AgentRegistry,
   type AgentToolInvoker,
   createAgentRegistry,
-} from "@srdjan/hsx-agent";
-import type { ToolDefinition } from "@srdjan/hsx-widgets";
+  type ToolDefinition,
+} from "@srdjan/hsx-agent/registry";
 import {
   isRecord,
   JSONRPC_INVALID_PARAMS,

@@ -4,7 +4,7 @@
 
 import { assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { hsxComponent } from "@srdjan/hsx";
-import { type AgentToolInvoker, toRequest } from "@srdjan/hsx-agent";
+import { type AgentToolInvoker, toRequest } from "@srdjan/hsx-agent/registry";
 import { jsx } from "hsx/jsx-runtime";
 import { createMcpHandler } from "./mcp-handler.ts";
 import packageManifest from "./deno.json" with { type: "json" };

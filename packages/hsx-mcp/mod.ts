@@ -14,7 +14,7 @@
  * @example
  * ```ts
  * import { createMcpHandler } from "@srdjan/hsx-mcp";
- * import { toRequest } from "@srdjan/hsx-agent";
+ * import { toRequest } from "@srdjan/hsx-agent/registry";
  *
  * const mcp = createMcpHandler({
  *   components: todoComponents,

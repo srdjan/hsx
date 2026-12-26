@@ -2,7 +2,8 @@
   "name": "@srdjan/hsx-agent",
   "version": "0.3.0",
   "exports": {
-    ".": "./mod.ts"
+    ".": "./mod.ts",
+    "./registry": "./registry-entry.ts"
   },
   "imports": {
     "@srdjan/hsx": "jsr:@srdjan/hsx@3.0.0",

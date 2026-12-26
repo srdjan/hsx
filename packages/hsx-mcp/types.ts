@@ -8,8 +8,8 @@ import type {
   AgentComponent,
   AgentErrorReporter,
   AgentToolInvoker,
-} from "@srdjan/hsx-agent";
-import type { ToolDefinition } from "@srdjan/hsx-widgets";
+  ToolDefinition,
+} from "@srdjan/hsx-agent/registry";
 
 /** Options for creating an MCP handler. */
 export type McpHandlerOptions = {

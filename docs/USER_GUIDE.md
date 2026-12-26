@@ -1087,15 +1087,18 @@ on the server: the connecting client brings its own model.
 ### Installation
 
 ```bash
-deno add jsr:@srdjan/hsx-mcp
+deno add jsr:@srdjan/hsx-mcp jsr:@srdjan/hsx-agent
 ```
+
+The entry point `@srdjan/hsx-agent/registry` has `toRequest` and the tool types.
+It does not run the chat code of `@srdjan/hsx-agent`.
 
 ### Mount the endpoint
 
 ```tsx
 import { createMcpHandler } from "@srdjan/hsx-mcp";
-import { toRequest } from "@srdjan/hsx-agent";
-import type { AgentToolInvoker } from "@srdjan/hsx-agent";
+import { toRequest } from "@srdjan/hsx-agent/registry";
+import type { AgentToolInvoker } from "@srdjan/hsx-agent/registry";
 
 const invokeTool: AgentToolInvoker = ({ args, component, sourceRequest }) =>
   component.handle(toRequest(component, args, sourceRequest));

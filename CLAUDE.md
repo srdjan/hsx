@@ -185,6 +185,8 @@ are invisible to the agent (opt-in by declaration).
 
 - `hsx-component.ts` (in `@srdjan/hsx`) - `describe`/`input`/`agentName` options
   and the derived `.agent` descriptor (`AgentDescriptor`, `AgentInputSchema`)
+- `registry-entry.ts` - the `@srdjan/hsx-agent/registry` entry point, which
+  `hsx-mcp` uses because it runs no chat code
 - `registry.ts` - `createAgentRegistry()` compiles schemas with Ajv's JSON
   Schema 2020-12 validator, rejects invalid schemas at construction, and
   validates each tool call before effects

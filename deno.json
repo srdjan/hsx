@@ -25,6 +25,7 @@
     "@srdjan/hsx-genui/agent-loop": "./packages/hsx-genui/agent-loop.ts",
     "@srdjan/hsx-genui/claude": "./packages/hsx-genui/providers/claude.ts",
     "@srdjan/hsx-agent": "./packages/hsx-agent/mod.ts",
+    "@srdjan/hsx-agent/registry": "./packages/hsx-agent/registry-entry.ts",
     "@srdjan/hsx-lens": "./packages/hsx-lens/mod.ts",
     "@srdjan/hsx-mcp": "./packages/hsx-mcp/mod.ts",
     "hsx/jsx-runtime": "./packages/hsx/jsx-runtime.ts",

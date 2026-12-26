@@ -4,7 +4,7 @@
 
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { hsxComponent, HsxHttpError } from "@srdjan/hsx";
-import { type AgentToolInvoker, toRequest } from "@srdjan/hsx-agent";
+import { type AgentToolInvoker, toRequest } from "@srdjan/hsx-agent/registry";
 import { jsx } from "hsx/jsx-runtime";
 import {
   createProtocolContext,
