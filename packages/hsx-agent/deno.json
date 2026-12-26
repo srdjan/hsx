@@ -6,13 +6,13 @@
     "./registry": "./registry-entry.ts"
   },
   "imports": {
-    "@srdjan/hsx": "jsr:@srdjan/hsx@3.0.0",
-    "@srdjan/hsx/core": "jsr:@srdjan/hsx@3.0.0/core",
-    "@srdjan/hsx/components": "jsr:@srdjan/hsx@3.0.0/components",
-    "@srdjan/hsx-widgets": "jsr:@srdjan/hsx-widgets@0.3.0",
-    "@srdjan/hsx-genui": "jsr:@srdjan/hsx-genui@0.3.0",
-    "@srdjan/hsx-genui/agent-loop": "jsr:@srdjan/hsx-genui@0.3.0/agent-loop",
-    "hsx/jsx-runtime": "jsr:@srdjan/hsx@3.0.0/jsx-runtime",
+    "@srdjan/hsx": "jsr:@srdjan/hsx@^3.0.0",
+    "@srdjan/hsx/core": "jsr:@srdjan/hsx@^3.0.0/core",
+    "@srdjan/hsx/components": "jsr:@srdjan/hsx@^3.0.0/components",
+    "@srdjan/hsx-widgets": "jsr:@srdjan/hsx-widgets@^0.3.0",
+    "@srdjan/hsx-genui": "jsr:@srdjan/hsx-genui@^0.3.0",
+    "@srdjan/hsx-genui/agent-loop": "jsr:@srdjan/hsx-genui@^0.3.0/agent-loop",
+    "hsx/jsx-runtime": "jsr:@srdjan/hsx@^3.0.0/jsx-runtime",
     "ajv": "npm:ajv@8.20.0"
   },
   "publish": {

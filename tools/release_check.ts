@@ -4,46 +4,23 @@
 export type ExpectedPackage = {
   readonly directory: string;
   readonly name: `@srdjan/${string}`;
-  readonly version: string;
 };
 
-export const expectedPackages: ReadonlyArray<ExpectedPackage> = Object.freeze([
-  { directory: "packages/hsx", name: "@srdjan/hsx", version: "3.0.0" },
-  {
-    directory: "packages/hsx-agent",
-    name: "@srdjan/hsx-agent",
-    version: "0.3.0",
-  },
-  {
-    directory: "packages/hsx-genui",
-    name: "@srdjan/hsx-genui",
-    version: "0.3.0",
-  },
-  {
-    directory: "packages/hsx-lens",
-    name: "@srdjan/hsx-lens",
-    version: "0.3.0",
-  },
-  {
-    directory: "packages/hsx-mcp",
-    name: "@srdjan/hsx-mcp",
-    version: "0.3.0",
-  },
-  {
-    directory: "packages/hsx-widgets",
-    name: "@srdjan/hsx-widgets",
-    version: "0.3.0",
-  },
-  {
-    directory: "packages/hsx-styles",
-    name: "@srdjan/hsx-styles",
-    version: "1.3.0",
-  },
-]);
-
-const expectedVersions: ReadonlyMap<string, string> = new Map(
-  expectedPackages.map((pkg) => [pkg.name, pkg.version]),
+export const expectedPackages: ReadonlyArray<ExpectedPackage> = Object.freeze(
+  [
+    "hsx",
+    "hsx-agent",
+    "hsx-genui",
+    "hsx-lens",
+    "hsx-mcp",
+    "hsx-widgets",
+    "hsx-styles",
+  ].map((name): ExpectedPackage => ({
+    directory: `packages/${name}`,
+    name: `@srdjan/${name}`,
+  })),
 );
+
 const expectedWorkspace = expectedPackages.map((pkg) => `./${pkg.directory}`)
   .sort();
 
@@ -66,10 +43,30 @@ const isGreaterSemver = (candidate: Semver, baseline: Semver): boolean => {
   return false;
 };
 
+/** Whether `^floor` accepts the version. */
+const caretAccepts = (floor: Semver, version: Semver): boolean => {
+  const fixed = floor.findIndex((part) => part > 0) + 1;
+  return floor.slice(0, fixed).every((part, index) =>
+    part === version[index]
+  ) && !isGreaterSemver(floor, version);
+};
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const internalSpecifier = /^jsr:(@srdjan\/[^@/]+)@([^/]+)(?:\/.*)?$/;
+const internalSpecifier = /^jsr:(@srdjan\/[^@/]+)(?:@([^/]+))?(?:\/.*)?$/;
+
+const versionOf = (
+  manifests: ReadonlyMap<string, unknown>,
+  name: string,
+): string | undefined => {
+  const directory = expectedPackages.find((pkg) => pkg.name === name)
+    ?.directory;
+  const manifest = directory && manifests.get(directory);
+  return isRecord(manifest) && typeof manifest.version === "string"
+    ? manifest.version
+    : undefined;
+};
 
 const dependencyForAlias = (alias: string): string | undefined => {
   if (alias === "hsx" || alias.startsWith("hsx/")) return "@srdjan/hsx";
@@ -97,8 +94,16 @@ export function validateWorkspaceManifest(
   return [];
 }
 
+/**
+ * Each import of another workspace package must be a caret range that accepts
+ * its workspace version, or publishing would use an older copy from JSR.
+ *
+ * A changed package must start the range at that version, because its tests ran
+ * with it. An unchanged package keeps its range and needs no release.
+ */
 export function validateReleaseManifests(
   manifests: ReadonlyMap<string, unknown>,
+  changedDirectories: ReadonlySet<string>,
 ): ReadonlyArray<string> {
   const failures: string[] = [];
   for (const expected of expectedPackages) {
@@ -110,9 +115,9 @@ export function validateReleaseManifests(
     if (manifest.name !== expected.name) {
       failures.push(`${expected.directory} must be named ${expected.name}.`);
     }
-    if (manifest.version !== expected.version) {
+    if (!parseStableSemver(manifest.version)) {
       failures.push(
-        `${expected.name} must have version ${expected.version}, found ${
+        `${expected.name} must have a stable semver version, found ${
           String(manifest.version)
         }.`,
       );
@@ -137,39 +142,36 @@ export function validateReleaseManifests(
 
     if (!isRecord(manifest.imports)) continue;
     for (const [alias, value] of Object.entries(manifest.imports)) {
-      const aliasedDependency = dependencyForAlias(alias);
-      const aliasedVersion = aliasedDependency
-        ? expectedVersions.get(aliasedDependency)
+      const match = typeof value === "string"
+        ? value.match(internalSpecifier)
+        : null;
+      const dependency = dependencyForAlias(alias) ?? match?.[1];
+      const version = dependency && versionOf(manifests, dependency);
+      if (!dependency || !version) continue;
+      if (match && match[1] !== dependency) {
+        failures.push(
+          `${expected.name} import ${alias} must resolve to ${dependency}, not ${
+            match[1]
+          }.`,
+        );
+        continue;
+      }
+      const floor = match?.[2]?.startsWith("^")
+        ? parseStableSemver(match[2].slice(1))
         : undefined;
+      const target = parseStableSemver(version);
+      if (!floor || !target || !caretAccepts(floor, target)) {
+        failures.push(
+          `${expected.name} import ${alias} must be a caret range that accepts ${dependency} ${version}.`,
+        );
+        continue;
+      }
       if (
-        aliasedVersion && typeof value === "string" && !value.startsWith("jsr:")
+        changedDirectories.has(expected.directory) &&
+        isGreaterSemver(target, floor)
       ) {
         failures.push(
-          `${expected.name} import ${alias} must pin ${aliasedDependency} to ${aliasedVersion}.`,
-        );
-        continue;
-      }
-      if (typeof value !== "string" || !value.startsWith("jsr:@srdjan/")) {
-        continue;
-      }
-      const match = value.match(internalSpecifier);
-      if (!match) {
-        failures.push(
-          `${expected.name} import ${alias} has an invalid JSR specifier.`,
-        );
-        continue;
-      }
-      const dependency = match[1];
-      const requiredVersion = expectedVersions.get(dependency);
-      if (aliasedDependency && dependency !== aliasedDependency) {
-        failures.push(
-          `${expected.name} import ${alias} must resolve to ${aliasedDependency}, not ${dependency}.`,
-        );
-        continue;
-      }
-      if (requiredVersion && match[2] !== requiredVersion) {
-        failures.push(
-          `${expected.name} import ${alias} must pin ${dependency} to ${requiredVersion}.`,
+          `${expected.name} import ${alias} must be ^${version}, because ${expected.name} changed.`,
         );
       }
     }
@@ -236,6 +238,7 @@ const isFromRelease = (published: unknown, commitDate?: Date): boolean =>
  * An older version cannot come from that commit, so it is still a collision.
  */
 export async function validatePublishedVersions(
+  manifests: ReadonlyMap<string, unknown>,
   fetchCapability: typeof fetch,
   changedDirectories: ReadonlySet<string>,
   releaseCommitDate?: Date,
@@ -243,6 +246,9 @@ export async function validatePublishedVersions(
   const failures: string[] = [];
   for (const expected of expectedPackages) {
     if (!changedDirectories.has(expected.directory)) continue;
+    const version = versionOf(manifests, expected.name);
+    // validateReleaseManifests reports a missing version.
+    if (version === undefined) continue;
     let response: Response;
     try {
       response = await fetchCapability(
@@ -271,11 +277,11 @@ export async function validatePublishedVersions(
       continue;
     }
     if (
-      Object.hasOwn(metadata.versions, expected.version) &&
-      !isFromRelease(metadata.versions[expected.version], releaseCommitDate)
+      Object.hasOwn(metadata.versions, version) &&
+      !isFromRelease(metadata.versions[version], releaseCommitDate)
     ) {
       failures.push(
-        `${expected.name}@${expected.version} is already published and immutable.`,
+        `${expected.name}@${version} is already published and immutable.`,
       );
     }
   }
@@ -458,7 +464,7 @@ if (import.meta.main) {
     : undefined;
   const failures = [
     ...validateWorkspaceManifest(await readRootManifest()),
-    ...validateReleaseManifests(manifests),
+    ...validateReleaseManifests(manifests, changedDirectories),
     ...(releaseTag ? await validateReleaseTag(releaseTag, manifests) : []),
     ...validateChangedPackageVersions(
       manifests,
@@ -466,6 +472,7 @@ if (import.meta.main) {
       changedDirectories,
     ),
     ...await validatePublishedVersions(
+      manifests,
       fetch,
       changedDirectories,
       releaseCommitDate,
