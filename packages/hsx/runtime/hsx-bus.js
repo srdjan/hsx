@@ -242,79 +242,94 @@
       POSITIONS[(el.getAttribute("hx-swap") || "").trim().split(/\s+/)[0]] ||
       "beforeend";
 
+    // The DOM method that puts nodes at each position.
+    const PLACE = new Map([
+      ["innerHTML", "replaceChildren"],
+      ["outerHTML", "replaceWith"],
+      ["beforebegin", "before"],
+      ["afterbegin", "prepend"],
+      ["beforeend", "append"],
+      ["afterend", "after"],
+    ]);
+
+    // setHTMLUnsafe also attaches declarative shadow roots, which innerHTML
+    // drops. A frame is parsed once, and its nodes are then moved: a second
+    // parse of serialized nodes would lose those shadow roots.
+    const parse = (html) => {
+      const tpl = document.createElement("template");
+      if (tpl.setHTMLUnsafe) tpl.setHTMLUnsafe(html);
+      else tpl.innerHTML = html;
+      return tpl.content;
+    };
+
+    // The elements that an out-of-band element replaces or fills.
+    const oobTargets = (node, selector) => {
+      if (!selector) {
+        const match = node.id && document.getElementById(node.id);
+        return match ? [match] : [];
+      }
+      try {
+        return [...document.querySelectorAll(selector)];
+      } catch {
+        log("oob bad selector", selector);
+        return [];
+      }
+    };
+
     // Out-of-band elements in a frame target the wider page, not the panel.
     // HTMX only runs its own OOB pipeline on responses it fetched, so a frame
     // the bus inserts would drop them - and the agent path renders its
     // canonical list with swapOob, so dropping them silently desynchronises
-    // the page. Pull them out of the frame and apply them first.
-    const takeOob = (html) => {
-      const tpl = document.createElement("template");
-      tpl.innerHTML = html;
-      for (const node of tpl.content.querySelectorAll("[hx-swap-oob]")) {
+    // the page. Take them out of the frame and apply them first.
+    const takeOob = (frame) => {
+      for (const node of frame.querySelectorAll("[hx-swap-oob]")) {
         // "true" means replace the element with the matching id; any other
         // value is "<style>" or "<style>:<selector>", as HTMX defines it.
         const spec = node.getAttribute("hx-swap-oob") || "true";
         node.removeAttribute("hx-swap-oob");
-        const [style, selector] = spec.split(/:(.*)/);
-        const sel = selector || (node.id ? "#" + node.id : "");
-        if (!sel) {
-          node.remove();
-          continue;
-        }
-        for (const dest of document.querySelectorAll(sel)) {
-          const copy = node.cloneNode(true);
-          const parent = dest.parentNode;
-          const position = POSITIONS[style] || style;
-          const outer = style === "true" || position === "outerHTML";
-          if (outer) dest.replaceWith(copy);
-          else if (position === "innerHTML") dest.innerHTML = copy.innerHTML;
-          else if (position === "textContent") {
-            dest.textContent = copy.textContent;
-          } else if (position === "delete") dest.remove();
-          else if (
-            position !== "none" && [
-              "beforebegin",
-              "afterbegin",
-              "beforeend",
-              "afterend",
-            ].includes(position)
-          ) {
-            // HTMX strips the response wrapper for every non-outer OOB swap.
-            dest.insertAdjacentHTML(position, copy.innerHTML);
-          }
-          globalThis.htmx?.process?.(
-            (outer ? parent : dest) ?? copy,
-          );
-        }
         node.remove();
+        const [style, selector] = spec.split(/:(.*)/);
+        const position = style === "true"
+          ? "outerHTML"
+          : POSITIONS[style] || style;
+        const outer = position === "outerHTML";
+        const targets = oobTargets(node, selector);
+        targets.forEach((dest, i) => {
+          // The last target takes the node itself, which keeps its shadow roots.
+          const copy = i === targets.length - 1 ? node : node.cloneNode(true);
+          const parent = dest.parentNode;
+          if (position === "textContent") dest.textContent = copy.textContent;
+          else if (position === "delete") dest.remove();
+          else if (outer) dest.replaceWith(copy);
+          else if (PLACE.has(position)) {
+            // HTMX strips the response wrapper for every non-outer OOB swap.
+            const from = copy.tagName === "TEMPLATE" ? copy.content : copy;
+            dest[PLACE.get(position)](...from.childNodes);
+          }
+          globalThis.htmx?.process?.((outer ? parent : dest) ?? copy);
+        });
       }
-      return tpl.innerHTML;
     };
 
-    const insert = (el, pos, frame) => {
-      const html = takeOob(frame);
-      if (pos === "none" || html.trim() === "") return;
+    const isBlank = (node) => node.nodeType === 3 && !node.textContent.trim();
+
+    const insert = (el, pos, html) => {
+      const frame = parse(html);
+      takeOob(frame);
+      const nodes = [...frame.childNodes];
+      if (pos === "none" || nodes.every(isBlank)) return;
       if (pos === "delete") return el.remove();
       if (pos === "textContent") {
-        el.textContent = html;
+        el.textContent = frame.textContent;
         return;
       }
-      if (pos === "outerHTML") {
-        const parent = el.parentNode;
-        el.outerHTML = html;
-        globalThis.htmx?.process?.(parent);
-        return;
-      }
-      if (pos === "innerHTML") {
-        el.innerHTML = html;
-        globalThis.htmx?.process?.(el);
-        return;
-      }
-      el.insertAdjacentHTML(pos, html);
-      // beforebegin/afterend insert siblings, so the new nodes live in the
-      // parent; processing el would miss them.
-      const sibling = pos === "beforebegin" || pos === "afterend";
-      globalThis.htmx?.process?.((sibling ? el.parentNode : el) ?? el);
+      // outerHTML, beforebegin, and afterend put the new nodes in the parent,
+      // so processing el would miss them.
+      const inParent = pos === "outerHTML" || pos === "beforebegin" ||
+        pos === "afterend";
+      const parent = el.parentNode;
+      el[PLACE.get(pos)](...nodes);
+      globalThis.htmx?.process?.((inParent ? parent : el) ?? el);
     };
 
     const connectSSE = () => {

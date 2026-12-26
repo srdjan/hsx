@@ -538,7 +538,11 @@ truncating the stream silently.
 Frames may carry `swapOob` elements. HTMX runs its own out-of-band pipeline only
 on responses it fetched, so the bus applies them: an out-of-band element is
 taken out of the frame and applied to the wider page before the rest is swapped
-into the panel.
+into the panel. If its selector is not valid, only that element is not applied.
+
+A frame can contain a widget with a Declarative Shadow DOM. Scripts in a frame
+do not run. With `swap="textContent"`, the panel shows the text of the frame,
+without the tags.
 
 Producers must announce the end of the stream. `renderSSE` sends a final
 `hsx-sse-close` frame automatically; a hand-rolled producer must send one too,

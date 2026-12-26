@@ -21,47 +21,11 @@ import { DOMParser } from "@b-fuze/deno-dom";
 // DOM and EventSource doubles
 // =============================================================================
 
-// deno-dom implements innerHTML and <template>, but not these three. Each is a
-// few lines on top of what it does have.
+// deno-dom implements innerHTML and <template>, but not replaceChildren.
 // deno-lint-ignore no-explicit-any
 function polyfill(doc: any): void {
   const proto = Object.getPrototypeOf(doc.createElement("div"));
-  if (proto.insertAdjacentHTML) return;
-
-  // deno-lint-ignore no-explicit-any
-  const parse = (html: string): any[] => {
-    const tpl = doc.createElement("template");
-    tpl.innerHTML = html;
-    return [...tpl.content.childNodes];
-  };
-
-  proto.insertAdjacentHTML = function (pos: string, html: string): void {
-    // deno-lint-ignore no-explicit-any
-    const self = this as any;
-    const nodes = parse(html);
-    if (pos === "beforeend") { for (const n of nodes) self.appendChild(n); }
-    else if (pos === "afterbegin") {
-      for (const n of nodes.reverse()) self.insertBefore(n, self.firstChild);
-    } else if (pos === "beforebegin") {
-      for (const n of nodes) self.parentNode.insertBefore(n, self);
-    } else if (pos === "afterend") {
-      for (const n of nodes.reverse()) {
-        self.parentNode.insertBefore(n, self.nextSibling);
-      }
-    }
-  };
-
-  // deno-lint-ignore no-explicit-any
-  proto.insertAdjacentElement = function (pos: string, node: any): void {
-    // deno-lint-ignore no-explicit-any
-    const self = this as any;
-    if (pos === "beforeend") self.appendChild(node);
-    else if (pos === "afterbegin") self.insertBefore(node, self.firstChild);
-    else if (pos === "beforebegin") self.parentNode.insertBefore(node, self);
-    else if (pos === "afterend") {
-      self.parentNode.insertBefore(node, self.nextSibling);
-    }
-  };
+  if (proto.replaceChildren) return;
 
   // deno-lint-ignore no-explicit-any
   proto.replaceChildren = function (...nodes: any[]): void {
@@ -184,6 +148,35 @@ Deno.test("non-outer OOB swaps insert wrapper children like HTMX", async () => {
   assertEquals(doc.querySelectorAll("#slot section").length, 0);
   assertEquals(doc.querySelectorAll("#list > li").length, 2);
   assertEquals(doc.querySelectorAll("#list > div").length, 0);
+});
+
+Deno.test("an out-of-band element reaches an ID that starts with a digit", async () => {
+  const doc = await boot(
+    `<div id="1-slot">old</div><div id="panel" data-hsx-sse-connect="/s"></div>`,
+  );
+
+  opened[0].emit(
+    "message",
+    `<div id="1-slot" hx-swap-oob="true">new</div><p>kept</p>`,
+  );
+
+  assertEquals(doc.getElementById("1-slot").innerHTML, "new");
+  assertEquals(doc.getElementById("panel").innerHTML, "<p>kept</p>");
+});
+
+Deno.test("a selector that is not valid drops only its own element", async () => {
+  const doc = await boot(
+    `<div id="slot">old</div><div id="panel" data-hsx-sse-connect="/s"></div>`,
+  );
+
+  opened[0].emit(
+    "message",
+    `<div hx-swap-oob="innerHTML:div[">bad</div>` +
+      `<div id="slot" hx-swap-oob="true">new</div><p>kept</p>`,
+  );
+
+  assertEquals(doc.getElementById("slot").innerHTML, "new");
+  assertEquals(doc.getElementById("panel").innerHTML, "<p>kept</p>");
 });
 
 // =============================================================================
@@ -434,7 +427,7 @@ Deno.test("SSE supports text, deletion, outer, and sibling swaps", async () => {
   opened[3].emit("message", '<i id="before-new">before</i>');
   opened[4].emit("message", '<i id="after-new">after</i>');
 
-  assertEquals(doc.getElementById("text").textContent, "<b>literal</b>");
+  assertEquals(doc.getElementById("text").textContent, "literal");
   assertEquals(doc.getElementById("delete"), null);
   assertEquals(doc.getElementById("outer"), null);
   assertEquals(doc.getElementById("outer-new").textContent, "new");

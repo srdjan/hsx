@@ -217,6 +217,6 @@
     "light-fp/type-forms": 4
   },
   "packages/hsx/runtime/hsx-bus-sse.test.ts": {
-    "light-fp/no-oo": 9
+    "light-fp/no-oo": 7
   }
 }
