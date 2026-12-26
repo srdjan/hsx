@@ -1,7 +1,7 @@
 // @light-fp adapter -- reads the source tree and runs the lint plugin
 /// <reference lib="deno.unstable" />
 import { assertEquals } from "@std/assert";
-import lightFp from "light-fp-lint";
+import lightFp from "../../light-fp-lint/src/mod.ts";
 import baselineJson from "./light_fp_baseline.json" with { type: "json" };
 
 type Counts = Readonly<Record<string, Readonly<Record<string, number>>>>;

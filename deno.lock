@@ -2,7 +2,6 @@
   "version": "5",
   "specifiers": {
     "jsr:@b-fuze/deno-dom@0.1.49": "0.1.49",
-    "jsr:@srdjan/light-fp-lint@0.14.0": "0.14.0",
     "jsr:@std/internal@^1.0.14": "1.0.14",
     "jsr:@std/path@1.1.6": "1.1.6",
     "npm:ajv@8.20.0": "8.20.0",
@@ -11,9 +10,6 @@
   "jsr": {
     "@b-fuze/deno-dom@0.1.49": {
       "integrity": "45c40175fdd1e74ab2d4b54c4fdaabbad6e5b76ee28df12a48e076b3fa7901a9"
-    },
-    "@srdjan/light-fp-lint@0.14.0": {
-      "integrity": "4aadbf1876906e6f0d97f4c4ca965d1404ce4de2008c669e8f60cc7d0c4b6adf"
     },
     "@std/internal@1.0.14": {
       "integrity": "291516b3d4c35024d6ffbc0a9df5bf4c64116e05b50012cf846710152d2ffdf7"
@@ -173,7 +169,6 @@
   "workspace": {
     "dependencies": [
       "jsr:@b-fuze/deno-dom@0.1.49",
-      "jsr:@srdjan/light-fp-lint@0.14.0",
       "jsr:@std/path@1.1.6",
       "npm:ajv@8.20.0",
       "npm:playwright@1.66.1"

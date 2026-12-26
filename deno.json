@@ -14,7 +14,6 @@
   },
   "license": "MIT",
   "imports": {
-    "light-fp-lint": "jsr:@srdjan/light-fp-lint@0.14.0",
     "@srdjan/hsx": "./packages/hsx/mod.ts",
     "@srdjan/hsx/core": "./packages/hsx/core.ts",
     "@srdjan/hsx/components": "./packages/hsx/components.ts",

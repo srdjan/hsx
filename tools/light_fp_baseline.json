@@ -98,7 +98,6 @@
     "light-fp/type-forms": 3
   },
   "packages/hsx-mcp/versions.ts": {
-    "light-fp/module-forms": 1,
     "light-fp/record-forms": 1
   },
   "packages/hsx-styles/mod.ts": {
@@ -180,7 +179,6 @@
     "light-fp/no-throw": 2,
     "light-fp/no-unsafe-cast": 6,
     "light-fp/operator-forms": 4,
-    "light-fp/readonly-data": 6,
     "light-fp/record-forms": 3,
     "light-fp/type-forms": 2
   },
