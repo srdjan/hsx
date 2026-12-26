@@ -1,36 +1,48 @@
 # HSX Examples
 
-Use these to see common patterns. All tasks run with `deno task example:<name>`.
+Run each example with `deno task example:<name>`, and open
+`http://localhost:8000`.
 
-- `todos` - classic CRUD todo list using `hsxPage` + `hsxComponent`
-- `active-search` - live search with delayed triggers
-- `lazy-loading` - load-on-reveal and load-on-page patterns
-- `tabs-modal` - tabs and modal overlays with fragment endpoints
-- `form-validation` - inline validation and submit validation endpoints
-- `polling` - live stats/feed/status polling
-- `event-bus` - client-side pub/sub bus: filters, toast, optimistic add
-- `auras-showcase` - first-impression Auras demo with a live HSX scene
-  playground and compact semantic reference
-- `hsx-components` - minimal co-located route/handler/render demo
-- `hsx-page` - semantic full-page guardrails showcase
-- `low-level-api` - direct `render` / `renderHtml` with `route()`
-- `hsx-widget` - two widgets served as HSX routes
-- `ats` - Light DOM custom elements styled by host CSS, HTMX polling
-- `todos-copilot` - AI copilot + MCP server driving the same `hsxComponent`s on
-  `127.0.0.1` (the server needs `ANTHROPIC_API_KEY` to start; only the copilot
-  uses it, so any non-empty value is sufficient for `/mcp`)
+| Name              | Shows                                                         |
+| ----------------- | ------------------------------------------------------------- |
+| `todos`           | A full todo list with `hsxPage` and `hsxComponent`            |
+| `hsx-components`  | The smallest route, handler, and render definitions           |
+| `hsx-page`        | The checks that `hsxPage` makes on a full document            |
+| `low-level-api`   | `render`, `renderHtml`, and `route` without components        |
+| `active-search`   | A search that updates while you type                          |
+| `lazy-loading`    | Content that loads after the page, or when it becomes visible |
+| `form-validation` | Validation of one field and of a full form on the server      |
+| `polling`         | A dashboard that updates at an interval                       |
+| `tabs-modal`      | Tabs and a modal dialog from server fragments                 |
+| `event-bus`       | Client events: filters, a toast, and an optimistic add        |
+| `auras-showcase`  | The Auras styles with a live HSX scene playground             |
+| `ats`             | Light DOM custom elements that use the styles of the host     |
+| `hsx-widget`      | Two widgets as HSX routes                                     |
+| `todos-copilot`   | An AI copilot and an MCP server on the same components        |
 
-## Pick The Right Example
+Start with `todos` for an application, or with `auras-showcase` for the styles.
 
-- Building a full page? Start with `hsx-page` or `todos`.
-- Need componentized endpoints? See `hsx-components`, `tabs-modal`, or
-  `form-validation`.
-- Looking for progressive loading? Check `lazy-loading`, `active-search`, or
-  `polling`.
-- Want a first-pass feel for both the Auras styling model and HSX fragment
-  swaps? Start with `auras-showcase`.
-- Want full control routing? Use `low-level-api`.
-- Need widgets with validated props? Use `hsx-widget` and read
-  `docs/WIDGETS.md`.
-- Making your app agent-operable or serving it over MCP? Start with
-  `todos-copilot`.
+## Widget Routes
+
+`hsx-widget` serves `/widgets/greeting/World` and
+`/widgets/status/Build%20Healthy?tone=ok`.
+
+## Todos Copilot
+
+The server does not start without `ANTHROPIC_API_KEY`, and it accepts
+connections only on `127.0.0.1`:
+
+```bash
+ANTHROPIC_API_KEY=sk-... deno task example:todos-copilot
+```
+
+Ask the copilot to "add milk and eggs, then mark the first one done". It calls
+the same components as the form, and the list updates.
+
+The example also serves the components to MCP clients at `/mcp`. That path does
+not use the key, so any non-empty value is sufficient for it. Connect from
+Claude Code:
+
+```bash
+claude mcp add --transport http todos http://localhost:8000/mcp
+```

@@ -1,155 +1,85 @@
 # HSX User Guide
 
-A comprehensive guide to using HSX, the SSR-only JSX renderer for HTMX
-applications.
+The reference for HSX and its packages. For a first application, start with the
+[quick start](../README.md#quick-start).
 
-## Table of Contents
+## Contents
 
-1. [Introduction](#introduction)
-2. [Getting Started](#getting-started)
-3. [HSX Attributes Reference](#hsx-attributes-reference)
-4. [Type-Safe Routes](#type-safe-routes)
-5. [HSX Components](#hsx-components)
-6. [HSX Page](#hsx-page)
-7. [Low-Level API](#low-level-api)
-8. [Branded IDs](#branded-ids)
-9. [HTMX Script Injection](#htmx-script-injection)
-10. [Render Options](#render-options)
-11. [HSX Widgets](#hsx-widgets)
-12. [Generative UI](#generative-ui)
-13. [Agent-Operable Apps](#agent-operable-apps)
-14. [MCP Server](#mcp-server)
-15. [HSX Lens](#hsx-lens)
-16. [Best Practices](#best-practices)
-17. [Examples Index](#examples-index)
-18. [Troubleshooting](#troubleshooting)
+1. [How HSX works](#how-hsx-works)
+2. [Setup](#setup)
+3. [Attributes](#attributes)
+4. [Routes and IDs](#routes-and-ids)
+5. [Components](#components)
+6. [Pages](#pages)
+7. [Rendering](#rendering)
+8. [Client bus](#client-bus)
+9. [Styles](#styles)
+10. [Widgets](#widgets)
+11. [Generative UI](#generative-ui)
+12. [Agent-operable apps](#agent-operable-apps)
+13. [MCP server](#mcp-server)
+14. [HSX Lens](#hsx-lens)
+15. [Security](#security)
+16. [Troubleshooting](#troubleshooting)
 
----
+## How HSX works
 
-## Introduction
+HSX renders JSX to HTML on the server. You write HTMX behavior as normal
+attributes, such as `get`, `post`, and `target`. During rendering, HSX:
 
-### What is HSX?
+1. Changes each bound route to a URL.
+2. Changes HSX attributes to `hx-*` and `data-hsx-*` attributes.
+3. Adds a native `action` and `method` to a `<form>` with `get` or `post`, so
+   the form also works without JavaScript.
+4. Escapes text and attribute values.
+5. Adds the browser scripts that the page needs, before `</body>`.
 
-HSX is a server-side rendering (SSR) library for Deno that lets you write JSX
-with HTMX-style attributes. Instead of writing `hx-get`, `hx-post`, `hx-target`,
-etc., you write `get`, `post`, `target` as if they were native HTML attributes.
+The browser receives HTML, `hx-*` attributes, and the HTMX script. A page that
+uses events or Server-Sent Events also gets the small HSX client bus. Each
+render is independent: HSX keeps no state between requests.
 
-During rendering, HSX:
+Choose one style for a project, and do not mix them:
 
-1. Walks your JSX tree
-2. Converts HSX attributes to `hx-*` attributes
-3. Automatically injects the HTMX script when needed
-4. Returns plain HTML
+- **`hsxComponent()`** (recommended) keeps the route, the handler, and the
+  render function together.
+- **`route()` with `render()`** gives you full control of routing.
 
-### Why HSX?
+## Setup
 
-- **Cleaner syntax** - `get="/todos"` instead of `hx-get="/todos"`
-- **Type safety** - Routes and IDs are type-checked at compile time
-- **Auto injection** - HTMX script is added only when needed
-- **SSR-only** - No mandatory client runtime, just HTML
-
-### The SSR-Only Philosophy
-
-HSX has no mandatory client-side runtime. The browser never sees HSX attributes
-like `get`, `post`, or `target`. These exist only in your TypeScript/JSX code.
-After rendering, the browser receives:
-
-- Standard HTML tags
-- `hx-*` attributes (interpreted by HTMX)
-- The HTMX script tag
-- The HSX client bus (`/static/hsx-bus.js`), and only on pages that use
-  `emit`/`on`/`act` or `sseConnect`
-
----
-
-## Getting Started
-
-### Installation
-
-**From JSR:**
+### Install
 
 ```bash
 deno add jsr:@srdjan/hsx
 ```
 
-**Or import directly:**
+Set the JSX runtime in `deno.json`:
 
-```ts
-import { id, render, route } from "jsr:@srdjan/hsx";
-```
-
-### Selective Imports (Tree-Shaking)
-
-HSX supports modular imports for smaller bundles:
-
-```ts
-// Core only - rendering + type-safe routes (smaller bundle)
-import { Fragment, id, render, route } from "jsr:@srdjan/hsx/core";
-
-// Components only - higher-level abstractions
-import { hsxComponent, hsxPage } from "jsr:@srdjan/hsx/components";
-
-// Everything (default)
-import { hsxComponent, hsxPage, render, route } from "jsr:@srdjan/hsx";
-```
-
-Use `/core` when you only need the low-level API without
-`hsxComponent`/`hsxPage`.
-
-### JSX Configuration
-
-Add to your `deno.json`:
-
-```jsonc
+```json
 {
-  "imports": {
-    "hsx/jsx-runtime": "jsr:@srdjan/hsx/jsx-runtime"
-  },
   "compilerOptions": {
     "jsx": "react-jsx",
-    "jsxImportSource": "hsx",
-    "lib": ["dom", "dom.iterable", "deno.ns"],
-    "strict": true
+    "jsxImportSource": "@srdjan/hsx"
   }
 }
 ```
 
-Or use the pragma in individual files:
+You can also set it in one file, with `/** @jsxImportSource jsr:@srdjan/hsx */`.
+The types for all HTML elements come with the runtime.
 
-```tsx
-/** @jsxImportSource jsr:@srdjan/hsx */
-```
+Two smaller entry points exist: `@srdjan/hsx/core` has rendering, routes, and
+IDs, and `@srdjan/hsx/components` has `hsxComponent` and `hsxPage`.
 
-### Serving HTMX
+### Serve the browser files
 
-HSX injects `<script src="/static/htmx.js">` when HTMX is used. You must serve
-this file:
+HSX adds script tags, and your server supplies the files:
 
-```ts
-const handler = async (req: Request) => {
-  const url = new URL(req.url);
+| File                 | Added when a page uses                |
+| -------------------- | ------------------------------------- |
+| `/static/htmx.js`    | Any HSX attribute that becomes `hx-*` |
+| `/static/hsx-bus.js` | `emit`, `on`, `act`, or `sseConnect`  |
 
-  // Serve HTMX
-  if (url.pathname === "/static/htmx.js") {
-    const js = await Deno.readTextFile("./vendor/htmx/htmx.js");
-    return new Response(js, {
-      headers: { "content-type": "text/javascript; charset=utf-8" },
-    });
-  }
-
-  // Your routes...
-  return render(<Page />);
-};
-
-Deno.serve(handler);
-```
-
-Pages that use the client bus also request `/static/hsx-bus.js`. Serve that file
-the same way.
-
-The two browser files are not part of the JSR module graph. In a project that
-installs HSX from JSR, download them once, and use the version that you
-installed:
+The files are not part of the JSR module graph. Download them once, and use the
+version that you installed:
 
 ```bash
 mkdir -p vendor/htmx
@@ -157,76 +87,90 @@ curl -fo vendor/htmx/htmx.js https://raw.githubusercontent.com/srdjan/hsx/v3.0.0
 curl -fo vendor/hsx-bus.js https://jsr.io/@srdjan/hsx/3.0.0/runtime/hsx-bus.js
 ```
 
-### Minimal Example
+Serve each file from its path:
 
-```tsx
-/** @jsxImportSource jsr:@srdjan/hsx */
-import { id, render, route } from "jsr:@srdjan/hsx";
-
-const routes = {
-  greet: route("/greet"),
-};
-
-const ids = {
-  message: id("message"),
-};
-
-function Page() {
-  return (
-    <html>
-      <body>
-        <button get={routes.greet.bind()} target={ids.message} swap="innerHTML">
-          Say Hello
-        </button>
-        <div id="message">Click the button</div>
-      </body>
-    </html>
-  );
+```ts
+if (url.pathname === "/static/htmx.js") {
+  return new Response(await Deno.readTextFile("./vendor/htmx/htmx.js"), {
+    headers: { "content-type": "text/javascript; charset=utf-8" },
+  });
 }
-
-Deno.serve(() => render(<Page />));
 ```
 
----
+HSX is made for the vendored HTMX 4.0.0. To use another path or version, turn
+off the automatic script with `injectHtmx: false`, and add your own tag.
 
-## HSX Attributes Reference
-
-### HTTP Verb Attributes
-
-These trigger HTMX requests:
-
-| Attribute | Renders To  | Description                               |
-| --------- | ----------- | ----------------------------------------- |
-| `get`     | `hx-get`    | GET request to fetch content              |
-| `post`    | `hx-post`   | POST request to submit data               |
-| `put`     | `hx-put`    | PUT request for full updates              |
-| `patch`   | `hx-patch`  | PATCH request for partial updates         |
-| `delete`  | `hx-delete` | DELETE request to remove resources        |
-| `query`   | `hx-query`  | QUERY request: a read that carries a body |
-
-**Example:**
+## Attributes
 
 ```tsx
-<button get="/data">Load</button>
-// Renders: <button hx-get="/data">Load</button>
-
-<form post="/submit">...</form>
-// Renders: <form hx-post="/submit" action="/submit" method="post">...</form>
+<button
+  type="button"
+  get={routes.todos.list.bind()}
+  target={ids.list}
+  swap="outerHTML"
+  vals={{ status: "open" }}
+>
+  Show open
+</button>;
 ```
 
-### Targeting Attributes
+The browser sees:
 
-Control where content goes:
+```html
+<button
+  type="button"
+  hx-get="/todos"
+  hx-target="#todo-list"
+  hx-swap="outerHTML"
+  hx-vals='{"status":"open"}'
+>
+  Show open
+</button>
+```
 
-| Attribute | Renders To  | Description                                                                            |
-| --------- | ----------- | -------------------------------------------------------------------------------------- |
-| `target`  | `hx-target` | CSS selector for target element (`_blank`, `_self`, `_parent`, and `_top` stay native) |
-| `swap`    | `hx-swap`   | How to swap content into target                                                        |
+HSX attributes work on every element except `<base>`. TypeScript checks their
+values, but it accepts an unknown name, so a misspelled name gives no error.
 
-These apply to the element that carries them. HTMX 4 does not pass a parent's
-value down, so to share one target across several buttons put `targetInherited`
-on their container. See [HTMX_INTEGRATION.md](HTMX_INTEGRATION.md) for the full
-alias table.
+### Attribute table
+
+| HSX Attribute       | HTMX Attribute           | Notes                                                                                    |
+| ------------------- | ------------------------ | ---------------------------------------------------------------------------------------- |
+| `get`               | `hx-get`                 | URL string or bound route                                                                |
+| `post`              | `hx-post`                | URL string or bound route                                                                |
+| `put`               | `hx-put`                 | URL string or bound route                                                                |
+| `patch`             | `hx-patch`               | URL string or bound route                                                                |
+| `delete`            | `hx-delete`              | URL string or bound route                                                                |
+| `query`             | `hx-query`               | URL string or bound route; the HTMX 4.0.0 read verb, which carries a body                |
+| `target`            | `hx-target`              | CSS selector or Id; `_blank`, `_self`, `_parent`, and `_top` stay a native `target`      |
+| `swap`              | `hx-swap`                | Swap strategy                                                                            |
+| `trigger`           | `hx-trigger`             | Event specification                                                                      |
+| `vals`              | `hx-vals`                | JSON-encoded object                                                                      |
+| `headers`           | `hx-headers`             | JSON-encoded object                                                                      |
+| `indicator`         | `hx-indicator`           | CSS selector or Id; elements that get `htmx-request` during the request                  |
+| `disableElt`        | `hx-disable`             | CSS selector or Id to disable during the request (HTMX 4; replaces v2 `hx-disabled-elt`) |
+| `sync`              | `hx-sync`                | Request synchronization spec, e.g. `this:abort`                                          |
+| `confirm`           | `hx-confirm`             | Confirmation prompt before the request                                                   |
+| `select`            | `hx-select`              | CSS selector for the part of the response to swap                                        |
+| `pushUrl`           | `hx-push-url`            | `true` or an explicit URL; `false` omits the attribute                                   |
+| `swapOob`           | `hx-swap-oob`            | `true` or a swap spec; on returned fragment elements for out-of-band swaps               |
+| `selectOob`         | `hx-select-oob`          | CSS selector for parts of the response to swap out of band                               |
+| `replaceUrl`        | `hx-replace-url`         | `true` or an explicit URL; replaces the current history entry; `false` omits it          |
+| `include`           | `hx-include`             | Extra element(s) whose values join the request                                           |
+| `encoding`          | `hx-encoding`            | Request body encoding, e.g. `multipart/form-data`                                        |
+| `preserve`          | `hx-preserve`            | Keep this element untouched across swaps                                                 |
+| `validate`          | `hx-validate`            | Run native form validation before the request                                            |
+| `config`            | `hx-config`              | Per-element request config in HCON or JSON                                               |
+| `statusSwap`        | `hx-status:CODE`         | Object keyed by `404`, `40x`, or `4xx`; one attribute per key                            |
+| `morphSkip`         | `hx-morph-skip`          | Leave this element untouched when morphing                                               |
+| `morphSkipChildren` | `hx-morph-skip-children` | Leave this element's children untouched when morphing                                    |
+| `ignore`            | `hx-ignore`              | Stop HTMX processing this element and its subtree                                        |
+| `historyElt`        | `hx-history-elt`         | Mark the element HTMX snapshots for history                                              |
+| `behavior="boost"`  | `hx-boost="true"`        | Anchor boost mode                                                                        |
+
+`true` on `pushUrl`, `replaceUrl`, and `swapOob` is emitted as the literal
+string `"true"`, not as a bare attribute, because HTMX treats a valueless
+`hx-push-url` as falsy. `false` omits the attribute. It therefore does not stop
+the history entry that HTMX adds for a boosted link.
 
 **Swap values:**
 
@@ -242,23 +186,6 @@ alias table.
 - `textContent` - Replace the text only
 - `delete` - Remove the target
 
-**Example:**
-
-```tsx
-<button get="/items" target="#list" swap="innerHTML">
-  Refresh List
-</button>;
-// Renders: <button hx-get="/items" hx-target="#list" hx-swap="innerHTML">
-```
-
-### Event Attributes
-
-Control when requests fire:
-
-| Attribute | Renders To   | Description                     |
-| --------- | ------------ | ------------------------------- |
-| `trigger` | `hx-trigger` | Event that triggers the request |
-
 **Common trigger values:**
 
 - `click` - On mouse click (default for buttons)
@@ -268,198 +195,217 @@ Control when requests fire:
 - `revealed` - When element enters viewport
 - `every Ns` - Polling interval (e.g., `every 5s`)
 
-**Example:**
+A trigger also accepts HTMX modifiers, such as `keyup changed delay:300ms`.
+
+### Manual `hx-*` attributes
+
+A manual `hx-*` attribute throws during rendering. This keeps routes typed, and
+lets HSX see that a page needs HTMX.
+
+Attributes with no HSX alias, because HTMX 4 no longer reads them:
+
+- `hx-ext`. Extensions register by being included; there is nothing to declare.
+- `hx-vars`, `hx-params`, `hx-disinherit`, `hx-inherit`, `hx-request`,
+  `hx-history`, `hx-prompt`.
+
+Two attributes HTMX 4 does read have no alias by choice:
+
+- `hx-action` and `hx-method` collide with the native `action` and `method`
+  attributes HSX already writes on a `<form>`. A typed `Route` covers the static
+  case.
+- `hx-on:` is inline JavaScript. The client bus (`emit`/`on`/`act`) is HSX's
+  no-eval answer to the same problem.
+
+### Loading indicators
+
+HTMX 4 applies the `htmx-request` class to the triggering element by default,
+and to the element(s) named by `indicator` when it is set. Point `indicator` at
+a separate element (a spinner, a sibling, a region) to drive that element's
+loading state instead of, or in addition to, the trigger:
 
 ```tsx
-<div get="/status" trigger="every 10s" target="#status">
-  Loading...
-</div>
-// Renders: <div hx-get="/status" hx-trigger="every 10s" hx-target="#status">
-
-<input get="/search" trigger="keyup changed delay:300ms" target="#results" />
+<button get={routes.search.bind()} indicator={ids.spinner}>Search</button>
+<span id="spinner" class="htmx-indicator">Loading...</span>
 ```
 
-### Data Attributes
+### Inheritance
 
-Send additional data with requests:
-
-| Attribute | Renders To   | Description                    |
-| --------- | ------------ | ------------------------------ |
-| `vals`    | `hx-vals`    | Additional values as JSON      |
-| `headers` | `hx-headers` | Custom request headers as JSON |
-
-**Example:**
+HTMX 4 defaults `implicitInheritance` to `false`. A value on a parent no longer
+reaches its descendants unless the attribute carries the `:inherited` modifier.
+Append `Inherited` to the alias to emit it:
 
 ```tsx
-<button
-  get="/filter"
-  vals={{ status: "active", page: 1 }}
-  headers={{ "X-Custom": "value" }}
->
-  Filter
+<div targetInherited={ids.list} headersInherited={{ "X-Tenant-Id": "t-1" }}>
+  <button get={routes.load.bind()}>Load</button>
+  <button delete={routes.clear.bind()}>Clear</button>
+</div>;
+```
+
+renders as:
+
+```html
+<div hx-target:inherited="#todo-list"
+  hx-headers:inherited='{"X-Tenant-Id":"t-1"}'>
+```
+
+Inherited variants exist for the attributes HTMX resolves through the
+inheritance chain: `target`, `include`, `swap`, `trigger`, `vals`, `confirm`,
+`headers`, `indicator`, `disableElt`, `sync`, `select`, `selectOob`, `pushUrl`,
+`replaceUrl`, `config`, `encoding`, and `validate`. `boostInherited` covers
+boost, which on a non-anchor is always meant for descendants. Attributes HTMX
+reads per element - `swapOob`, `preserve`, `morphSkip`, `morphSkipChildren`,
+`ignore`, `historyElt` - have no inherited variant.
+
+### Response status
+
+HTMX 4 swaps every response status except 204 and 304, so a bare
+`Internal Server Error` body would land in the target. `hsxPage` therefore adds
+a default config to `<head>`:
+
+```html
+<meta name="htmx-config" content='{"noSwap":[204,304,"4xx","5xx"]}'>
+```
+
+Pass `injectHtmxConfig: false` to `hsxPage` to take HTMX 4's own behaviour
+instead, or mount `<HtmxConfig/>` yourself to change it - the page's own tag
+wins, and `hsxPage` adds nothing when one is present. Pages built with plain
+`render` add it by hand. For a single element, `statusSwap` overrides one code:
+
+```tsx
+<button get={routes.save.bind()} statusSwap={{ "422": "target:#form-errors" }}>
+  Save
 </button>;
-// Renders:
-// <button hx-get="/filter"
-//         hx-vals='{"status":"active","page":1}'
-//         hx-headers='{"X-Custom":"value"}'>
 ```
 
-### Anchor-Specific Attributes
+HTMX tests `noSwap` before `hx-status:` at each of its three patterns - the
+exact code, the tens class, then the hundreds class. A class in `noSwap`
+therefore also disables the matching `statusSwap` key, so under the default
+config the `4xx` and `5xx` keys never fire. Key on the exact code (`422`) or the
+tens class (`42x`), or shorten `noSwap`.
 
-| Attribute          | Renders To        | Description                  |
-| ------------------ | ----------------- | ---------------------------- |
-| `behavior="boost"` | `hx-boost="true"` | Enable HTMX boost on anchors |
+## Routes and IDs
 
-**Example:**
+### Routes
+
+`route()` reads the parameters from the path. A route is a template until you
+call `bind()`, and URL attributes accept only the `BoundRoute` that it returns:
 
 ```tsx
-<a href="/page" behavior="boost">Link</a>;
-// Renders: <a href="/page" hx-boost="true">Link</a>
-```
-
-### Supported Elements
-
-HSX attributes work on every element except `<base>`. Two elements have extra
-behavior:
-
-- `form` - A `get` or `post` also sets a native `action` and `method`
-- `a` - `behavior="boost"` enables boost
-
----
-
-## Type-Safe Routes
-
-### Creating Routes
-
-Use `route()` to create type-safe routes:
-
-```ts
-import { route } from "jsr:@srdjan/hsx";
+import { route } from "@srdjan/hsx";
 
 const routes = {
-  home: route("/"),
-  users: {
-    list: route("/users"),
-    detail: route("/users/:id"),
-  },
-};
-```
-
-### Path Parameters
-
-Parameters in the path (`:param`) are automatically extracted:
-
-```ts
-// Single parameter
-const userRoute = route("/users/:id");
-userRoute.bind({ id: 42 });
-
-// Multiple parameters
-const postRoute = route("/users/:userId/posts/:postId");
-postRoute.bind({ userId: "ada", postId: 7 });
-
-// No parameters
-const homeRoute = route("/");
-homeRoute.bind();
-```
-
-### Using Routes in JSX
-
-Bind routes before passing them to HSX attributes:
-
-```tsx
-<button get={routes.users.list.bind()}>Load Users</button>
-// Renders: <button hx-get="/users">Load Users</button>
-
-<button get={routes.users.detail.bind({ id: 42 })}>View User</button>
-// Renders: <button hx-get="/users/42">View User</button>
-```
-
-There is no JSX `params` prop. `bind()` checks for missing and extra parameters,
-then URL-encodes the values into one final `BoundRoute`.
-
-### Route Organization
-
-Organize routes in a separate file:
-
-```ts
-// routes.ts
-import { route } from "jsr:@srdjan/hsx";
-
-export const routes = {
   todos: {
     list: route("/todos"),
-    toggle: route("/todos/:id/toggle"),
-    delete: route("/todos/:id"),
-  },
-  api: {
-    search: route("/api/search"),
+    detail: route("/todos/:id"),
   },
 };
+
+routes.todos.detail.match("/todos/42"); // { id: "42" }
+
+<button get={routes.todos.detail.bind({ id: 42 })}>Open</button>;
+// <button hx-get="/todos/42">Open</button>
 ```
 
-## HSX Components
+`bind()` needs every parameter and rejects extra ones. It accepts strings and
+numbers, and URL-encodes each value. `match(pathname)` returns decoded string
+parameters or `null`. Each `:param` must fill one complete path segment.
 
-`hsxComponent()` co-locates a route, request handler, and render function. The
-handler's return type and the render props are tied together, so TypeScript
-prevents mismatches.
+### IDs
 
-### Defining a Component
+`id()` creates a typed element reference:
 
-```ts
-import { hsxComponent } from "jsr:@srdjan/hsx";
+```tsx
+import { id } from "@srdjan/hsx";
+
+const ids = { list: id("todo-list") }; // Id<"todo-list">, value "#todo-list"
+
+<ul id="todo-list">...</ul>;
+<button get="/todos" target={ids.list}>Refresh</button>;
+```
+
+`target` also accepts a plain selector string. Keep routes and IDs in their own
+files when several modules use them.
+
+## Components
+
+`hsxComponent()` holds a route, a request handler, and a render function. The
+return type of the handler must match the props of the render function.
+
+```tsx
+import { hsxComponent } from "@srdjan/hsx";
 
 export const TodoList = hsxComponent("/todos", {
-  methods: ["GET", "POST"], // defaults to ["GET"]
+  methods: ["GET", "POST"], // the default is ["GET"]
 
   async handler(req) {
     if (req.method === "POST") {
       const form = await req.formData();
       await addTodo(String(form.get("text")));
     }
-    return { todos: await getTodos() }; // must match render props
+    return { todos: await getTodos() };
   },
 
-  render({ todos }) {
-    return (
-      <ul id="todo-list">
-        {todos.map((t) => <li key={t.id}>{t.text}</li>)}
-      </ul>
-    );
-  },
+  render: ({ todos }) => (
+    <ul id="todo-list">{todos.map((t) => <li key={t.id}>{t.text}</li>)}</ul>
+  ),
 });
 ```
 
-### Using in JSX and on the Server
+A component has four uses:
 
-- In JSX: `<form post={TodoList.bind()} target="#todo-list" swap="outerHTML" />`
-- As a route matcher: `TodoList.match(pathname)` returns params or `null`
-- As a handler: `return TodoList.handle(req)` renders the component tree with
-  `content-type: text/html; charset=utf-8`
+- `TodoList.bind()` is the URL for an attribute:
+  `<form post={TodoList.bind()}>`.
+- `TodoList.match(pathname)` returns the path parameters or `null`.
+- `TodoList.handle(req)` runs the handler and returns an HTML `Response`.
+- `<TodoList.Component todos={todos} />` renders the view with your props. It
+  does not call the handler.
 
-`methods` controls which HTTP verbs the component responds to; it defaults to
-`GET`.
+The handler receives the path parameters as its second argument. The options
+`status` and `headers` set the response.
 
-`Page.Component` returns a `PageRenderable`, so `<Page.Component />` rendered by
-`render()` or `renderHtml()` applies the same page validation and runtime
-injection policy as `Page.render()`.
+An unexpected error in the handler or the render function gives a generic `500`
+response. For an intended failure, throw `HsxHttpError`:
 
-Unexpected handler or render errors return a generic `500` response. Throw
-`HsxHttpError` from a handler for intentional HTTP failures such as invalid
-input.
+```ts
+import { HsxHttpError } from "@srdjan/hsx";
 
-A component that declares both `describe` and `input` also becomes an AI tool:
-the `@srdjan/hsx-agent` package exposes it to an agent that drives the same
-`handle()` the browser hits, from the one definition that serves humans.
-Components without both fields stay invisible to the agent. The same declaration
-feeds `@srdjan/hsx-mcp` too: `createMcpHandler()` mounts an MCP endpoint so
-external clients such as Claude Code can call the components from outside the
-app. See [Agent-Operable Apps](#agent-operable-apps) and
-[MCP Server](#mcp-server).
+throw new HsxHttpError(404, "Todo not found");
+```
 
----
+A component that declares `describe` and `input` is also an AI tool. See
+[Agent-operable apps](#agent-operable-apps).
 
-## HSX Page
+### Wrapper components
+
+A normal function component can pass HSX attributes to its element:
+
+```tsx
+import type { HsxSwap, Urlish } from "@srdjan/hsx";
+
+function Card(props: {
+  children: unknown;
+  get?: Urlish;
+  trigger?: string;
+  swap?: HsxSwap;
+}) {
+  return (
+    <div
+      data-surface="card"
+      get={props.get}
+      trigger={props.trigger}
+      swap={props.swap}
+    >
+      {props.children}
+    </div>
+  );
+}
+
+<Card get={routes.stats.bind()} trigger="load" swap="innerHTML">
+  Loading...
+</Card>;
+```
+
+## Pages
 
 `hsxPage()` wraps a render function that returns a **full HTML document** and
 validates it for semantic cleanliness:
@@ -475,7 +421,7 @@ The rendered page starts with `<!DOCTYPE html>`. A plain `render()` does not add
 it.
 
 ```tsx
-import { hsxComponent, hsxPage } from "jsr:@srdjan/hsx";
+import { hsxComponent, hsxPage } from "@srdjan/hsx";
 
 const Stats = hsxComponent("/stats", {
   handler: () => ({ total: 42 }),
@@ -503,338 +449,350 @@ export const Page = hsxPage(() => (
   </html>
 ));
 
-// Usage: render(<Page.Component />) or Page.render();
+Deno.serve(() => Page.render());
 ```
 
 Violations throw descriptive errors (e.g., "Semantic element <section> cannot
 have a class").
 
----
+`<Page.Component />` inside `render()` or `renderHtml()` applies the same checks
+and script rules as `Page.render()`. `hsxPage` accepts `injectHtmx`,
+`injectBus`, and `injectHtmxConfig` as options.
 
-## Low-Level API
-
-You can still use the underlying primitives without `hsxPage` or `hsxComponent`:
-
-- `render()` to return a `Response` for a full document
-- `renderHtml()` to return HTML fragments
-- Manual `route()`/`id()` helpers and your own routing/matching
-
-See `examples/low-level-api/` for a reference that uses direct
-`render`/`renderHtml`, manual HSX attributes, and explicit route handling.
-
----
-
-## Branded IDs
-
-### Creating IDs
-
-Use `id()` to create type-safe element references:
-
-```ts
-import { id } from "jsr:@srdjan/hsx";
-
-const ids = {
-  list: id("todo-list"), // Type: Id<"todo-list">
-  count: id("item-count"), // Type: Id<"item-count">
-  form: id("add-form"), // Type: Id<"add-form">
-};
-
-// The value is "#todo-list", "#item-count", etc.
-```
-
-### Using IDs
-
-Use IDs in both the element and target:
-
-```tsx
-// Define the element
-<ul id="todo-list">...</ul>
-
-// Reference it in target
-<button get="/todos" target={ids.list}>Refresh</button>
-// Renders: <button hx-get="/todos" hx-target="#todo-list">
-```
-
-### Type Safety Benefits
-
-The branded type ensures you can't accidentally use a plain string where an ID
-is expected:
-
-```ts
-const ids = { list: id("todo-list") };
-
-// This works:
-<button target={ids.list}>...</button>
-
-// This also works (string is allowed):
-<button target="#other-element">...</button>
-
-// The benefit: ids.list is typed as Id<"todo-list">,
-// catching typos at compile time
-```
-
-### ID Organization
-
-Organize IDs in a separate file:
-
-```ts
-// ids.ts
-import { id } from "jsr:@srdjan/hsx";
-
-export const ids = {
-  app: id("app"),
-  todoList: id("todo-list"),
-  todoCount: id("todo-count"),
-  filters: id("filters"),
-};
-```
-
----
-
-## HTMX Script Injection
-
-### Auto-Injection Behavior
-
-HSX automatically injects the HTMX script when any HSX attribute is used:
-
-```tsx
-// This triggers injection:
-<button get="/data">Load</button>;
-
-// Rendered HTML includes:
-// <script src="/static/htmx.js"></script>
-```
-
-The script is injected just before `</body>`.
-
-### Manual Control
-
-Force injection even without HSX attributes:
-
-```tsx
-render(<Page />, { injectHtmx: true });
-```
-
-Suppress injection when you bundle HTMX yourself:
-
-```tsx
-render(<Page />, { injectHtmx: false });
-```
-
-### Custom HTMX Path
-
-The injection path is `/static/htmx.js`. If you need a different path, suppress
-auto-injection and add the script manually:
-
-```tsx
-render(<Page />, { injectHtmx: false });
-
-// In your JSX:
-<script src="/my/custom/path/htmx.min.js"></script>;
-```
-
----
-
-## Render Options
+## Rendering
 
 ### `render(node, options?)`
 
 Returns an HTTP `Response`:
 
-```ts
-interface RenderOptions {
-  status?: number; // HTTP status code (default: 200)
-  headers?: HeadersInit; // Additional response headers
-  maxDepth?: number; // Max nesting depth
-  maxNodes?: number; // Max node count
-  injectHtmx?: boolean; // Force/suppress HTMX injection
-  injectBus?: boolean; // Force/suppress client bus injection
-}
-
-// Example:
+```tsx
 render(<Page />, {
-  status: 200,
-  headers: { "X-Custom": "header" },
-  maxDepth: 100,
-  maxNodes: 50000,
+  status: 200, // HTTP status code
+  headers: { "x-custom": "value" }, // additional response headers
+  maxDepth: 100, // maximum nesting depth
+  maxNodes: 50000, // maximum number of nodes
+  injectHtmx: undefined, // true or false forces the choice
+  injectBus: undefined, // the same control for the client bus
 });
 ```
 
 ### `renderHtml(node, options?)`
 
-Returns an HTML string:
+Returns an HTML string. It accepts the last four options of `render()`. Use it
+for a fragment, or to look at the output in a test. Its `onElement` option is a
+function that receives the tag, the props, and the ancestors of each element.
 
-```ts
-interface RenderHtmlOptions {
-  maxDepth?: number;
-  maxNodes?: number;
-  injectHtmx?: boolean;
-  injectBus?: boolean;
+`Fragment`, or `<>...</>`, groups elements without a wrapper element.
+
+`render()` and `renderHtml()` do not add a doctype, and they do not add the
+[response status](#response-status) config. `hsxPage` adds both. The example
+`examples/low-level-api/` uses these functions directly.
+
+### `renderSSE(chunks, options?)`
+
+Sends an async iterable of JSX as Server-Sent Events:
+
+```tsx
+import { renderSSE } from "@srdjan/hsx";
+
+async function* steps() {
+  yield <p>Loading...</p>;
+  yield <Chart data={await fetchData()} />;
 }
 
-const html = renderHtml(<Page />, { maxDepth: 100 });
+Deno.serve(() => renderSSE(steps()));
 ```
 
-### DoS Protection
+For a stream that you write yourself, `encodeSSEFrame()` encodes one frame from
+`event`, `data`, and optional `id` and `retry` values. It rejects invalid event
+names, IDs, and retry values.
 
-Use limits to prevent denial-of-service attacks:
+## Client bus
 
-```ts
-// Prevent deeply nested structures (stack overflow)
-render(<Page />, { maxDepth: 100 });
+The client bus is a small script without `eval`. It receives Server-Sent Events,
+and it connects elements through browser events.
 
-// Prevent extremely large trees (memory exhaustion)
-render(<Page />, { maxNodes: 50000 });
+### Server-Sent Events
+
+HTMX 4 removed SSE from core; it now ships as the `hx-sse.js` extension. HSX
+does not vendor that extension. `sseConnect` and `sseSwap` compile to
+`data-hsx-sse-*` and are driven by the HSX client bus (`/static/hsx-bus.js`),
+which opens the `EventSource` and inserts each frame at the position named by
+the element's `swap`:
+
+```tsx
+<div sseConnect="/stream/42" sseSwap="message" swap="beforeend"></div>;
 ```
 
-Recommended production values:
+The swap must be additive. `outerHTML`, `outerMorph`, `outerSync`, and `delete`
+all detach the element the stream is bound to, so the connection would close
+after the first frame; HSX rejects that combination at render time rather than
+truncating the stream silently.
 
-- `maxDepth: 100` - Sufficient for any reasonable HTML
-- `maxNodes: 50000` - Allows large pages without abuse
+Frames may carry `swapOob` elements. HTMX runs its own out-of-band pipeline only
+on responses it fetched, so the bus applies them: an out-of-band element is
+taken out of the frame and applied to the wider page before the rest is swapped
+into the panel.
 
----
+Producers must announce the end of the stream. `renderSSE` sends a final
+`hsx-sse-close` frame automatically; a hand-rolled producer must send one too,
+because a browser `EventSource` reconnects whenever the server closes the
+stream. When the SSE element arrives by a later swap rather than in the first
+render, force the runtime in with `hsxPage(..., { injectBus: true })`.
+`Page.render()` and a page mounted as `<Page.Component />` both carry the same
+`PageRenderable` policies, including script injection and structural validation.
 
-## HSX Widgets
+### Client events
 
-The `@srdjan/hsx-widgets` package lets you define a unit of UI with validated
-props and its own styles, and serve it as an HSX route.
+Elements can react to each other without a request to the server:
 
-### Installation
+| HSX Attribute | Output             | Notes                                                                        |
+| ------------- | ------------------ | ---------------------------------------------------------------------------- |
+| `emit`        | `data-hsx-emit`    | Event to publish. The default trigger is click, submit, or change by element |
+| `emitDetail`  | `data-hsx-detail`  | JSON payload. A form control adds its current `value`                        |
+| `busTrigger`  | `data-hsx-trigger` | Another DOM event that publishes, such as `dblclick`                         |
+| `on`          | `data-hsx-on`      | Event to listen for                                                          |
+| `act`         | `data-hsx-act`     | Action to run; separate several actions with `;`                             |
+
+```tsx
+import { event } from "@srdjan/hsx";
+
+const todoChanged = event<{ id: number }>("todo:changed");
+
+<button emit={todoChanged} emitDetail={{ id: 7 }}>Update</button>;
+<output on={todoChanged} act="set-text $detail.id"></output>;
+```
+
+| Action                                                | Effect                                                                                   |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `toggle-class`, `add-class`, `remove-class` `<class>` | Change one class                                                                         |
+| `set-attr <name>=<value>`, `remove-attr <name>`       | Change one attribute                                                                     |
+| `set-text <text>`                                     | Set the text content                                                                     |
+| `show`, `hide`                                        | Remove or add the `hsx-hidden` class; `show` also removes `hidden`                       |
+| `remove`                                              | Remove the element                                                                       |
+| `clone-template #<id> into <selector>`                | Copy a `<template>` to the end of the selected element; add `as prepend` to put it first |
+
+An action runs on the element that has `on`. End the action with `on <selector>`
+to change other elements. `$detail.<key>` reads one payload value in `set-text`
+and `set-attr`. A cloned element with `data-hsx-ttl="<ms>"` is removed after
+that time.
+
+`hide` only adds a class, so your stylesheet needs this rule:
+`.hsx-hidden { display: none; }`.
+
+The bus publishes on `<body>`, so an HTMX element can react with
+`trigger="todo:changed from:body"`. `<HsxBus root="#app" debug />` in `<head>`
+changes the root element and logs each event.
+
+## Styles
+
+`@srdjan/hsx-styles` is an optional stylesheet: the Auras elements and a small
+HSX layer.
+
+```tsx
+import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
+
+// In the server. The path is /static/hsx.css.
+if (url.pathname === HSX_STYLES_PATH) {
+  return new Response(hsxStyles, {
+    headers: { "content-type": "text/css; charset=utf-8" },
+  });
+}
+
+// In the page <head>
+<link rel="stylesheet" href={HSX_STYLES_PATH} />;
+```
+
+The package needs no read permission, because its CSS is part of the module
+graph.
+
+- Layout via data attributes:
+  `data-layout="row|col|stack|cluster|grid|container"`, `data-gap`,
+  `data-align`, `data-justify`, `data-grid-min`
+- Surfaces via attributes: `data-surface="card"` and `data-surface="notice"`
+- Button variants via `data-variant="solid|soft|ghost"`
+- Theme controls via `data-theme="dark"`, `data-contrast="more"`, and
+  `data-motion="reduce"`
+
+**Customization:** Override CSS variables in your page:
+
+```tsx
+<style>
+  {`:root { --primary: #10b981; --bg: #f0fdf4; --border: #a7f3d0; }`}
+</style>;
+```
+
+Core tokens include `--primary`, `--primary-hover`, `--primary-subtle`, `--bg`,
+`--surface`, `--surface-raised`, `--border`, `--text`, `--text-muted`, spacing
+(`--space-*`), radius (`--radius-*`), typography (`--font-display`, `--text-*`,
+`--leading-*`), shadows (`--shadow-*`), and layout tokens such as
+`--container-max`.
+
+## Widgets
+
+A widget from `@srdjan/hsx-widgets` is a unit of UI with validated props, its
+own styles, and a pure render function. You can serve it as an HSX route, or
+give it to an AI model through a [catalog](#generative-ui).
 
 ```bash
 deno add jsr:@srdjan/hsx-widgets
 ```
 
-### Defining a Widget
-
-A widget is a typed record with validation, styles, a pure render function, and
-optional data loading:
+### Define a widget
 
 ```tsx
-import type { Widget } from "jsr:@srdjan/hsx-widgets";
-import { fail, ok } from "jsr:@srdjan/hsx-widgets";
+import type { Widget } from "@srdjan/hsx-widgets";
+import { fail, ok } from "@srdjan/hsx-widgets";
 
-type GreetingProps = { readonly name: string; readonly message: string };
+type GreetingProps = {
+  readonly name: string;
+  readonly message: string;
+};
 
 export const greetingWidget: Widget<GreetingProps> = {
   tag: "hsx-greeting",
+
   props: {
     validate(raw) {
+      if (typeof raw !== "object" || raw === null) {
+        return fail({ tag: "validation_error", message: "Expected object" });
+      }
       const obj = raw as Record<string, unknown>;
-      if (typeof obj.name !== "string") {
+      if (typeof obj.name !== "string" || obj.name.length === 0) {
         return fail({
           tag: "validation_error",
-          message: "Name required",
+          message: "Name is required",
           field: "name",
         });
       }
-      return ok({ name: obj.name, message: String(obj.message ?? "") });
+      if (typeof obj.message !== "string") {
+        return fail({
+          tag: "validation_error",
+          message: "Message must be a string",
+          field: "message",
+        });
+      }
+      return ok({ name: obj.name, message: obj.message });
     },
   },
-  styles: `.hsx-greeting { font-family: system-ui; padding: 1rem; }`,
-  render: (props) => (
-    <div class="hsx-greeting">
-      <h2>{props.name}</h2>
-      <p>{props.message}</p>
-    </div>
-  ),
-  load: async (params) => {
-    if (!params.name) {
-      return fail({ tag: "load_error", message: "Missing name" });
-    }
-    return ok({ name: params.name, message: `Hello, ${params.name}!` });
+
+  styles:
+    `.hsx-greeting { font-family: system-ui, sans-serif; padding: 1rem; }`,
+
+  render(props) {
+    return (
+      <div class="hsx-greeting">
+        <h2>{props.name}</h2>
+        <p>{props.message}</p>
+      </div>
+    );
   },
+
+  load: async (params) => {
+    const name = params.name;
+    if (!name) {
+      return fail({ tag: "load_error", message: "Missing name parameter" });
+    }
+    return ok({ name, message: `Hello, ${name}!` });
+  },
+
+  // Optional: Declarative Shadow DOM
+  shadow: "open", // "open" | "closed" | "none" (default: none)
 };
 ```
 
-### SSR: Serving Through HSX Routes
-
-Use `widgetToHsxComponent()` to bridge a widget into an HSX route. The adapter
-handles props validation, data loading, scoped style injection, and error
-responses:
+### Serve it as a route
 
 ```tsx
-import { widgetToHsxComponent } from "jsr:@srdjan/hsx-widgets/ssr";
+import { widgetToHsxComponent } from "@srdjan/hsx-widgets/ssr";
 
 const GreetingRoute = widgetToHsxComponent(greetingWidget, {
   path: "/widgets/greeting/:name",
 });
 
-// In your server:
 if (GreetingRoute.match(url.pathname)) return GreetingRoute.handle(req);
 ```
 
-Invalid widget props return `400` from the SSR adapter, while loader and render
-failures return generic `500` responses through `hsxComponent`.
+If the widget has `load()`, the route calls it with the path parameters.
+Otherwise it validates the path and query parameters. Invalid props give a `400`
+response. A failure in the loader or the render function gives a generic `500`
+response.
 
-### Declarative Shadow DOM
+### Hoist the styles
 
-Widgets can render inside a Declarative Shadow DOM for style isolation. Set
-`shadow: "open"` or `shadow: "closed"` on the widget definition:
-
-```tsx
-const myWidget: Widget<MyProps> = {
-  tag: "hsx-example",
-  shadow: "open",
-  // ...
-};
-```
-
-The SSR adapter wraps content in `<template shadowrootmode="...">` inside the
-custom element tag. Styles go inside the shadow root automatically.
-
-### Style Hoisting for hsxPage
-
-When using `hsxPage`, you can hoist widget styles into `<head>` instead of
-inlining them in each widget wrapper:
+By default, each widget carries its own `<style>`. To put the styles in `<head>`
+once, use `hoistStyles` and `WidgetStyles`:
 
 ```tsx
-import { widgetToHsxComponent } from "jsr:@srdjan/hsx-widgets/ssr";
-import { WidgetStyles } from "jsr:@srdjan/hsx-widgets/styles";
+import { widgetToHsxComponent } from "@srdjan/hsx-widgets/ssr";
+import { WidgetStyles } from "@srdjan/hsx-widgets/styles";
 
 const GreetingRoute = widgetToHsxComponent(greetingWidget, {
   path: "/widgets/greeting/:name",
   hoistStyles: true,
 });
 
-// In your page <head>:
-<WidgetStyles widgets={[greetingWidget]} />;
+const page = (
+  <html>
+    <head>
+      <title>Widget Page</title>
+      <WidgetStyles widgets={[greetingWidget]} />
+    </head>
+    <body>{/* content */}</body>
+  </html>
+);
 ```
 
-For the full widget guide including the build pipeline, see
-[WIDGETS.md](WIDGETS.md).
+`collectWidgetStyles(widgets)` returns the same CSS as a string.
 
----
+### Shadow DOM
+
+Set `shadow: "open"` or `shadow: "closed"` to isolate the styles in a
+Declarative Shadow DOM. The wrapper is then the custom element tag, and the
+content is in a `<template>` that the browser changes to a shadow root:
+
+```html
+<hsx-example data-widget="hsx-example">
+  <template shadowrootmode="open">
+    <style>
+    .example {
+      color: blue;
+    }
+    </style>
+    <div class="example">Hello</div>
+  </template>
+</hsx-example>
+```
+
+The styles always stay in the shadow root, so `hoistStyles` has no effect here.
+Without `shadow`, the wrapper is `<div data-widget="hsx-example">`.
 
 ## Generative UI
 
-`@srdjan/hsx-genui` lets an AI model render UI in your app: the model picks from
-a catalog of pre-registered widgets via tool calling, and each rendered widget
-streams to the browser over SSE. The model can invoke only widgets you register
-with `createCatalog()`. The package has no raw-content widget or implicit tool.
-
-### Installation
+With `@srdjan/hsx-genui`, an AI model selects widgets from your catalog. The
+server renders each one and streams it to the browser. The model can use only
+the widgets that you register: there is no tool for raw HTML.
 
 ```bash
 deno add jsr:@srdjan/hsx-genui jsr:@srdjan/hsx-widgets
 ```
 
-### Catalog: Widgets as AI Tools
+### Catalog
 
 Extend a widget with AI metadata to make it selectable. `GenUIWidget<P>` adds a
 `description`, a JSON Schema for the props, optional few-shot `examples`, and a
 `category`:
 
 ```tsx
-import { createCatalog, type GenUIWidget } from "jsr:@srdjan/hsx-widgets";
+import { createCatalog, type GenUIWidget } from "@srdjan/hsx-widgets";
 
 const weatherWidget: GenUIWidget<WeatherProps> = {
   ...baseWidget, // a regular Widget<WeatherProps>
   description: "Show current weather for a city.",
   schema: {
     type: "object",
-    properties: { city: { type: "string" } },
-    required: ["city"],
+    properties: { city: { type: "string" }, temp: { type: "string" } },
+    required: ["city", "temp"],
   },
   category: "display",
 };
@@ -847,18 +805,16 @@ renders tool calls back to HTML (`catalog.render(tag, props)`), running the
 widget's own `validate()` on the model-supplied props. It does not call the
 widget's `load()`, so the schema must name every prop that `render` needs.
 
-### The Handler
+### Handler
 
-`createGenUIHandler()` exposes
-`handleTurn({ turnId, message, history,
-sourceRequest })`. It sends the supplied
-history and tool definitions to the provider, renders tool calls through the
-catalog, and emits a typed stream of frames, transcript entries, and one
-terminal event.
+`createGenUIHandler()` exposes `handleTurn()`, which receives `turnId`,
+`message`, `history`, and `sourceRequest`. It sends the history and the tool
+definitions to the provider, renders tool calls through the catalog, and emits a
+typed stream of frames, transcript entries, and one terminal event.
 
 ```tsx
-import { createGenUIHandler } from "jsr:@srdjan/hsx-genui";
-import { claudeProvider } from "jsr:@srdjan/hsx-genui/claude";
+import { createGenUIHandler } from "@srdjan/hsx-genui";
+import { claudeProvider } from "@srdjan/hsx-genui/claude";
 
 const handler = createGenUIHandler({
   catalog,
@@ -884,17 +840,17 @@ SDK. It reads `ANTHROPIC_API_KEY` from the environment unless you pass `apiKey`;
 `model` defaults to `claude-sonnet-4-6` and `maxTokens` to `4096`. Implement the
 same interface to plug in another model.
 
-### Pre-Built Chat Routes
+### Chat routes
 
 `createGenUIRoutes()` wires the chat interface: HTMX posts the message, and the
-HSX client bus holds the SSE connection that streams the reply back. Serve the
-bus at `/static/hsx-bus.js` alongside HTMX.
+HSX client bus holds the SSE connection that streams the reply back. Serve both
+[browser files](#serve-the-browser-files).
 
 ```tsx
 import {
   createGenUIRoutes,
   createInMemoryConversationRepository,
-} from "jsr:@srdjan/hsx-genui";
+} from "@srdjan/hsx-genui";
 
 const repository = createInMemoryConversationRepository();
 const { page, send, stream } = createGenUIRoutes({
@@ -957,9 +913,26 @@ return HTTP 400. An individual frame larger than `replayMaxBytes` fails the
 turn. If a resumable EventSource closes instead of entering its retry state, the
 bus marks the stream as failed and shows a generic refresh-to-recover message.
 
----
+### Design guidelines
 
-## Agent-Operable Apps
+Include AI-readable design constraints in the system prompt:
+
+```ts
+import { createDesignGuidelines, formatForAI } from "@srdjan/hsx-widgets";
+
+const guidelines = createDesignGuidelines({
+  colors: "Use indigo accent. All colors via CSS custom properties.",
+});
+
+const handler = createGenUIHandler({
+  catalog,
+  provider,
+  systemPrompt: formatForAI(guidelines),
+  includeGuidelines: false, // we provided our own
+});
+```
+
+## Agent-operable apps
 
 Where GenUI renders inert display widgets, `@srdjan/hsx-agent` lets an AI drive
 your application's real endpoints. A component that declares both `describe` and
@@ -975,7 +948,7 @@ deno add jsr:@srdjan/hsx-agent jsr:@srdjan/hsx-genui
 
 The agent reuses the `AIProvider` port and chat routes from `hsx-genui`.
 
-### Declaring Agent-Callable Components
+### Declare a component as a tool
 
 ```tsx
 const AddTodo = hsxComponent("/todos", {
@@ -1006,12 +979,12 @@ Components without both fields stay invisible to agents.
 Tool names derive from the method and path (`POST /todos` becomes `post_todos`);
 set `agentName` to override.
 
-### Running the Agent
+### Run the agent
 
 ```tsx
-import { createAppAgent, toRequest } from "jsr:@srdjan/hsx-agent";
-import type { AgentToolInvoker } from "jsr:@srdjan/hsx-agent";
-import { claudeProvider } from "jsr:@srdjan/hsx-genui/claude";
+import { createAppAgent, toRequest } from "@srdjan/hsx-agent";
+import type { AgentToolInvoker } from "@srdjan/hsx-agent";
+import { claudeProvider } from "@srdjan/hsx-genui/claude";
 
 const invokeTool: AgentToolInvoker = ({ args, component, sourceRequest }) =>
   component.handle(toRequest(component, args, sourceRequest));
@@ -1044,9 +1017,7 @@ For custom integrations, `createAgentRegistry(components)` provides the same
 tool discovery and JSON Schema validation, while
 `toRequest(component, args, sourceRequest)` builds the component request.
 
----
-
-## MCP Server
+## MCP server
 
 `@srdjan/hsx-mcp` serves the same agent-callable components to clients outside
 your app. `createMcpHandler()` mounts a Model Context Protocol endpoint into
@@ -1060,12 +1031,12 @@ on the server: the connecting client brings its own model.
 deno add jsr:@srdjan/hsx-mcp
 ```
 
-### Mounting the Endpoint
+### Mount the endpoint
 
 ```tsx
-import { createMcpHandler } from "jsr:@srdjan/hsx-mcp";
-import { toRequest } from "jsr:@srdjan/hsx-agent";
-import type { AgentToolInvoker } from "jsr:@srdjan/hsx-agent";
+import { createMcpHandler } from "@srdjan/hsx-mcp";
+import { toRequest } from "@srdjan/hsx-agent";
+import type { AgentToolInvoker } from "@srdjan/hsx-agent";
 
 const invokeTool: AgentToolInvoker = ({ args, component, sourceRequest }) =>
   component.handle(toRequest(component, args, sourceRequest));
@@ -1126,12 +1097,12 @@ requests without an `Origin` header (MCP CLIs) pass. Without `bearerToken` or
 `authorize`, a same-origin browser request passes only on a loopback host such
 as `localhost`. For any other host, list the origin in `allowedOrigins`.
 
-### Manifest Resource
+### Manifest resource
 
 Pass a lens manifest to expose the app's hypermedia contract as an MCP resource:
 
 ```tsx
-import { createHsxManifest } from "jsr:@srdjan/hsx-lens";
+import { createHsxManifest } from "@srdjan/hsx-lens";
 
 const mcp = createMcpHandler({
   components: todoComponents,
@@ -1147,7 +1118,7 @@ const mcp = createMcpHandler({
 Clients then read `hsx://manifest` (JSON) to see pages, components,
 interactions, targets, and tools before calling anything.
 
-### Protocol Notes
+### Protocol
 
 The endpoint speaks stateless MCP Streamable HTTP: a single POST endpoint, plain
 JSON responses, no sessions, and no SDK dependency. GET returns `405` because
@@ -1157,8 +1128,6 @@ header defaults to `2025-03-26`. Invalid or unsupported headers return HTTP 400
 before JSON-RPC dispatch and invoke no tool effects. Initialize negotiation
 still echoes a supported requested version or selects the newest supported
 version.
-
----
 
 ## HSX Lens
 
@@ -1176,7 +1145,7 @@ deno add jsr:@srdjan/hsx-lens
 Mount it explicitly in development:
 
 ```tsx
-import { createHsxLens } from "jsr:@srdjan/hsx-lens";
+import { createHsxLens } from "@srdjan/hsx-lens";
 
 const lens = createHsxLens({
   appName: "Todos",
@@ -1197,197 +1166,41 @@ Open `/__hsx` for the HTML workbench or `/__hsx/manifest.json` for the manifest.
 Lens does not call component handlers; pass one page sample for each state you
 want inspected.
 
----
+## Security
 
-## Best Practices
-
-### Organize Routes and IDs
-
-Keep routes and IDs in separate files:
-
-```
-src/
-  routes.ts   # All route definitions
-  ids.ts      # All ID definitions
-  components/ # Your components
-```
-
-### Use Type-Safe Routes
-
-Avoid hardcoding URLs:
-
-```tsx
-// Bad:
-<button get="/users/123">View</button>
-
-// Good:
-<button get={routes.users.detail.bind({ id: 123 })}>View</button>
-```
-
-### Partial Updates
-
-Design endpoints to return HTML fragments:
-
-```tsx
-// Full page endpoint
-app.get("/", () => render(<FullPage />));
-
-// Partial update endpoint
-app.get("/todos", () => renderHtml(<TodoList todos={todos} />));
-```
-
-### Security Guidelines
-
-1. **Never pass user input to script/style tags:**
-   ```tsx
-   // DANGEROUS:
-   <script>{userInput}</script>
-
-   // Safe - these are escaped:
-   <div>{userInput}</div>
-   ```
-
-   HSX rejects inline `on*` event-handler attributes. Other attribute values,
-   including URLs and `srcdoc`, are application-owned inputs. Validate or map
-   untrusted values before passing them to JSX attributes.
-
-2. **Validate all route parameters:**
-   ```ts
-   const id = parseInt(params.id);
-   if (isNaN(id)) return new Response("Invalid ID", { status: 400 });
-   ```
-
-3. **Use DoS protection in production:**
-   ```ts
-   render(<Page />, { maxDepth: 100, maxNodes: 50000 });
-   ```
-
-### Performance Tips
-
-1. **Keep components simple** - HSX is SSR-only, so every request renders fresh
-2. **Use partial updates** - Return only the HTML that changed
-3. **Use HTMX triggers** - Apply `delay:` and `throttle:` modifiers
-
-### Styling with `@srdjan/hsx-styles` (optional)
-
-- Importing the package needs no Deno filesystem read permission; its CSS files
-  are text modules in the package graph.
-- Serve `hsxStyles` and add `<link rel="stylesheet" href={HSX_STYLES_PATH}>` in
-  your page `<head>`.
-- Use Auras-style layout attributes such as
-  `data-layout="stack|cluster|grid|container"`, plus `data-gap`, `data-align`,
-  and `data-grid-min`.
-- Use `data-surface="card"` for ready-made panels and
-  `data-variant="solid|soft|ghost"` for buttons.
-- Customize via Auras tokens like `--primary`, `--bg`, `--surface`, `--border`,
-  `--text`, `--text-muted`, `--font-display`, and the `--text-*` scale.
-- Force dark mode with `data-theme="dark"` on `<html>` when needed.
-
----
-
-## Examples Index
-
-| Example         | Command                             | File                                  |
-| --------------- | ----------------------------------- | ------------------------------------- |
-| Todos           | `deno task example:todos`           | `examples/todos/server.tsx`           |
-| Active Search   | `deno task example:active-search`   | `examples/active-search/server.tsx`   |
-| Lazy Loading    | `deno task example:lazy-loading`    | `examples/lazy-loading/server.tsx`    |
-| Form Validation | `deno task example:form-validation` | `examples/form-validation/server.tsx` |
-| Polling         | `deno task example:polling`         | `examples/polling/server.tsx`         |
-| Auras Showcase  | `deno task example:auras-showcase`  | `examples/auras-showcase/server.tsx`  |
-| Tabs & Modal    | `deno task example:tabs-modal`      | `examples/tabs-modal/server.tsx`      |
-| HSX Components  | `deno task example:hsx-components`  | `examples/hsx-components/server.tsx`  |
-| HSX Page        | `deno task example:hsx-page`        | `examples/hsx-page/server.tsx`        |
-| Low-Level API   | `deno task example:low-level-api`   | `examples/low-level-api/server.tsx`   |
-| HSX Widget      | `deno task example:hsx-widget`      | `examples/hsx-widget/server.tsx`      |
-| ATS             | `deno task example:ats`             | `examples/ats/server.tsx`             |
-| Event Bus       | `deno task example:event-bus`       | `examples/event-bus/server.tsx`       |
-| Todos Copilot   | `deno task example:todos-copilot`   | `examples/todos-copilot/server.tsx`   |
-
-For the HSX Widgets demo, build assets once before starting the server:
-
-```bash
-deno task example:hsx-widget
-```
-
-More detail: `examples/README.md` and `docs/WIDGETS.md`.
+- **Escaping.** HSX escapes text and attribute values, and it rejects inline
+  `on*` attributes.
+- **Raw elements.** HSX does not escape the content of `<script>` and `<style>`.
+  Never put user input there.
+- **URLs.** Your application owns the values of attributes such as `href`,
+  `src`, and `srcdoc`. Validate untrusted values first.
+- **Route parameters.** `match()` returns strings from the URL. Validate them in
+  the handler.
+- **Large trees.** HSX has no default limits. If user data controls the size of
+  a page, set `maxDepth` and `maxNodes`.
+- **MCP and AI tools.** They change real application state. Put your
+  authorization in `invokeTool`, and never expose `/mcp` without `authorize` or
+  `bearerToken`.
+- **Lens.** Mount it only in development.
 
 ## Troubleshooting
 
-### Common Errors
+**"Manual hx-\* props are disallowed"** - Use the HSX name: `get`, not `hx-get`.
 
-**"Manual hx-\* props are disallowed"**
+**"Maximum render depth exceeded" or "Maximum node count exceeded"** - A
+component probably renders itself without an end, or a list is too large. If the
+page is correct, increase the limit.
 
-HSX throws if you use `hx-*` attributes directly:
+**Nothing happens on a click** - Check that your server returns
+`/static/htmx.js` with status 200. For events and streams, check
+`/static/hsx-bus.js` too. Mount `<HtmxConfig logAll />` in `<head>` to log each
+HTMX event.
 
-```tsx
-// Error:
-<button hx-get="/data">Load</button>
+**A stream shows nothing** - If the element with `sseConnect` arrives after the
+first render, set `injectBus: true` on the page.
 
-// Fix - use HSX attribute:
-<button get="/data">Load</button>
-```
+**An error response does not appear** - `hsxPage` stops HTMX from showing `4xx`
+and `5xx` responses. See [Response status](#response-status).
 
-**"Maximum render depth exceeded"**
-
-You have infinite recursion or very deep nesting:
-
-```tsx
-// Check for infinite loops:
-function Bad() {
-  return <Bad />; // Infinite recursion!
-}
-
-// Or increase the limit if legitimately needed:
-render(<Page />, { maxDepth: 200 });
-```
-
-**"Maximum node count exceeded"**
-
-You're rendering too many elements:
-
-```tsx
-// Check for accidental large arrays
-// Or increase the limit:
-render(<Page />, { maxNodes: 100000 });
-```
-
-**HTMX not working**
-
-1. Check that you're serving `/static/htmx.js`
-2. Verify the HTMX file exists at `./vendor/htmx/htmx.js`
-3. Check browser console for 404 errors
-
-### TypeScript Errors
-
-**"Property 'get' does not exist on type..."**
-
-Ensure your deno.json has the correct JSX configuration:
-
-```jsonc
-{
-  "compilerOptions": {
-    "jsx": "react-jsx",
-    "jsxImportSource": "hsx"
-  }
-}
-```
-
-**Route parameter type mismatch**
-
-Ensure your params match the path:
-
-```ts
-// Path has :id
-const userRoute = route("/users/:id");
-
-// bind() must receive exactly id
-<button get={userRoute.bind({ id: 123 })}>View</button>;
-```
-
-### Debug Tips
-
-1. **Check rendered HTML** - Use `renderHtml()` and log the output
-2. **Verify HTMX loading** - Check Network tab in browser DevTools
-3. **Test endpoints directly** - Curl your endpoints to see raw HTML
-4. **Enable HTMX logging** - Mount `<HtmxConfig logAll />` in `<head>`
+**"Property 'get' does not exist on type..."** - Set `jsx` and `jsxImportSource`
+in `deno.json`. See [Install](#install).

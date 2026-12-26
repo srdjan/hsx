@@ -14,7 +14,7 @@ resolution_type: dependency_update
 related_components:
   - vendor/htmx/htmx.js
   - vendor/htmx/htmx.d.ts
-  - docs/HTMX_INTEGRATION.md
+  - docs/USER_GUIDE.md
   - examples/active-search
 tags:
   - htmx
@@ -191,4 +191,4 @@ user-visible browser flow before accepting the update.
 ## Related
 
 - [HTMX v4 beta4 upgrade and indicator alias plan](../../plans/2026-06-08-htmx-v4-upgrade-and-indicator-alias.md)
-- [HTMX integration guide](../../HTMX_INTEGRATION.md)
+- [User guide](../../USER_GUIDE.md)
