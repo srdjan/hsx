@@ -85,6 +85,17 @@ async function withExample(
   }
 }
 
+/** Advances the fake browser clock until the assertion holds. */
+async function advanceUntil(
+  page: Page,
+  assertion: () => Promise<void>,
+): Promise<void> {
+  await expect(async () => {
+    await page.clock.runFor(1000);
+    await assertion();
+  }).toPass({ timeout: 10_000 });
+}
+
 // =============================================================================
 // Tests
 // =============================================================================
@@ -294,4 +305,31 @@ Deno.test("low-level-api: the buttons load content", () =>
 
     await expect(page.getByText(/dark mode|10 kinds|undocumented feature/))
       .toBeVisible();
+  }));
+
+Deno.test("polling: both panels keep updating and the process completes", () =>
+  withExample("polling", async (page, url) => {
+    await page.clock.install();
+    await page.goto(url);
+    const requests = page.getByText("Requests", { exact: true }).locator("..");
+    const first = String(await requests.textContent());
+    await advanceUntil(
+      page,
+      () => expect(requests).not.toHaveText(first, { timeout: 100 }),
+    );
+    const second = String(await requests.textContent());
+    await advanceUntil(
+      page,
+      () => expect(requests).not.toHaveText(second, { timeout: 100 }),
+    );
+    await advanceUntil(
+      page,
+      () =>
+        expect(page.getByRole("listitem").nth(1)).toBeVisible({ timeout: 100 }),
+    );
+
+    await advanceUntil(
+      page,
+      () => expect(page.getByText("Complete!")).toBeVisible({ timeout: 100 }),
+    );
   }));
