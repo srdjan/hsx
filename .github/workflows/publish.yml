@@ -29,6 +29,9 @@ jobs:
         with:
           deno-version: v2.x
 
+      - name: Get the lint plugin
+        run: git clone --depth 1 https://github.com/srdjan/light-fp-lint ../light-fp-lint
+
       - name: Release checks
         run: deno task release:check
         env:
