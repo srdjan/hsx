@@ -2,10 +2,7 @@
 
 This guide documents the current widget workflow in this repository.
 
-HSX Widgets lets you define a `Widget<P>` once and use it in two places:
-
-- SSR: render through HSX routes
-- Embed: serve an iframe shell that loads a compiled client bundle
+HSX Widgets lets you define a `Widget<P>` once and serve it as an HSX route.
 
 ## Files To Start With
 
@@ -13,10 +10,8 @@ HSX Widgets lets you define a `Widget<P>` once and use it in two places:
   definition
 - `packages/hsx-widgets/examples/status-widget.tsx` - query-driven status widget
   example
-- `examples/hsx-widget/server.tsx` - runnable SSR + embed example server
+- `examples/hsx-widget/server.tsx` - runnable example server
 - `packages/hsx-widgets/ssr-adapter.ts` - `widgetToHsxComponent()` bridge
-- `packages/hsx-widgets/embed/embed-handler.ts` - embed shell handler
-- `packages/hsx-widgets/embed/snippet.ts` - host page snippet loader
 
 ## 1. Define A Widget
 
@@ -79,9 +74,8 @@ export const greetingWidget: Widget<GreetingProps> = {
     return ok({ name, message: `Hello, ${name}!` });
   },
 
-  // Optional: Declarative Shadow DOM and observed attributes
+  // Optional: Declarative Shadow DOM
   shadow: "open", // "open" | "closed" | "none" (default: none)
-  observed: ["name", "message"], // attributes to observe for client-side reactivity
 };
 ```
 
@@ -107,73 +101,11 @@ The SSR adapter returns `400` when widget props fail validation and generic
 Try it with:
 
 ```bash
-deno task build:hsx-widgets
 deno task example:hsx-widget
 # then open /widgets/greeting/World and /widgets/status/Build%20Healthy?tone=ok
 ```
 
-## 3. Serve Embed Shells For Iframes
-
-The repo example uses `createEmbedHandler()` to serve `/embed/:tag` HTML shells.
-The function is not on the published package yet, so the import below is a file
-path rather than a `jsr:` specifier.
-
-```tsx
-import { createEmbedHandler } from "../../packages/hsx-widgets/embed/embed-handler.ts";
-import type { EmbeddableWidget } from "../../packages/hsx-widgets/embed/embed-handler.ts";
-
-const widgets = new Map<string, EmbeddableWidget>([
-  ["hsx-greeting", greetingWidget],
-  ["hsx-status", statusWidget],
-]);
-
-const embedHandler = createEmbedHandler(widgets, {
-  basePath: "/embed",
-  bundlePath: "/static/hsx",
-});
-
-const res = embedHandler(req);
-if (res) return res;
-```
-
-Each shell includes script URLs like `/static/hsx/hsx-greeting.js` and
-`/static/hsx/hsx-status.js`.
-
-## 4. Build Embed Assets
-
-Build both the widget bundle and the host snippet:
-
-```bash
-deno task build:hsx-widgets
-```
-
-By default this writes assets into `dist/hsx/` for both example widgets:
-
-- `dist/hsx/hsx-greeting.js`
-- `dist/hsx/hsx-status.js`
-- `dist/hsx/snippet.js`
-
-The example server (`examples/hsx-widget/server.tsx`) serves these files from
-`/static/hsx/*`.
-
-## 5. Host Page Integration
-
-On a third-party page, use a placeholder plus snippet script:
-
-```html
-<div
-  data-hsx-uri="https://yoursite.com/embed/hsx-greeting?name=World&message=Hi!"
-></div>
-<div
-  data-hsx-uri="https://yoursite.com/embed/hsx-status?label=Build%20Healthy&tone=ok"
-></div>
-<script src="https://yoursite.com/static/hsx/snippet.js"></script>
-```
-
-The snippet replaces the placeholder with an iframe and listens for resize
-messages.
-
-## 6. Optional Style Hoisting For `hsxPage`
+## 3. Optional Style Hoisting For `hsxPage`
 
 If you need styles in `<head>` (instead of inline in each widget wrapper), use
 `hoistStyles` and `WidgetStyles`.
@@ -198,7 +130,7 @@ const page = (
 );
 ```
 
-## 7. Declarative Shadow DOM (SSR)
+## 4. Declarative Shadow DOM (SSR)
 
 Widgets can render inside a Declarative Shadow DOM by setting the `shadow`
 field. This is useful for style isolation: the widget's CSS cannot leak into the
@@ -260,9 +192,6 @@ upgrades this to a real shadow root on parse.
 
 1. Define widgets (`packages/hsx-widgets/examples/greeting-widget.tsx` and
    `packages/hsx-widgets/examples/status-widget.tsx` as references).
-2. Build assets: `deno task build:hsx-widgets`.
-3. Run demo server: `deno task example:hsx-widget`.
-4. Test SSR routes: `/widgets/greeting/World` and
+2. Run demo server: `deno task example:hsx-widget`.
+3. Test the routes: `/widgets/greeting/World` and
    `/widgets/status/Build%20Healthy?tone=ok`.
-5. Test embed shells: `/embed/hsx-greeting?name=World&message=Hi!` and
-   `/embed/hsx-status?label=Build%20Healthy&tone=ok`.

@@ -696,9 +696,8 @@ Recommended production values:
 
 ## HSX Widgets
 
-The `@srdjan/hsx-widgets` package lets you define a widget once and use it in
-two places: SSR (rendered through HSX routes) and embeddable iframe shells for
-third-party pages.
+The `@srdjan/hsx-widgets` package lets you define a unit of UI with validated
+props and its own styles, and serve it as an HSX route.
 
 ### Installation
 
@@ -767,37 +766,6 @@ if (GreetingRoute.match(url.pathname)) return GreetingRoute.handle(req);
 
 Invalid widget props return `400` from the SSR adapter, while loader and render
 failures return generic `500` responses through `hsxComponent`.
-
-### Embed: Iframe Shells for Third-Party Pages
-
-Use `createEmbedHandler()` to serve `/embed/:tag` HTML shells:
-
-`createEmbedHandler` is not published yet: `@srdjan/hsx-widgets` declares only
-`.`, `./ssr`, and `./styles`, and JSR refuses any subpath a package does not
-declare. Inside this repository, reach it by file path the way
-`examples/hsx-widget/server.tsx` does:
-
-```tsx
-import { createEmbedHandler } from "../../packages/hsx-widgets/embed/embed-handler.ts";
-
-const widgets = new Map([["hsx-greeting", greetingWidget]]);
-const embedHandler = createEmbedHandler(widgets, {
-  basePath: "/embed",
-  bundlePath: "/static/hsx",
-});
-
-const res = embedHandler(req);
-if (res) return res;
-```
-
-On a host page, use the snippet loader:
-
-```html
-<div
-  data-hsx-uri="https://yoursite.com/embed/hsx-greeting?name=World&message=Hi!"
-></div>
-<script src="https://yoursite.com/static/hsx/snippet.js"></script>
-```
 
 ### Declarative Shadow DOM
 
@@ -1339,7 +1307,6 @@ app.get("/todos", () => renderHtml(<TodoList todos={todos} />));
 For the HSX Widgets demo, build assets once before starting the server:
 
 ```bash
-deno task build:hsx-widgets
 deno task example:hsx-widget
 ```
 

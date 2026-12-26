@@ -22,28 +22,10 @@ deno task example:<name>
 | HSX Components  | `deno task example:hsx-components`  | `examples/hsx-components/server.tsx`  | Co-located route/handler/render with `hsxComponent`           |
 | HSX Page        | `deno task example:hsx-page`        | `examples/hsx-page/server.tsx`        | Full-document guardrails with `hsxPage`                       |
 | Low-Level API   | `deno task example:low-level-api`   | `examples/low-level-api/server.tsx`   | Direct `render` / `renderHtml` and manual routing             |
-| HSX Widget      | `deno task example:hsx-widget`      | `examples/hsx-widget/server.tsx`      | Two widgets across SSR routes + iframe embed shells           |
+| HSX Widget      | `deno task example:hsx-widget`      | `examples/hsx-widget/server.tsx`      | Two widgets served as HSX routes                              |
 | ATS             | `deno task example:ats`             | `examples/ats/server.tsx`             | Light DOM custom elements styled by host CSS, HTMX polling    |
 | Event Bus       | `deno task example:event-bus`       | `examples/event-bus/server.tsx`       | Client-side pub/sub: filters, toast, optimistic add           |
 | Todos Copilot   | `deno task example:todos-copilot`   | `examples/todos-copilot/server.tsx`   | AI copilot + MCP server driving real `hsxComponent` endpoints |
-
-## Widget Example Workflow
-
-The HSX widget demo has one extra step so embed assets exist:
-
-```bash
-deno task build:hsx-widgets
-deno task example:hsx-widget
-```
-
-Then try:
-
-- `/widgets/greeting/World` for server-rendered widget output
-- `/widgets/status/Build%20Healthy?tone=ok` for query-driven server-rendered
-  widget output
-- `/embed/hsx-greeting?name=World&message=Hi!` for embed shell output
-- `/embed/hsx-status?label=Build%20Healthy&tone=ok` for status embed shell
-  output
 
 ## Copilot Example Workflow
 

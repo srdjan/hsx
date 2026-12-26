@@ -120,15 +120,14 @@ HSX provides compile-time safety for:
 
 ## HSX Widgets Package
 
-The `@srdjan/hsx-widgets` package extends HSX with a widget protocol that
-bridges the gap between SSR and embeddable components.
+The `@srdjan/hsx-widgets` package extends HSX with a widget protocol: validated
+props, scoped styles, and a pure render function.
 
 ### Widget Architecture
 
 ```
 Widget<P> definition
-  ├─ SSR path:   widgetToHsxComponent() → HsxComponent → HSX render pipeline
-  └─ Embed path: createEmbedHandler() → iframe HTML shell → client bundle
+  └─ widgetToHsxComponent() → HsxComponent → HSX render pipeline
 ```
 
 ### Module Responsibilities
@@ -149,21 +148,6 @@ Widget<P> definition
 
 - `collectWidgetStyles()` deduplicates and collects CSS from multiple widgets
 - `WidgetStyles` component renders a `<style>` tag for `hsxPage` `<head>`
-
-**embed/embed-handler.ts**
-
-- `createEmbedHandler()` serves `/embed/:tag` HTML shells with CSP headers
-- Each shell loads a compiled client bundle for the specific widget
-
-**embed/snippet.ts**
-
-- Host page snippet that replaces `data-hsx-uri` placeholders with iframes
-- Listens for resize messages from embedded widgets
-
-**build/tasks.ts**
-
-- Dual-compile build pipeline using esbuild
-- Produces per-widget client bundles and the host snippet
 
 ## HSX Lens Package
 

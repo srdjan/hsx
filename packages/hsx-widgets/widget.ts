@@ -1,9 +1,8 @@
 /**
- * Widget protocol - the core abstraction for dual-compile components.
+ * Widget protocol - the core abstraction of this package.
  *
  * A Widget<P> defines a pure render function of props, plus validation
- * and optional data loading. The rendering context (SSR vs embed) decides
- * what JSX means at compile time.
+ * and optional data loading. The server renders it through HSX.
  *
  * @module widget
  */
@@ -42,8 +41,7 @@ export type PropsValidator<P> = {
 // =============================================================================
 
 /**
- * A Widget is a self-contained UI component that can render in both SSR
- * and client-side contexts.
+ * A Widget is a self-contained UI component that renders on the server.
  *
  * The `tag` must follow custom element naming: `hsx-${string}` (contains a hyphen).
  * The `render` function is a pure function of props - no side effects.
@@ -68,9 +66,9 @@ export type Widget<P> = {
     params: Record<string, string>,
   ) => Promise<Result<P, WidgetError>>;
 
-  /** Shadow DOM mode for client-side rendering. Defaults to "none" in SSR. */
+  /** Declarative Shadow DOM mode. Defaults to "none". */
   readonly shadow?: "open" | "closed" | "none";
 
-  /** Attributes to observe for client-side reactivity. */
+  /** Attribute names for a client script of your own. HSX does not act on them. */
   readonly observed?: ReadonlyArray<keyof P & string>;
 };

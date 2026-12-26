@@ -32,9 +32,6 @@
     "@std/assert": "https://deno.land/std@0.208.0/assert/mod.ts",
     "@b-fuze/deno-dom": "jsr:@b-fuze/deno-dom@0.1.49",
     "@std/path": "jsr:@std/path@1.1.6",
-    "@luca/esbuild-deno-loader": "jsr:@luca/esbuild-deno-loader@0.11.1",
-    "esbuild": "npm:esbuild@0.28.2",
-    "preact": "npm:preact@10.29.8",
     "ajv": "npm:ajv@8.20.0"
   },
   "compilerOptions": {
@@ -53,11 +50,9 @@
     "fmt": "deno fmt --check",
     "lint": "deno lint && deno task lint:light-fp",
     "lint:light-fp": "deno test --quiet --allow-read tools/light_fp_baseline.ts",
-    "test": "deno test --allow-read --allow-net --ignore=packages/hsx-widgets/build/ packages/ tools/ && deno task test:hsx-widgets:build",
+    "test": "deno test --allow-read --allow-net packages/ tools/",
     "test:e2e": "deno test --allow-read --allow-net packages/hsx/runtime/hsx-bus-sse.test.ts packages/hsx-genui/components.test.ts packages/hsx-agent/app-agent.test.ts",
     "test:styles:no-read": "deno test --deny-read packages/hsx-styles/mod.test.ts",
-    "test:hsx-widgets": "deno test --allow-read --allow-net --ignore=packages/hsx-widgets/build/ packages/hsx-widgets/",
-    "test:hsx-widgets:build": "deno test --allow-all packages/hsx-widgets/build/",
     "check": "deno check packages/hsx/mod.ts packages/hsx-styles/mod.ts packages/hsx-widgets/mod.ts packages/hsx-genui/mod.ts packages/hsx-agent/mod.ts packages/hsx-lens/mod.ts packages/hsx-mcp/mod.ts && deno task check:examples",
     "check:examples": "deno check examples/*/server.tsx",
     "check:hsx-widgets": "deno check packages/hsx-widgets/mod.ts",
@@ -85,9 +80,6 @@
     "example:ats": "deno run --allow-net --allow-read examples/ats/server.tsx",
     "example:hsx-widget": "deno run --allow-net --allow-read examples/hsx-widget/server.tsx",
     "example:todos-copilot": "deno run --allow-net --allow-read --allow-env examples/todos-copilot/server.tsx",
-    "example:event-bus": "deno run --allow-net --allow-read examples/event-bus/server.tsx",
-    "build:hsx-widgets:embeds": "deno run --allow-all packages/hsx-widgets/build/tasks.ts --target=embeds",
-    "build:hsx-widgets:snippet": "deno run --allow-all packages/hsx-widgets/build/tasks.ts --target=snippet",
-    "build:hsx-widgets": "deno run --allow-all packages/hsx-widgets/build/tasks.ts --target=all"
+    "example:event-bus": "deno run --allow-net --allow-read examples/event-bus/server.tsx"
   }
 }

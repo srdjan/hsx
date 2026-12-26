@@ -14,7 +14,6 @@
   },
   "publish": {
     "exclude": [
-      "build/",
       "examples/",
       "**/*.test.ts",
       "**/*.test.tsx",

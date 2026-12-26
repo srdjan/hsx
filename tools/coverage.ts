@@ -196,29 +196,20 @@ const main = async (): Promise<void> => {
     path.fromFileUrl(new URL("../", import.meta.url)),
   );
   const temporary = await Deno.makeTempDir({ prefix: "hsx-coverage-" });
-  const mainCoverage = path.join(temporary, "main");
-  const buildCoverage = path.join(temporary, "build");
+  const coverage = path.join(temporary, "main");
   const lcov = path.join(temporary, "combined.lcov");
   try {
     await run(root, [
       "test",
-      `--coverage=${mainCoverage}`,
+      `--coverage=${coverage}`,
       "--allow-read",
       "--allow-net",
-      "--ignore=packages/hsx-widgets/build/",
       "packages/",
       "tools/",
     ]);
     await run(root, [
-      "test",
-      `--coverage=${buildCoverage}`,
-      "--allow-all",
-      "packages/hsx-widgets/build/",
-    ]);
-    await run(root, [
       "coverage",
-      mainCoverage,
-      buildCoverage,
+      coverage,
       "--lcov",
       `--output=${lcov}`,
     ]);

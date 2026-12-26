@@ -14,7 +14,7 @@ Use these to see common patterns. All tasks run with `deno task example:<name>`.
 - `hsx-components` - minimal co-located route/handler/render demo
 - `hsx-page` - semantic full-page guardrails showcase
 - `low-level-api` - direct `render` / `renderHtml` with `route()`
-- `hsx-widget` - widget SSR route and iframe embed shell (HSX Widgets)
+- `hsx-widget` - two widgets served as HSX routes
 - `ats` - Light DOM custom elements styled by host CSS, HTMX polling
 - `todos-copilot` - AI copilot + MCP server driving the same `hsxComponent`s on
   `127.0.0.1` (the server needs `ANTHROPIC_API_KEY` to start; only the copilot
@@ -30,16 +30,7 @@ Use these to see common patterns. All tasks run with `deno task example:<name>`.
 - Want a first-pass feel for both the Auras styling model and HSX fragment
   swaps? Start with `auras-showcase`.
 - Want full control routing? Use `low-level-api`.
-- Need embeddable widgets? Use `hsx-widget` and read `docs/WIDGETS.md`.
+- Need widgets with validated props? Use `hsx-widget` and read
+  `docs/WIDGETS.md`.
 - Making your app agent-operable or serving it over MCP? Start with
   `todos-copilot`.
-
-## Widget Example Setup
-
-The HSX Widgets demo also serves built client bundles from `dist/hsx`. Build
-them once before running:
-
-```bash
-deno task build:hsx-widgets
-deno task example:hsx-widget
-```

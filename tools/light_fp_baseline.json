@@ -105,11 +105,6 @@
     "light-fp/module-forms": 2,
     "light-fp/pure-module": 1
   },
-  "packages/hsx-widgets/build/gen-entry.ts": {
-    "light-fp/ambient-names": 1,
-    "light-fp/no-throw": 1,
-    "light-fp/operator-forms": 2
-  },
   "packages/hsx-widgets/catalog.ts": {
     "light-fp/ambient-names": 3,
     "light-fp/function-forms": 2,
@@ -122,12 +117,6 @@
   },
   "packages/hsx-widgets/design-guidelines.ts": {
     "light-fp/function-forms": 1
-  },
-  "packages/hsx-widgets/embed/preact-element.test.ts": {
-    "light-fp/no-oo": 12
-  },
-  "packages/hsx-widgets/embed/preact-element.ts": {
-    "light-fp/no-oo": 13
   },
   "packages/hsx-widgets/genui-widget.ts": {
     "light-fp/type-forms": 1

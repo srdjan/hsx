@@ -1,9 +1,9 @@
 // @light-fp adapter -- package entry point
 /**
- * HSX Widgets - SSR-first component framework with embeddable web components.
+ * HSX Widgets - validated, styled units of server-rendered UI.
  *
- * Define a Widget<P> once. Render it server-side through HSX, or compile
- * it as a standalone web component for embedding on third-party sites.
+ * Define a Widget<P> once. Serve it as an HSX route, or register it in a
+ * catalog that an AI model selects from.
  *
  * @example
  * ```tsx

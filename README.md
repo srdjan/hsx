@@ -27,8 +27,8 @@ the rendering process, and compiles them to `hx-*` attributes.
 - **Auto HTMX injection** - `<script src="/static/htmx.js">` injected when
   needed
 - **No manual hx-\*** - Throws at render time if you write `hx-get` directly
-- **Widgets** - Define once, serve via SSR or embed as iframes with Declarative
-  Shadow DOM
+- **Widgets** - Validated, styled units of UI, with optional Declarative Shadow
+  DOM
 - **Generative UI** - AI models select and render widgets via tool calling,
   streamed to the browser via SSE + HTMX
 - **Agent-operable** - Any `hsxComponent` that declares `describe` + `input`
@@ -70,7 +70,7 @@ import {
 // Styles - ready-to-use CSS with theming support
 import { HSX_STYLES_PATH, hsxStyles } from "jsr:@srdjan/hsx-styles";
 
-// Widgets - embeddable widget protocol + SSR/embed adapters + GenUI catalog
+// Widgets - widget protocol + SSR adapter + GenUI catalog
 import { widgetToHsxComponent } from "jsr:@srdjan/hsx-widgets/ssr";
 import { createCatalog, type GenUIWidget } from "jsr:@srdjan/hsx-widgets";
 
@@ -508,8 +508,7 @@ To force dark mode for a specific page, add `data-theme="dark"` to `<html>`.
 ## HSX Widgets
 
 The `@srdjan/hsx-widgets` package provides a widget protocol for building
-components that work in two contexts: SSR through HSX routes, and embeddable
-iframe shells for third-party pages.
+components with validated props and their own styles.
 
 ### Define a Widget
 
@@ -548,21 +547,8 @@ const GreetingRoute = widgetToHsxComponent(greetingWidget, {
 if (GreetingRoute.match(url.pathname)) return GreetingRoute.handle(req);
 ```
 
-### Embed on Third-Party Pages
-
-Serve iframe shells with `createEmbedHandler()`, then embed with a snippet. The
-handler and the snippet are not in the published package yet, so this path works
-only inside this repository:
-
-```html
-<div
-  data-hsx-uri="https://yoursite.com/embed/hsx-greeting?name=World&message=Hi!"
-></div>
-<script src="https://yoursite.com/static/hsx/snippet.js"></script>
-```
-
 See [docs/WIDGETS.md](docs/WIDGETS.md) for the full widget guide including
-Declarative Shadow DOM, style hoisting, and the build pipeline.
+Declarative Shadow DOM and style hoisting.
 
 ## Generative UI
 
@@ -1015,18 +1001,11 @@ Run examples with `deno task`:
 | **HSX Components**    | `deno task example:hsx-components`  | Co-located route + handler + render                             |
 | **HSX Page**          | `deno task example:hsx-page`        | Semantic full-page with hsxPage guardrails                      |
 | **Low-Level API**     | `deno task example:low-level-api`   | Manual render/renderHtml without hsxPage/hsxComponent           |
-| **HSX Widget**        | `deno task example:hsx-widget`      | Widget SSR route + iframe embed shell                           |
+| **HSX Widget**        | `deno task example:hsx-widget`      | Two widgets served as HSX routes                                |
 | **ATS**               | `deno task example:ats`             | Light DOM custom elements styled by host CSS                    |
 | **Event Bus**         | `deno task example:event-bus`       | Client-side pub/sub: filters, toast, optimistic add             |
 | **Todos Copilot**     | `deno task example:todos-copilot`   | AI copilot driving real hsxComponent endpoints                  |
 | **Index of examples** | `examples/README.md`                | Quick guide to pick the right example                           |
-
-For the HSX widget example, build client assets first:
-
-```bash
-deno task build:hsx-widgets
-deno task example:hsx-widget
-```
 
 ## Safety
 
@@ -1070,8 +1049,6 @@ packages/
     genui-widget.ts      # GenUIWidget<P> type (Widget + AI metadata)
     catalog.ts           # Widget catalog and tool definition generation
     design-guidelines.ts # AI-readable design system constraints
-    embed/               # Embed helpers (iframe shell + snippet)
-    build/               # Dual-compile build pipeline (esbuild + Preact)
   hsx-genui/             # Generative UI package (@srdjan/hsx-genui)
     mod.ts               # Main entry point
     provider.ts          # AIProvider port (Message, ToolCall, StreamEvent)
@@ -1110,7 +1087,7 @@ examples/
   hsx-components/        # HSX Component pattern example
   hsx-page/              # hsxPage full-page guardrail example
   low-level-api/         # Manual render/renderHtml without hsxPage/hsxComponent
-  hsx-widget/            # HSX widget SSR + embed shell example
+  hsx-widget/            # Widgets served as HSX routes
   auras-showcase/        # Auras design system with a live HSX scene playground
   ats/                   # Light DOM custom elements styled by host CSS
   event-bus/             # Client-side pub/sub: filters, toast, optimistic add
@@ -1124,7 +1101,7 @@ docs/
   HSX_OVERVIEW.md        # Architecture overview
   HTMX_INTEGRATION.md    # HTMX integration details
   ROUTES_AND_IDS.md      # route() and id() reference
-  WIDGETS.md             # HSX widget guide and embed workflow
+  WIDGETS.md             # Widget guide
   plans/                 # Dated plans and implementation records
   solutions/             # Documented fixes and decisions
 ```
