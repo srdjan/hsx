@@ -88,10 +88,9 @@ HSX is a monorepo with seven packages:
 - `hsx-types.ts` - `Route<Path>` templates with typed `bind()` and `match()`,
   `BoundRoute<Path>` URL values, `Id<Name>` branded `#name` strings, and
   `HsxSwap`/`HsxTrigger` unions
-- `jsx-runtime.ts` - Contains `JSX.IntrinsicElements` definitions for `form`,
-  `button`, `a`, `div` with HSX attributes. `Renderable` includes
-  `PageRenderable`, so `Page.render()` and `<Page.Component />` enforce the same
-  page policies
+- `jsx-runtime.ts` - Contains the `JSX.IntrinsicElements` definitions with HSX
+  attributes. `Renderable` includes `PageRenderable`, so `Page.render()` and
+  `<Page.Component />` enforce the same page policies
 
 **Rule:** Manual `hx-*` attributes are not allowed; render throws if they are
 present. Always use HSX aliases (`get/post/put/patch/delete`, `target`, `swap`,

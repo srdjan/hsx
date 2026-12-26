@@ -171,7 +171,13 @@ Deno.serve(() => render(<Page />));
     <title>HSX Demo</title>
   </head>
   <body>
-    <form hx-post="/todos" hx-target="#todo-list" hx-swap="outerHTML">
+    <form
+      hx-post="/todos"
+      hx-target="#todo-list"
+      hx-swap="outerHTML"
+      action="/todos"
+      method="post"
+    >
       <input name="text" required>
       <button type="submit">Add</button>
     </form>
@@ -259,7 +265,7 @@ const Page = hsxPage(() => (
       <main>
         <section>
           <div data-surface="card">
-            <Widget.Component />
+            <Widget.Component message="Hi" />
           </div>
         </section>
       </main>
@@ -296,8 +302,8 @@ reaches its descendants through an `Inherited` alias. The full table, including
 `config`, and the morph and history attributes, is in
 [docs/HTMX_INTEGRATION.md](docs/HTMX_INTEGRATION.md).
 
-**Supported elements:** `form`, `button`, `a`, `div`, `span`, `section`,
-`article`, `ul`, `tbody`, `tr`
+**Supported elements:** every element except `<base>`. A `<form>` with `get` or
+`post` also gets a native `action` and `method`.
 
 ## Type-Safe Routes
 
@@ -433,6 +439,19 @@ if (url.pathname === "/static/htmx.js") {
 }
 ```
 
+Pages that use `emit`, `on`, `act`, or `sseConnect` also get
+`<script src="/static/hsx-bus.js">`. Serve that file the same way.
+
+The two browser files are not part of the JSR module graph. In a project that
+installs HSX from JSR, download them once, and use the version that you
+installed:
+
+```bash
+mkdir -p vendor/htmx
+curl -fo vendor/htmx/htmx.js https://raw.githubusercontent.com/srdjan/hsx/v3.0.0/vendor/htmx/htmx.js
+curl -fo vendor/hsx-bus.js https://jsr.io/@srdjan/hsx/3.0.0/runtime/hsx-bus.js
+```
+
 ### Optional Styles Module
 
 HSX includes an optional Auras-based CSS module with a single bundled
@@ -531,10 +550,14 @@ if (GreetingRoute.match(url.pathname)) return GreetingRoute.handle(req);
 
 ### Embed on Third-Party Pages
 
-Serve iframe shells with `createEmbedHandler()`, then embed with a snippet:
+Serve iframe shells with `createEmbedHandler()`, then embed with a snippet. The
+handler and the snippet are not in the published package yet, so this path works
+only inside this repository:
 
 ```html
-<div data-hsx-uri="https://yoursite.com/embed/hsx-greeting?name=World"></div>
+<div
+  data-hsx-uri="https://yoursite.com/embed/hsx-greeting?name=World&message=Hi!"
+></div>
 <script src="https://yoursite.com/static/hsx/snippet.js"></script>
 ```
 
@@ -565,13 +588,14 @@ const weatherWidget: GenUIWidget<WeatherProps> = {
     type: "object",
     properties: {
       city: { type: "string", description: "City name" },
+      temp: { type: "string", description: "Temperature with unit" },
     },
-    required: ["city"],
+    required: ["city", "temp"],
   },
   category: "display",
   props: {
     validate(raw) {
-      /* ... */ return ok({ city: raw.city });
+      /* ... */ return ok({ city: raw.city, temp: raw.temp });
     },
   },
   styles: `.weather { padding: 1rem; }`,
@@ -581,12 +605,11 @@ const weatherWidget: GenUIWidget<WeatherProps> = {
       <p>{temp}</p>
     </div>
   ),
-  load: async (params) => {
-    const data = await fetchWeather(params.city);
-    return ok(data);
-  },
 };
 ```
+
+The model supplies every prop. The catalog validates and renders them, and it
+does not call the widget's `load()`.
 
 ### Create a Catalog and Handler
 
@@ -594,6 +617,7 @@ Register widgets in a catalog, then wire up the GenUI handler with an AI
 provider:
 
 ```tsx
+import { hsxPage } from "jsr:@srdjan/hsx";
 import { createCatalog } from "jsr:@srdjan/hsx-widgets";
 import {
   createGenUIHandler,
@@ -611,13 +635,26 @@ const handler = createGenUIHandler({
   provider: claudeProvider({ model: "claude-sonnet-4-6" }),
 });
 
-// 3. Create routes (page shell + POST endpoint + SSE stream)
+// 3. Create routes (chat fragment + POST endpoint + SSE stream)
 const repository = createInMemoryConversationRepository();
 const { page, send, stream } = createGenUIRoutes({ handler, repository });
 
-// 4. Serve
+// 4. Load the chat fragment into a full page
+const App = hsxPage(() => (
+  <html lang="en">
+    <head>
+      <title>Assistant</title>
+    </head>
+    <body>
+      <div get="/genui" trigger="load"></div>
+    </body>
+  </html>
+), { injectBus: true });
+
+// 5. Serve, together with /static/htmx.js and /static/hsx-bus.js
 Deno.serve((req) => {
   const { pathname } = new URL(req.url);
+  if (pathname === "/") return App.render();
   if (page.match(pathname)) return page.handle(req);
   if (send.match(pathname)) return send.handle(req);
   if (stream.match(pathname)) return stream.handle(req);
@@ -628,6 +665,9 @@ Deno.serve((req) => {
 The user types a message, the AI selects a registered widget tool, HSX renders
 it server-side, and the result streams into the page via SSE. Catalogs expose
 only registered widgets. They do not include a raw-content tool.
+
+`page` returns a fragment without scripts, so it needs the full page above. The
+stream element arrives after the first render, so that page sets `injectBus`.
 
 ### Design Guidelines
 
@@ -886,6 +926,7 @@ render(<Page />, {
   maxDepth: 100, // Max nesting depth (DoS protection)
   maxNodes: 50000, // Max node count (DoS protection)
   injectHtmx: undefined, // true/false to force, undefined for auto
+  injectBus: undefined, // the same control for the client bus
 });
 ```
 
@@ -898,6 +939,7 @@ const html = renderHtml(<Page />, {
   maxDepth: 100,
   maxNodes: 50000,
   injectHtmx: undefined,
+  injectBus: undefined,
 });
 ```
 
@@ -974,6 +1016,8 @@ Run examples with `deno task`:
 | **HSX Page**          | `deno task example:hsx-page`        | Semantic full-page with hsxPage guardrails                      |
 | **Low-Level API**     | `deno task example:low-level-api`   | Manual render/renderHtml without hsxPage/hsxComponent           |
 | **HSX Widget**        | `deno task example:hsx-widget`      | Widget SSR route + iframe embed shell                           |
+| **ATS**               | `deno task example:ats`             | Light DOM custom elements styled by host CSS                    |
+| **Event Bus**         | `deno task example:event-bus`       | Client-side pub/sub: filters, toast, optimistic add             |
 | **Todos Copilot**     | `deno task example:todos-copilot`   | AI copilot driving real hsxComponent endpoints                  |
 | **Index of examples** | `examples/README.md`                | Quick guide to pick the right example                           |
 
@@ -1037,6 +1081,7 @@ packages/
     components.tsx       # Chat page, send route, and replayable SSE route
     providers/
       claude.ts          # Claude/Anthropic adapter (raw fetch + SSE)
+      claude-codec.ts    # SSE and Anthropic stream decoder
   hsx-agent/             # Agent-operable apps package (@srdjan/hsx-agent)
     mod.ts               # Main entry point
     app-agent.ts         # createAppAgent (AI drives real components)
@@ -1069,6 +1114,7 @@ examples/
   auras-showcase/        # Auras design system with a live HSX scene playground
   ats/                   # Light DOM custom elements styled by host CSS
   event-bus/             # Client-side pub/sub: filters, toast, optimistic add
+tools/                   # Coverage, lint baseline, and release checks
 vendor/htmx/
   htmx.js                # Vendored HTMX 4.0.0
   htmx.d.ts              # HTMX config and API types

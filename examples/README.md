@@ -17,8 +17,8 @@ Use these to see common patterns. All tasks run with `deno task example:<name>`.
 - `hsx-widget` - widget SSR route and iframe embed shell (HSX Widgets)
 - `ats` - Light DOM custom elements styled by host CSS, HTMX polling
 - `todos-copilot` - AI copilot + MCP server driving the same `hsxComponent`s on
-  `127.0.0.1` (the copilot needs `ANTHROPIC_API_KEY`; the `/mcp` endpoint does
-  not)
+  `127.0.0.1` (the server needs `ANTHROPIC_API_KEY` to start; only the copilot
+  uses it, so any non-empty value is sufficient for `/mcp`)
 
 ## Pick The Right Example
 

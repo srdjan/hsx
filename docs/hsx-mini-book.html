@@ -891,7 +891,7 @@
             <li><a href="#map">Where to go next</a></li>
           </ol>
         </nav>
-        <p class="rail-footer">Working-tree edition<br>30 August 2026</p>
+        <p class="rail-footer">Working-tree edition<br>26 December 2026</p>
       </aside>
 
       <main class="book" id="main">
@@ -1055,7 +1055,8 @@
             </div>
             <div class="code-frame">
               <div class="code-head"><span>Rendered HTML</span></div>
-              <pre><code>&lt;form hx-post="/todos" hx-target="#todo-app" hx-swap="innerHTML"&gt;
+              <pre><code>&lt;form hx-post="/todos" hx-target="#todo-app" hx-swap="innerHTML"
+  action="/todos" method="post"&gt;
   &lt;input name="text" required&gt;
   &lt;button type="submit"&gt;Add&lt;/button&gt;
 &lt;/form&gt;</code></pre>
@@ -1461,7 +1462,7 @@ const Toggle = hsxComponent("/todos/:id/toggle", {
             <p>
               <code>widgetToHsxComponent()</code> adapts the widget to the same
               route, handler, and render path as an ordinary HSX component. The
-              embed path serves an iframe shell and a compiled custom element.
+              embed path serves an iframe shell and a compiled client bundle.
               Declarative Shadow DOM can isolate markup and CSS during SSR.
             </p>
 
@@ -1673,9 +1674,12 @@ Deno.serve((request) =&gt; {
             </div>
 
             <p>
-              The POST route creates a conversation turn. The SSE route claims
-              that turn, streams frames, records the transcript, and supports
-              replay through <code>Last-Event-ID</code>. The repository is an
+              <code>page</code> returns the chat as a fragment without scripts.
+              Load it into an <code>hsxPage()</code> that sets
+              <code>injectBus: true</code>. The POST route creates a
+              conversation turn, claims it, runs it, and records the transcript.
+              The SSE route streams the stored frames and supports replay
+              through <code>Last-Event-ID</code>. The repository is an
               explicit port, so production code can replace the in-memory
               implementation with durable storage.
             </p>
@@ -1806,11 +1810,7 @@ const lens = createHsxLens({
 
             <div class="code-frame">
               <div class="code-head"><span>Repository gates</span></div>
-              <pre><code>deno fmt --check
-deno lint
-deno task check
-deno task test
-git diff --check</code></pre>
+              <pre><code>deno task quality</code></pre>
             </div>
           </div>
         </section>

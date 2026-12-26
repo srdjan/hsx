@@ -65,8 +65,9 @@ MCP clients can drive the app. Connect from a Claude Code session:
 claude mcp add --transport http todos http://localhost:8000/mcp
 ```
 
-The MCP path does not need the API key; only the in-page copilot does. The
-example server binds explicitly to `127.0.0.1`.
+The server does not start without `ANTHROPIC_API_KEY`. Only the in-page copilot
+uses the key, so any non-empty value is sufficient for `/mcp`. The example
+server binds explicitly to `127.0.0.1`.
 
 ## Notes
 

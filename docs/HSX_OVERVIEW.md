@@ -114,7 +114,8 @@ HSX provides compile-time safety for:
 
 - **Routes**: Path parameters are extracted and validated
 - **IDs**: Branded types ensure consistent targeting
-- **Attributes**: Only valid HSX attributes are allowed on elements
+- **Attributes**: HSX attribute values are type-checked. An unknown attribute
+  name is accepted, so a misspelled name does not cause an error
 - **HSX Components**: `handler` return values must match `render` props
 
 ## HSX Widgets Package

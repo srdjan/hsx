@@ -144,6 +144,19 @@ const handler = async (req: Request) => {
 Deno.serve(handler);
 ```
 
+Pages that use the client bus also request `/static/hsx-bus.js`. Serve that file
+the same way.
+
+The two browser files are not part of the JSR module graph. In a project that
+installs HSX from JSR, download them once, and use the version that you
+installed:
+
+```bash
+mkdir -p vendor/htmx
+curl -fo vendor/htmx/htmx.js https://raw.githubusercontent.com/srdjan/hsx/v3.0.0/vendor/htmx/htmx.js
+curl -fo vendor/hsx-bus.js https://jsr.io/@srdjan/hsx/3.0.0/runtime/hsx-bus.js
+```
+
 ### Minimal Example
 
 ```tsx
@@ -198,7 +211,7 @@ These trigger HTMX requests:
 // Renders: <button hx-get="/data">Load</button>
 
 <form post="/submit">...</form>
-// Renders: <form hx-post="/submit">...</form>
+// Renders: <form hx-post="/submit" action="/submit" method="post">...</form>
 ```
 
 ### Targeting Attributes
@@ -224,6 +237,10 @@ alias table.
 - `beforeend` - Insert as last child
 - `afterend` - Insert after element
 - `none` - No swap, just trigger events
+- `innerMorph`, `outerMorph` - Morph the content or the element in place
+- `outerSync` - Update the attributes of the element and replace its content
+- `textContent` - Replace the text only
+- `delete` - Remove the target
 
 **Example:**
 
@@ -302,14 +319,11 @@ Send additional data with requests:
 
 ### Supported Elements
 
-HSX attributes work on these elements:
+HSX attributes work on every element except `<base>`. Two elements have extra
+behavior:
 
-- `form` - Forms with GET/POST
-- `button` - Buttons for actions
-- `a` - Links with boost
-- `div`, `span` - Generic containers
-- `section`, `article` - Semantic containers
-- `ul`, `tbody`, `tr` - List and table elements
+- `form` - A `get` or `post` also sets a native `action` and `method`
+- `a` - `behavior="boost"` enables boost
 
 ---
 
@@ -481,7 +495,7 @@ export const Page = hsxPage(() => (
       <main>
         <section>
           <div data-surface="card">
-            <Stats.Component />
+            <Stats.Component total={42} />
           </div>
         </section>
       </main>
@@ -634,6 +648,7 @@ interface RenderOptions {
   maxDepth?: number; // Max nesting depth
   maxNodes?: number; // Max node count
   injectHtmx?: boolean; // Force/suppress HTMX injection
+  injectBus?: boolean; // Force/suppress client bus injection
 }
 
 // Example:
@@ -654,6 +669,7 @@ interface RenderHtmlOptions {
   maxDepth?: number;
   maxNodes?: number;
   injectHtmx?: boolean;
+  injectBus?: boolean;
 }
 
 const html = renderHtml(<Page />, { maxDepth: 100 });
@@ -777,7 +793,9 @@ if (res) return res;
 On a host page, use the snippet loader:
 
 ```html
-<div data-hsx-uri="https://yoursite.com/embed/hsx-greeting?name=World"></div>
+<div
+  data-hsx-uri="https://yoursite.com/embed/hsx-greeting?name=World&message=Hi!"
+></div>
 <script src="https://yoursite.com/static/hsx/snippet.js"></script>
 ```
 
@@ -858,7 +876,8 @@ const catalog = createCatalog([weatherWidget]);
 
 The catalog derives one AI tool definition per widget (`catalog.toTools()`) and
 renders tool calls back to HTML (`catalog.render(tag, props)`), running the
-widget's own `validate()` on the model-supplied props.
+widget's own `validate()` on the model-supplied props. It does not call the
+widget's `load()`, so the schema must name every prop that `render` needs.
 
 ### The Handler
 
@@ -886,6 +905,7 @@ const handler = createGenUIHandler({
 | `systemPrompt`      | none     | Extra system prompt, prepended                |
 | `includeGuidelines` | `true`   | Append design guidelines to the system prompt |
 | `maxTurns`          | `10`     | Maximum tool-calling turns per message        |
+| `reportError`       | none     | Private sink for raw failures                 |
 
 ### Providers
 
@@ -921,28 +941,46 @@ if (send.match(url.pathname)) return send.handle(req);
 if (stream.match(url.pathname)) return stream.handle(req);
 ```
 
-`page` (GET `/genui`) renders the chat shell. `send` (POST `/genui/send`)
-creates or resumes a branded conversation, adds one pending turn, and queues it
-for execution. This does not depend on the browser opening `stream` (GET
-`/genui/stream/:conversationId/:turnId`). Atomic claims run `handleTurn()` once.
-Concurrent and later readers subscribe to the same stored frames instead of
-repeating provider or tool effects. The POST-owned worker retries a transient
-claim failure three times by default. `claimRetry` can inject its wait
-capability or set a bounded attempt count from 1 through 10. Exhaustion
-atomically records safe error and close frames while failing the pending turn,
-so it cannot block later turns.
+`page` (GET `/genui`) renders the chat as a fragment without scripts. Load it
+into a full page that forces the bus in:
+
+```tsx
+const App = hsxPage(() => (
+  <html lang="en">
+    <head>
+      <title>Assistant</title>
+    </head>
+    <body>
+      <div get="/genui" trigger="load"></div>
+    </body>
+  </html>
+), { injectBus: true });
+```
+
+`send` (POST `/genui/send`) creates or resumes a branded conversation, adds one
+pending turn, and queues it for execution. This does not depend on the browser
+opening `stream` (GET `/genui/stream/:conversationId/:turnId`). Atomic claims
+run `handleTurn()` once. Concurrent and later readers subscribe to the same
+stored frames instead of repeating provider or tool effects. The POST-owned
+worker retries a transient claim failure three times by default. `claimRetry`
+can inject its wait capability or set a bounded attempt count from 1 through 10.
+Exhaustion atomically records safe error and close frames while failing the
+pending turn, so it cannot block later turns.
 
 `send` returns HTTP 403 for a browser request from another site, because a turn
 runs tools with the visitor's request. List any other origin that may post to it
 in `allowedOrigins`.
 
-The repository port is async so applications can provide durable storage. The
-in-memory adapter returns immutable snapshots, keeps the full ordered
-transcript, and supports bounded SSE replay using `Last-Event-ID`. Its defaults
-retain up to 1 MiB of frames per turn for 30 minutes and buffer 64 live frames
-per subscriber; `replayMaxBytes`, `replayTtlMs`, and `subscriberQueueSize` are
-configurable. `replayMaxBytes` has a 1 KiB minimum so terminal failure and close
-frames can still be retained.
+The repository port is async so applications can provide durable storage.
+Implement the `ConversationRepository` type: `createConversation`,
+`getConversation`, `createTurn`, `getTurn`, `claimTurn`, `appendTranscript`,
+`appendFrame`, `completeTurn`, `failTurn`, and `subscribe`. `claimTurn` must be
+atomic, because only one worker may run a turn. The in-memory adapter returns
+immutable snapshots, keeps the full ordered transcript, and supports bounded SSE
+replay using `Last-Event-ID`. Its defaults retain up to 1 MiB of frames per turn
+for 30 minutes and buffer 64 live frames per subscriber; `replayMaxBytes`,
+`replayTtlMs`, and `subscriberQueueSize` are configurable. `replayMaxBytes` has
+a 1 KiB minimum so terminal failure and close frames can still be retained.
 
 When retention has evicted a frame newer than the supplied cursor, the stream
 returns HTTP 409 and `X-HSX-Oldest-Event-ID` instead of returning an incomplete
@@ -1311,7 +1349,7 @@ More detail: `examples/README.md` and `docs/WIDGETS.md`.
 
 ### Common Errors
 
-__"Manual hx-_ attributes are not allowed"_*
+**"Manual hx-\* props are disallowed"**
 
 HSX throws if you use `hx-*` attributes directly:
 
@@ -1385,4 +1423,4 @@ const userRoute = route("/users/:id");
 1. **Check rendered HTML** - Use `renderHtml()` and log the output
 2. **Verify HTMX loading** - Check Network tab in browser DevTools
 3. **Test endpoints directly** - Curl your endpoints to see raw HTML
-4. **Enable HTMX logging** - Add `htmx.logAll()` in browser console
+4. **Enable HTMX logging** - Mount `<HtmxConfig logAll />` in `<head>`

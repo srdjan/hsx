@@ -34,7 +34,9 @@ During rendering, HSX:
 
 1. **Resolves bound routes** - `route(path).bind(...)` values become URLs
 2. **Maps attributes** - HSX attributes become HTMX attributes
-3. **Removes HSX attributes** - Only `hx-*` appear in output
+3. **Removes HSX attributes** - Only `hx-*` and `data-hsx-*` appear in output
+4. **Adds a form fallback** - A `<form>` with `get` or `post` also gets a native
+   `action` and `method`, so it works without JavaScript
 
 ### Attribute Mapping
 
@@ -56,10 +58,10 @@ During rendering, HSX:
 | `sync`              | `hx-sync`                | Request synchronization spec, e.g. `this:abort`                                          |
 | `confirm`           | `hx-confirm`             | Confirmation prompt before the request                                                   |
 | `select`            | `hx-select`              | CSS selector for the part of the response to swap                                        |
-| `pushUrl`           | `hx-push-url`            | `true`/`false` or an explicit URL; booleans render as `"true"`/`"false"`                 |
+| `pushUrl`           | `hx-push-url`            | `true` or an explicit URL; `false` omits the attribute                                   |
 | `swapOob`           | `hx-swap-oob`            | `true` or a swap spec; on returned fragment elements for out-of-band swaps               |
 | `selectOob`         | `hx-select-oob`          | CSS selector for parts of the response to swap out of band                               |
-| `replaceUrl`        | `hx-replace-url`         | `true`/`false` or an explicit URL; replaces the current history entry                    |
+| `replaceUrl`        | `hx-replace-url`         | `true` or an explicit URL; replaces the current history entry; `false` omits it          |
 | `include`           | `hx-include`             | Extra element(s) whose values join the request                                           |
 | `encoding`          | `hx-encoding`            | Request body encoding, e.g. `multipart/form-data`                                        |
 | `preserve`          | `hx-preserve`            | Keep this element untouched across swaps                                                 |
@@ -84,9 +86,10 @@ loading state instead of, or in addition to, the trigger:
 <span id="spinner" class="htmx-indicator">Loading...</span>
 ```
 
-Booleans on `pushUrl`/`swapOob` are emitted as the literal strings
-`"true"`/`"false"`, not as bare attributes, because HTMX treats a valueless
-`hx-push-url` as falsy.
+`true` on `pushUrl`, `replaceUrl`, and `swapOob` is emitted as the literal
+string `"true"`, not as a bare attribute, because HTMX treats a valueless
+`hx-push-url` as falsy. `false` omits the attribute. It therefore does not stop
+the history entry that HTMX adds for a boosted link.
 
 ### Inheritance
 
@@ -174,6 +177,50 @@ runtime in with `hsxPage(..., { injectBus: true })`. `Page.render()` and a page
 mounted as `<Page.Component />` both carry the same `PageRenderable` policies,
 including script injection and structural validation.
 
+### Client events
+
+The same bus connects elements through named browser events, without a request
+to the server. HSX injects `/static/hsx-bus.js` when a page uses one of these
+attributes:
+
+| HSX Attribute | Output             | Notes                                                                        |
+| ------------- | ------------------ | ---------------------------------------------------------------------------- |
+| `emit`        | `data-hsx-emit`    | Event to publish. The default trigger is click, submit, or change by element |
+| `emitDetail`  | `data-hsx-detail`  | JSON payload. A form control adds its current `value`                        |
+| `busTrigger`  | `data-hsx-trigger` | Another DOM event that publishes, such as `dblclick`                         |
+| `on`          | `data-hsx-on`      | Event to listen for                                                          |
+| `act`         | `data-hsx-act`     | Action to run; separate several actions with `;`                             |
+
+```tsx
+import { event } from "jsr:@srdjan/hsx";
+
+const todoChanged = event<{ id: number }>("todo:changed");
+
+<button emit={todoChanged} emitDetail={{ id: 7 }}>Update</button>;
+<output on={todoChanged} act="set-text $detail.id"></output>;
+```
+
+| Action                                                | Effect                                                                                   |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `toggle-class`, `add-class`, `remove-class` `<class>` | Change one class                                                                         |
+| `set-attr <name>=<value>`, `remove-attr <name>`       | Change one attribute                                                                     |
+| `set-text <text>`                                     | Set the text content                                                                     |
+| `show`, `hide`                                        | Remove or add the `hsx-hidden` class; `show` also removes `hidden`                       |
+| `remove`                                              | Remove the element                                                                       |
+| `clone-template #<id> into <selector>`                | Copy a `<template>` to the end of the selected element; add `as prepend` to put it first |
+
+An action runs on the element that has `on`. End the action with `on <selector>`
+to change other elements. `$detail.<key>` reads one payload value in `set-text`
+and `set-attr`. A cloned element with `data-hsx-ttl="<ms>"` is removed after
+that time.
+
+`hide` only adds a class, so your stylesheet needs this rule:
+`.hsx-hidden { display: none; }`.
+
+The bus publishes on `<body>`, so an HTMX element can react with
+`trigger="todo:changed from:body"`. `<HsxBus root="#app" debug />` in `<head>`
+changes the root element and logs each event.
+
 ### Output HTML
 
 The browser sees:
@@ -193,20 +240,8 @@ The browser sees:
 
 ## Supported Elements
 
-HSX attributes work on these elements:
-
-| Element   | Primary Use                    |
-| --------- | ------------------------------ |
-| `form`    | Form submissions with POST/GET |
-| `button`  | Actions with any HTTP verb     |
-| `a`       | Links with boost mode          |
-| `div`     | Generic containers             |
-| `span`    | Inline containers              |
-| `section` | Semantic sections              |
-| `article` | Semantic articles              |
-| `ul`      | Lists                          |
-| `tbody`   | Table bodies                   |
-| `tr`      | Table rows                     |
+HSX attributes work on every element except `<base>`. `behavior="boost"` works
+only on `<a>`.
 
 ## Script Injection (SSR)
 
@@ -243,7 +278,10 @@ if (url.pathname === "/static/htmx.js") {
 }
 ```
 
-The vendored HTMX file is included at `vendor/htmx/htmx.js`.
+The vendored HTMX file is at `vendor/htmx/htmx.js` in this repository, and the
+client bus is at `packages/hsx/runtime/hsx-bus.js`. The
+[README](../README.md#serving-htmx) shows how to download both files into a
+project that installs HSX from JSR.
 
 ## Manual hx-* Prevention
 
@@ -252,7 +290,8 @@ HSX throws an error if you try to use `hx-*` attributes directly:
 ```tsx
 // This throws an error:
 <button hx-get="/data">Load</button>
-// Error: "Manual hx-* attributes are not allowed. Use HSX aliases..."
+// Error: "Manual hx-* props are disallowed; use HSX aliases (get/post/target/...)
+// instead. Found hx-get on <button>."
 
 // Use HSX attributes instead:
 <button get="/data">Load</button>
