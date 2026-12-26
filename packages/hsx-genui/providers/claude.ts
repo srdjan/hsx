@@ -50,7 +50,10 @@ type AnthropicContentBlock =
 
 type AnthropicMessage = {
   readonly role: "user" | "assistant";
-  readonly content: string | ReadonlyArray<AnthropicContentBlock>;
+  readonly content:
+    | string
+    | ReadonlyArray<AnthropicContentBlock>
+    | ReadonlyArray<Record<string, unknown>>;
 };
 
 const convertMessages = (
@@ -80,6 +83,14 @@ const convertMessages = (
         }];
         break;
       case "assistant": {
+        // The API rejects a changed thinking block, so send the reply as it is.
+        if (message.native?.provider === "anthropic") {
+          converted = [
+            ...converted,
+            { role: "assistant", content: message.native.content },
+          ];
+          break;
+        }
         if (!message.toolCalls) {
           converted = [
             ...converted,

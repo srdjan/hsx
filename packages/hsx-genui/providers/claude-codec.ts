@@ -24,22 +24,52 @@ export class ClaudeProtocolError extends Error {
   }
 }
 
-type TextBlock = { readonly tag: "text" };
+/** `start` is the block of content_block_start. Deltas add to the other fields. */
+type TextBlock = {
+  readonly tag: "text";
+  readonly start: Record<string, unknown>;
+  readonly text: string;
+};
 type ToolBlock = {
   readonly tag: "tool";
+  readonly start: Record<string, unknown>;
   readonly id: string;
   readonly name: string;
   readonly initialInput: Record<string, unknown>;
   readonly jsonChunks: ReadonlyArray<string>;
 };
+type ThinkingBlock = {
+  readonly tag: "thinking";
+  readonly start: Record<string, unknown>;
+  readonly thinking: string;
+  readonly signature: string;
+};
+type RedactedBlock = {
+  readonly tag: "redacted";
+  readonly start: Record<string, unknown>;
+};
 type UnknownBlock = { readonly tag: "unknown" };
-type ContentBlock = TextBlock | ToolBlock | UnknownBlock;
+type ContentBlock =
+  | TextBlock
+  | ToolBlock
+  | ThinkingBlock
+  | RedactedBlock
+  | UnknownBlock;
+
+const KNOWN_DELTA_TYPES: readonly string[] = [
+  "text_delta",
+  "input_json_delta",
+  "thinking_delta",
+  "signature_delta",
+];
 
 export type ClaudeCodecState = {
   readonly lineBuffer: string;
   readonly dataLines: ReadonlyArray<string>;
   readonly phase: "awaiting_message" | "streaming" | "stopped";
   readonly blocks: ReadonlyMap<number, ContentBlock>;
+  /** Stopped blocks with their index, as a later request sends them back. */
+  readonly content: readonly (readonly [number, Record<string, unknown>])[];
 };
 
 export type ClaudeCodecResult = {
@@ -52,6 +82,7 @@ export const createClaudeCodecState = (): ClaudeCodecState => ({
   dataLines: [],
   phase: "awaiting_message",
   blocks: new Map(),
+  content: [],
 });
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -135,6 +166,50 @@ const parseToolCall = (block: ToolBlock): ToolCall => {
   return { id: block.id, name: block.name, arguments: parsed };
 };
 
+/** A content block that is not text or a tool call. */
+const openBlock = (
+  blockType: string,
+  content: Record<string, unknown>,
+): ContentBlock => {
+  if (blockType === "thinking") {
+    return {
+      tag: "thinking",
+      start: content,
+      thinking: requireString(content.thinking, "content_block.thinking"),
+      signature: requireString(content.signature, "content_block.signature"),
+    };
+  }
+  if (blockType === "redacted_thinking") {
+    return { tag: "redacted", start: content };
+  }
+  return { tag: "unknown" };
+};
+
+/** The block as a later request sends it back. Empty text has no such form. */
+const sentBlock = (
+  block: ContentBlock,
+  call: ToolCall | undefined,
+): Record<string, unknown> | undefined => {
+  switch (block.tag) {
+    case "text":
+      return block.text === ""
+        ? undefined
+        : { ...block.start, text: block.text };
+    case "tool":
+      return { ...block.start, input: call?.arguments };
+    case "thinking":
+      return {
+        ...block.start,
+        thinking: block.thinking,
+        signature: block.signature,
+      };
+    case "redacted":
+      return block.start;
+    case "unknown":
+      return undefined;
+  }
+};
+
 const consumeEvent = (
   state: ClaudeCodecState,
   raw: Record<string, unknown>,
@@ -175,7 +250,11 @@ const consumeEvent = (
         return {
           state: {
             ...state,
-            blocks: replaceBlock(state.blocks, index, { tag: "text" }),
+            blocks: replaceBlock(state.blocks, index, {
+              tag: "text",
+              start: content,
+              text: text,
+            }),
           },
           events: text === "" ? [] : [{ tag: "text", content: text }],
         };
@@ -183,6 +262,7 @@ const consumeEvent = (
       if (blockType === "tool_use") {
         const block: ToolBlock = {
           tag: "tool",
+          start: content,
           id: requireString(content.id, "content_block.id"),
           name: requireString(content.name, "content_block.name"),
           initialInput: requireRecord(content.input, "content_block.input"),
@@ -193,11 +273,9 @@ const consumeEvent = (
           events: [],
         };
       }
+      const block = openBlock(blockType, content);
       return {
-        state: {
-          ...state,
-          blocks: replaceBlock(state.blocks, index, { tag: "unknown" }),
-        },
+        state: { ...state, blocks: replaceBlock(state.blocks, index, block) },
         events: [],
       };
     }
@@ -214,29 +292,35 @@ const consumeEvent = (
       const delta = requireRecord(raw.delta, "delta");
       const deltaType = requireString(delta.type, "delta.type");
       if (block.tag === "unknown") return { state: state, events: [] };
+      const grow = (
+        next: ContentBlock,
+        events: readonly StreamEvent[],
+      ): ClaudeCodecResult => ({
+        state: { ...state, blocks: replaceBlock(state.blocks, index, next) },
+        events: events,
+      });
       if (block.tag === "text" && deltaType === "text_delta") {
-        return {
-          state,
-          events: [{
-            tag: "text",
-            content: requireString(delta.text, "delta.text"),
-          }],
-        };
+        const text = requireString(delta.text, "delta.text");
+        return grow({ ...block, text: block.text + text }, [
+          { tag: "text", content: text },
+        ]);
       }
       if (block.tag === "tool" && deltaType === "input_json_delta") {
-        const next: ToolBlock = {
-          ...block,
-          jsonChunks: [
-            ...block.jsonChunks,
-            requireString(delta.partial_json, "delta.partial_json"),
-          ],
-        };
-        return {
-          state: { ...state, blocks: replaceBlock(state.blocks, index, next) },
-          events: [],
-        };
+        const json = requireString(delta.partial_json, "delta.partial_json");
+        return grow(
+          { ...block, jsonChunks: [...block.jsonChunks, json] },
+          [],
+        );
       }
-      if (deltaType !== "text_delta" && deltaType !== "input_json_delta") {
+      if (block.tag === "thinking" && deltaType === "thinking_delta") {
+        const thinking = requireString(delta.thinking, "delta.thinking");
+        return grow({ ...block, thinking: block.thinking + thinking }, []);
+      }
+      if (block.tag === "thinking" && deltaType === "signature_delta") {
+        const signature = requireString(delta.signature, "delta.signature");
+        return grow({ ...block, signature: block.signature + signature }, []);
+      }
+      if (!KNOWN_DELTA_TYPES.includes(deltaType)) {
         return { state: state, events: [] };
       }
       return invalidTransition(
@@ -253,11 +337,15 @@ const consumeEvent = (
       if (!block) {
         return invalidTransition(`Content block ${index} was not started.`);
       }
+      const call = block.tag === "tool" ? parseToolCall(block) : undefined;
+      const sent = sentBlock(block, call);
       return {
-        state: { ...state, blocks: replaceBlock(state.blocks, index) },
-        events: block.tag === "tool"
-          ? [{ tag: "tool_call", call: parseToolCall(block) }]
-          : [],
+        state: {
+          ...state,
+          blocks: replaceBlock(state.blocks, index),
+          content: sent ? [...state.content, [index, sent]] : state.content,
+        },
+        events: call ? [{ tag: "tool_call", call: call }] : [],
       };
     }
 
@@ -268,17 +356,31 @@ const consumeEvent = (
       requireRecord(raw.delta, "delta");
       return { state, events: [] };
 
-    case "message_stop":
+    case "message_stop": {
       if (state.phase !== "streaming") {
         return invalidTransition("message_stop preceded message_start.");
       }
       if (state.blocks.size > 0) {
         return invalidTransition("message_stop preceded content_block_stop.");
       }
+      const content = state.content.toSorted((a, b) => a[0] - b[0])
+        .map((entry) => entry[1]);
+      // The API accepts a reply with thinking only as it sent it.
+      const thought = content.some((block) =>
+        block.type === "thinking" || block.type === "redacted_thinking"
+      );
       return {
         state: { ...state, phase: "stopped" },
-        events: [{ tag: "done" }],
+        events: [
+          thought
+            ? {
+              tag: "done",
+              native: { provider: "anthropic", content: content },
+            }
+            : { tag: "done" },
+        ],
       };
+    }
 
     // The API can add event types.
     default:

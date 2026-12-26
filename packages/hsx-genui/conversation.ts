@@ -236,19 +236,23 @@ const deepFreeze = <Value>(
   return Object.freeze(value);
 };
 
+const frozenCopy = <Value>(value: Value): Value =>
+  deepFreeze(structuredClone(value), new WeakSet());
+
 const freezeToolCall = (call: ToolCall): ToolCall =>
   Object.freeze({
     ...call,
-    arguments: deepFreeze(structuredClone(call.arguments), new WeakSet()),
+    arguments: frozenCopy(call.arguments),
   });
 
 const freezeMessage = (message: Message): Message => {
-  if (message.role !== "assistant" || !message.toolCalls) {
-    return Object.freeze({ ...message });
-  }
+  if (message.role !== "assistant") return Object.freeze({ ...message });
   return Object.freeze({
     ...message,
-    toolCalls: Object.freeze(message.toolCalls.map(freezeToolCall)),
+    ...(message.toolCalls
+      ? { toolCalls: Object.freeze(message.toolCalls.map(freezeToolCall)) }
+      : {}),
+    ...(message.native ? { native: frozenCopy(message.native) } : {}),
   });
 };
 

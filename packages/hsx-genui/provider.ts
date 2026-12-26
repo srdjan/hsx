@@ -20,6 +20,7 @@ export type Message =
     readonly role: "assistant";
     readonly content: string;
     readonly toolCalls?: ReadonlyArray<ToolCall>;
+    readonly native?: ProviderContent;
   }
   | { readonly role: "system"; readonly content: string }
   | {
@@ -27,6 +28,15 @@ export type Message =
     readonly toolCallId: string;
     readonly content: string;
   };
+
+/**
+ * Content of a reply in the format of one provider. That provider sends it back
+ * unchanged. Every other reader keeps it and does not read it.
+ */
+export type ProviderContent = {
+  readonly provider: string;
+  readonly content: readonly Record<string, unknown>[];
+};
 
 /** A tool call made by the AI model. */
 export type ToolCall = {
@@ -43,7 +53,7 @@ export type ToolCall = {
 export type StreamEvent =
   | { readonly tag: "text"; readonly content: string }
   | { readonly tag: "tool_call"; readonly call: ToolCall }
-  | { readonly tag: "done" };
+  | { readonly tag: "done"; readonly native?: ProviderContent };
 
 // =============================================================================
 // Provider Port

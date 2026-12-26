@@ -404,3 +404,34 @@ Deno.test("repository wakes live subscribers for frames, terminals, and cancella
   });
   assertEquals(await waitingCancellation, { value: undefined, done: true });
 });
+
+Deno.test("repository keeps the native content of a reply and freezes it", async () => {
+  const caps = capabilities();
+  const repository = createInMemoryConversationRepository(caps.options);
+  const conversation = await repository.createConversation();
+  const { turn } = await repository.createTurn(conversation.id, "hello");
+  await repository.claimTurn(conversation.id, turn.id);
+  const content = [{ type: "thinking", thinking: "a", signature: "s" }];
+  await repository.appendTranscript(conversation.id, turn.id, {
+    role: "assistant",
+    content: "Hi.",
+    native: { provider: "anthropic", content },
+  });
+  content[0].thinking = "changed";
+
+  const stored = (await repository.getConversation(conversation.id))
+    ?.messages[1];
+  assertEquals(stored, {
+    role: "assistant",
+    content: "Hi.",
+    native: {
+      provider: "anthropic",
+      content: [{ type: "thinking", thinking: "a", signature: "s" }],
+    },
+  });
+  assertThrows(() => {
+    if (stored?.role === "assistant") {
+      (stored.native?.content[0] as { thinking: string }).thinking = "b";
+    }
+  }, TypeError);
+});

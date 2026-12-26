@@ -4,6 +4,7 @@ import {
   assertStringIncludes,
   assertThrows,
 } from "@std/assert";
+import { runAgentLoop } from "../agent-loop.ts";
 import type { Message, StreamEvent } from "../provider.ts";
 import { createClaudeCodecState, decodeClaudeStream } from "./claude-codec.ts";
 import {
@@ -572,4 +573,105 @@ Deno.test("claudeProvider reads an empty tool JSON as the input of the block", a
     { tag: "tool_call", call: { id: "call", name: "clear", arguments: {} } },
     { tag: "done" },
   ]);
+});
+
+Deno.test("claudeProvider returns thinking blocks unchanged with the tool result", async () => {
+  const start = (index: number, block: Record<string, unknown>) =>
+    frame({ type: "content_block_start", index, content_block: block });
+  const delta = (index: number, value: Record<string, unknown>) =>
+    frame({ type: "content_block_delta", index, delta: value });
+  const stop = (index: number) => frame({ type: "content_block_stop", index });
+  const reply = (...blocks: string[]) =>
+    encode([
+      frame({ type: "message_start", message: {} }),
+      ...blocks,
+      frame({ type: "message_stop" }),
+    ].join(""));
+  const replies = [
+    reply(
+      start(0, { type: "thinking", thinking: "", signature: "" }),
+      delta(0, { type: "thinking_delta", thinking: "Clear " }),
+      delta(0, { type: "thinking_delta", thinking: "" }),
+      delta(0, { type: "thinking_delta", thinking: "them." }),
+      delta(0, { type: "signature_delta", signature: "signed" }),
+      stop(0),
+      start(1, { type: "redacted_thinking", data: "sealed" }),
+      delta(1, { type: "new_delta" }),
+      stop(1),
+      start(2, { type: "text", text: "" }),
+      stop(2),
+      start(3, { type: "text", text: "" }),
+      delta(3, { type: "text_delta", text: "Clearing." }),
+      stop(3),
+      start(4, { type: "tool_use", id: "call", name: "clear", input: {} }),
+      delta(4, { type: "input_json_delta", partial_json: '{"all":true}' }),
+      stop(4),
+    ),
+    reply(),
+  ];
+  const requests: { messages: unknown[] }[] = [];
+  const provider = claudeProvider({
+    getEnv: () => "test-key",
+    fetch: (_input, init) => {
+      requests.push(JSON.parse(String(init?.body)));
+      return Promise.resolve(
+        responseFromChunks([replies[requests.length - 1]]),
+      );
+    },
+  });
+
+  for await (
+    const _event of runAgentLoop({
+      provider,
+      messages: [{ role: "user", content: "clear" }],
+      tools: [],
+      executeTool: () => ({ output: "", observation: "cleared" }),
+      maxTurns: 2,
+    })
+  ) { /* consume */ }
+
+  assertEquals(requests[1].messages.slice(1), [{
+    role: "assistant",
+    content: [
+      { type: "thinking", thinking: "Clear them.", signature: "signed" },
+      { type: "redacted_thinking", data: "sealed" },
+      { type: "text", text: "Clearing." },
+      { type: "tool_use", id: "call", name: "clear", input: { all: true } },
+    ],
+  }, {
+    role: "user",
+    content: [{
+      type: "tool_result",
+      tool_use_id: "call",
+      content: "cleared",
+    }],
+  }]);
+});
+
+Deno.test("claudeProvider builds the content of a reply from another provider", async () => {
+  let messages: unknown;
+  const provider = claudeProvider({
+    getEnv: () => "test-key",
+    fetch: (_input, init) => {
+      messages = JSON.parse(String(init?.body)).messages;
+      return Promise.resolve(responseFromChunks([encode([
+        frame({ type: "message_start", message: {} }),
+        frame({ type: "message_stop" }),
+      ].join(""))]));
+    },
+  });
+
+  for await (
+    const _event of provider.stream(
+      [{
+        role: "assistant",
+        content: "Hello.",
+        native: { provider: "other", content: [{ type: "private" }] },
+      }],
+      [],
+      undefined,
+    )
+  ) { /* consume */ }
+
+  assertEquals(messages, [{ role: "assistant", content: "Hello." }]);
 });

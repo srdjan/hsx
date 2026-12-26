@@ -859,6 +859,11 @@ model.
 An `error` event from the API throws `ClaudeProtocolError` with the code
 `api_error` and the API error type in `errorType`. The turn then fails.
 
+For a reply with thinking, `claudeProvider()` puts the content of the reply in
+`native` on the assistant message, and sends it back unchanged. A custom
+repository must store each message with all its fields. Thinking counts toward
+`maxTokens`, so set a higher value for a model that thinks by default.
+
 ### Chat routes
 
 `createGenUIRoutes()` wires the chat interface: HTMX posts the message, and the

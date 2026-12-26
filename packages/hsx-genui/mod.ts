@@ -32,7 +32,13 @@
  */
 
 // AI Provider port
-export type { AIProvider, Message, StreamEvent, ToolCall } from "./provider.ts";
+export type {
+  AIProvider,
+  Message,
+  ProviderContent,
+  StreamEvent,
+  ToolCall,
+} from "./provider.ts";
 
 // GenUI handler
 export {

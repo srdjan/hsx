@@ -8,7 +8,7 @@
  */
 
 import type { ToolDefinition } from "@srdjan/hsx-widgets";
-import type { AIProvider, Message, ToolCall } from "./provider.ts";
+import type { AIProvider, Message, StreamEvent, ToolCall } from "./provider.ts";
 
 export type ToolExecution<Output> = {
   readonly output: Output;
@@ -63,7 +63,7 @@ export async function* runAgentLoop<Output>(
   for (let turn = 0; turn < options.maxTurns; turn++) {
     let text = "";
     let calls: ReadonlyArray<ToolCall> = [];
-    let done = false;
+    let done: Extract<StreamEvent, { readonly tag: "done" }> | undefined;
 
     try {
       for await (
@@ -74,7 +74,7 @@ export async function* runAgentLoop<Output>(
         )
       ) {
         if (event.tag === "done") {
-          done = true;
+          done = event;
           break;
         }
 
@@ -111,9 +111,12 @@ export async function* runAgentLoop<Output>(
       return;
     }
 
-    const assistant: Message = calls.length === 0
-      ? { role: "assistant", content: text }
-      : { role: "assistant", content: text, toolCalls: calls };
+    const assistant: Message = {
+      role: "assistant",
+      content: text,
+      ...(calls.length === 0 ? {} : { toolCalls: calls }),
+      ...(done.native ? { native: done.native } : {}),
+    };
     messages = [...messages, assistant];
     yield { tag: "transcript", message: assistant };
 
@@ -135,7 +138,7 @@ export async function* runAgentLoop<Output>(
         }
         yield {
           tag: "failed",
-          error: { tag: "executor_failure", call, cause },
+          error: { tag: "executor_failure", call: call, cause: cause },
         };
         return;
       }
