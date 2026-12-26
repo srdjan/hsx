@@ -5,7 +5,5 @@
 import { id } from "@srdjan/hsx";
 
 export const ids = {
-  tabContent: id("tab-content"),
-  modalContainer: id("modal-container"),
-  notification: id("notification"),
+  tabs: id("tabs"),
 };

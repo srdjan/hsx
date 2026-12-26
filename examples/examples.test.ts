@@ -357,3 +357,32 @@ Deno.test("hsx-components: adding todos keeps one correct counter", () =>
       page.getByRole("heading", { name: "HSX Components Demo" }),
     ).toBeVisible();
   }));
+
+Deno.test("tabs-modal: one tab is selected and the modal closes", () =>
+  withExample("tabs-modal", async (page, url) => {
+    await page.goto(url);
+    const overview = page.getByRole("button", { name: "Overview" });
+    const details = page.getByRole("button", { name: "Details" });
+    const settings = page.getByRole("button", { name: "Settings" });
+    await details.click();
+    await expect(page.getByRole("heading", { name: "Details" })).toBeVisible();
+    await expect(details).toHaveAttribute("aria-selected", "true");
+    await expect(overview).toHaveAttribute("aria-selected", "false");
+    await expect(settings).toHaveAttribute("aria-selected", "false");
+    await overview.click();
+    await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+    await expect(overview).toHaveAttribute("aria-selected", "true");
+    await expect(details).toHaveAttribute("aria-selected", "false");
+
+    const openModal = page.getByRole("button", { name: "Open Modal" });
+    const dialog = page.getByRole("heading", { name: "Confirm Action" });
+    await openModal.click();
+    await expect(dialog).toBeVisible();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toHaveCount(0);
+    await openModal.click();
+    await page.getByRole("button", { name: "Confirm" }).click();
+
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText("✓ Action confirmed!")).toBeVisible();
+  }));

@@ -121,8 +121,8 @@ function TabButton(props: { tab: Tab; current: Tab; label: string }) {
       class="tab"
       data-variant="ghost"
       get={routeMap[props.tab].bind()}
-      target={ids.tabContent}
-      swap="innerHTML"
+      target={ids.tabs}
+      swap="outerHTML"
       aria-selected={isActive ? "true" : "false"}
     >
       {props.label}
@@ -130,14 +130,23 @@ function TabButton(props: { tab: Tab; current: Tab; label: string }) {
   );
 }
 
-function TabNav(props: { current: Tab }) {
+function Tabs(props: { current: Tab }) {
+  const contentMap = {
+    overview: OverviewContent,
+    details: DetailsContent,
+    settings: SettingsContent,
+  } as const;
+  const Content = contentMap[props.current];
   return (
-    <div class="tabs">
+    <div id="tabs" class="tabs" data-layout="stack" data-gap="6">
       <nav role="tablist">
         <TabButton tab="overview" current={props.current} label="Overview" />
         <TabButton tab="details" current={props.current} label="Details" />
         <TabButton tab="settings" current={props.current} label="Settings" />
       </nav>
+      <div class="tab-content" data-surface="card">
+        <Content />
+      </div>
     </div>
   );
 }
@@ -241,8 +250,8 @@ function ModalDialog() {
             type="button"
             data-variant="solid"
             post={ModalConfirm.bind()}
-            target={ids.modalContainer}
-            swap="innerHTML"
+            target="#modal-overlay"
+            swap="outerHTML"
           >
             Confirm
           </button>
@@ -253,7 +262,7 @@ function ModalDialog() {
 }
 
 function Notification(props: { message: string }) {
-  return <div class="notification" id="notification">{props.message}</div>;
+  return <div class="notification">{props.message}</div>;
 }
 
 // HSX Components
@@ -261,19 +270,19 @@ function Notification(props: { message: string }) {
 const TabOverview = hsxComponent("/tabs/overview", {
   methods: ["GET"],
   handler: () => ({} as VoidProps),
-  render: () => <OverviewContent />,
+  render: () => <Tabs current="overview" />,
 });
 
 const TabDetails = hsxComponent("/tabs/details", {
   methods: ["GET"],
   handler: () => ({} as VoidProps),
-  render: () => <DetailsContent />,
+  render: () => <Tabs current="details" />,
 });
 
 const TabSettings = hsxComponent("/tabs/settings", {
   methods: ["GET"],
   handler: () => ({} as VoidProps),
-  render: () => <SettingsContent />,
+  render: () => <Tabs current="settings" />,
 });
 
 const ModalOpen = hsxComponent("/modal/open", {
@@ -312,12 +321,8 @@ const Page = hsxPage(() => (
         <header>
           <h1>Dashboard</h1>
         </header>
-        <TabNav current="overview" />
-        <div class="tab-content" id="tab-content" data-surface="card">
-          <OverviewContent />
-        </div>
+        <Tabs current="overview" />
       </main>
-      <div id="modal-container"></div>
     </body>
   </html>
 ));
