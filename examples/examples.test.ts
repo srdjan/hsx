@@ -386,3 +386,46 @@ Deno.test("tabs-modal: one tab is selected and the modal closes", () =>
     await expect(dialog).toHaveCount(0);
     await expect(page.getByText("✓ Action confirmed!")).toBeVisible();
   }));
+
+Deno.test("todos: changes keep the Active filter and one todo list", () =>
+  withExample("todos", async (page, url) => {
+    await page.goto(url);
+    const app = page.getByRole("region", { name: "Todo list" });
+    const active = page.getByRole("button", { name: "Active" });
+    const items = page.getByRole("listitem");
+    const count = page.getByText(/items? left/);
+    await active.click();
+    await expect(items).toHaveCount(2);
+    await expect(app).toHaveCount(1);
+
+    await page.getByPlaceholder("What needs to be done?")
+      .fill("Write the tests");
+    await page.getByRole("button", { name: "Add" }).click();
+    await expect(items).toContainText([
+      "Build something with HTMX",
+      "Deploy to production",
+      "Write the tests",
+    ]);
+    await expect(items).toHaveCount(3);
+    await page.getByRole("checkbox", { name: "Build something with HTMX" })
+      .click();
+    await expect(items).toContainText([
+      "Deploy to production",
+      "Write the tests",
+    ]);
+    await expect(items).toHaveCount(2);
+    await expect(count).toHaveText(["2 items left"]);
+    await page.getByRole("button", { name: 'Delete "Deploy to production"' })
+      .click();
+    await expect(items).toContainText(["Write the tests"]);
+    await expect(items).toHaveCount(1);
+    await page.getByRole("button", { name: "Clear completed" }).click();
+
+    await expect(page.getByRole("button", { name: "Clear completed" }))
+      .toBeDisabled();
+    await expect(items).toContainText(["Write the tests"]);
+    await expect(items).toHaveCount(1);
+    await expect(count).toHaveText(["1 item left"]);
+    await expect(active).toHaveAttribute("aria-pressed", "true");
+    await expect(app).toHaveCount(1);
+  }));

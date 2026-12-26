@@ -37,10 +37,14 @@ let nextId = 4;
 // Helpers
 // =============================================================================
 
-export function parseFilter(url: URL): Filter {
-  const f = url.searchParams.get("filter");
-  if (f === "active" || f === "completed") return f;
+function parseFilter(value: unknown): Filter {
+  if (value === "active" || value === "completed") return value;
   return "all";
+}
+
+/** Each mutation sends the current filter in its form data. */
+async function postedFilter(req: Request): Promise<Filter> {
+  return parseFilter((await req.formData()).get("filter"));
 }
 
 function view(filter: Filter): ViewState {
@@ -51,8 +55,8 @@ function view(filter: Filter): ViewState {
 // View Components
 // =============================================================================
 
-function TodoItem(props: { todo: Todo; key?: number }) {
-  const { todo } = props;
+function TodoItem(props: { todo: Todo; filter: Filter; key?: number }) {
+  const { todo, filter } = props;
   const inputId = `todo-${todo.id}`;
 
   return (
@@ -73,8 +77,9 @@ function TodoItem(props: { todo: Todo; key?: number }) {
           id={inputId}
           checked={todo.done}
           post={TodoToggle.bind({ id: todo.id })}
+          vals={{ filter }}
           target={ids.app}
-          swap="innerHTML"
+          swap="outerHTML"
           trigger="change"
         />
         {todo.done ? <s>{todo.text}</s> : <span>{todo.text}</span>}
@@ -83,8 +88,9 @@ function TodoItem(props: { todo: Todo; key?: number }) {
         type="button"
         data-variant="ghost"
         post={TodoDelete.bind({ id: todo.id })}
+        vals={{ filter }}
         target={ids.app}
-        swap="innerHTML"
+        swap="outerHTML"
         aria-label={`Delete "${todo.text}"`}
       >
         delete
@@ -104,7 +110,7 @@ function TodoListView(props: ViewState) {
 
   return (
     <ul id="todo-list" data-layout="stack" data-gap="2">
-      {filtered.map((t) => <TodoItem key={t.id} todo={t} />)}
+      {filtered.map((t) => <TodoItem key={t.id} todo={t} filter={filter} />)}
     </ul>
   );
 }
@@ -136,7 +142,7 @@ function TodoFilters(props: { current: Filter }) {
           data-variant={f === current ? "solid" : "ghost"}
           get={TodoList.bind()}
           target={ids.app}
-          swap="innerHTML"
+          swap="outerHTML"
           vals={{ filter: f }}
           aria-pressed={f === current ? "true" : "false"}
         >
@@ -147,7 +153,7 @@ function TodoFilters(props: { current: Filter }) {
   );
 }
 
-function ClearCompleted(props: { items: Todo[] }) {
+function ClearCompleted(props: { items: Todo[]; filter: Filter }) {
   const hasCompleted = props.items.some((t) => t.done);
   return (
     <button
@@ -155,8 +161,9 @@ function ClearCompleted(props: { items: Todo[] }) {
       id="clear-completed"
       data-variant="ghost"
       post={TodoClear.bind()}
+      vals={{ filter: props.filter }}
       target={ids.app}
-      swap="innerHTML"
+      swap="outerHTML"
       disabled={!hasCompleted}
     >
       Clear completed
@@ -173,7 +180,12 @@ export function TodoApp(props: ViewState) {
       data-layout="stack"
       data-gap="4"
     >
-      <form post={TodoList.bind()} target={ids.app} swap="innerHTML">
+      <form
+        post={TodoList.bind()}
+        vals={{ filter }}
+        target={ids.app}
+        swap="outerHTML"
+      >
         <input
           type="text"
           name="text"
@@ -196,7 +208,7 @@ export function TodoApp(props: ViewState) {
         >
           <TodoCount items={items} />
           <TodoFilters current={filter} />
-          <ClearCompleted items={items} />
+          <ClearCompleted items={items} filter={filter} />
         </footer>
       )}
     </section>
@@ -210,51 +222,51 @@ export function TodoApp(props: ViewState) {
 export const TodoList = hsxComponent("/todos", {
   methods: ["GET", "POST"],
   async handler(req) {
-    const url = new URL(req.url);
-    const filter = parseFilter(url);
-
-    if (req.method === "POST") {
-      const form = await req.formData();
-      const text = String(form.get("text") ?? "").trim();
-      if (text.length > 0) {
-        todos.push({ id: nextId++, text, done: false });
-      }
+    const input = req.method === "POST"
+      ? await req.formData()
+      : new URL(req.url).searchParams;
+    const text = String(input.get("text") ?? "").trim();
+    if (req.method === "POST" && text.length > 0) {
+      todos.push({ id: nextId++, text, done: false });
     }
 
-    return view(filter);
+    return view(parseFilter(input.get("filter")));
   },
   render: TodoApp,
 });
 
 export const TodoToggle = hsxComponent("/todos/:id/toggle", {
   methods: ["POST"],
-  handler(_req, params) {
+  async handler(req, params) {
+    const filter = await postedFilter(req);
     const id = Number(params.id);
     const todo = todos.find((t) => t.id === id);
     if (todo) todo.done = !todo.done;
-    return view("all");
+    return view(filter);
   },
   render: TodoApp,
 });
 
 export const TodoDelete = hsxComponent("/todos/:id/delete", {
   methods: ["POST"],
-  handler(_req, params) {
+  async handler(req, params) {
+    const filter = await postedFilter(req);
     const id = Number(params.id);
     const idx = todos.findIndex((t) => t.id === id);
     if (idx !== -1) todos.splice(idx, 1);
-    return view("all");
+    return view(filter);
   },
   render: TodoApp,
 });
 
 export const TodoClear = hsxComponent("/todos/clear-completed", {
   methods: ["POST"],
-  handler() {
+  async handler(req) {
+    const filter = await postedFilter(req);
     const active = todos.filter((t) => !t.done);
     todos.length = 0;
     todos.push(...active);
-    return view("all");
+    return view(filter);
   },
   render: TodoApp,
 });

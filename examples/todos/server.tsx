@@ -76,13 +76,10 @@ Deno.serve(async (req) => {
         headers: { "content-type": "text/javascript; charset=utf-8" },
       });
     } catch {
-      return new Response(
-        "// htmx.js not found - copy HTMX v2 into vendor/htmx/htmx.js\n",
-        {
-          status: 500,
-          headers: { "content-type": "text/javascript; charset=utf-8" },
-        },
-      );
+      return new Response("// htmx.js not found", {
+        status: 500,
+        headers: { "content-type": "text/javascript" },
+      });
     }
   }
 
