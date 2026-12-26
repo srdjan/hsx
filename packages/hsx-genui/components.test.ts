@@ -76,6 +76,63 @@ Deno.test("send rejects empty input with 400", async () => {
   assertEquals(result.response.status, 400);
 });
 
+// A send runs tools with the visitor's request, so another site must not be able
+// to submit one for them.
+Deno.test("send accepts only same-origin and allow-listed browser requests", async () => {
+  let turns = 0;
+  const partner = "https://partner.example";
+  const routes = createGenUIRoutes({
+    handler: {
+      tools: [],
+      async *handleTurn() {
+        turns++;
+        yield { tag: "completed" };
+      },
+    },
+    repository: createRepository(),
+    allowedOrigins: [partner],
+  });
+  const status = async (headers: Record<string, string>): Promise<number> => {
+    const body = new FormData();
+    body.set("message", "hello");
+    const response = await routes.send.handle(
+      new Request("http://localhost/genui/send", {
+        method: "POST",
+        body,
+        headers,
+      }),
+    );
+    await response.text();
+    return response.status;
+  };
+  const evil = "https://evil.example";
+
+  assertEquals(
+    await status({ origin: evil, "sec-fetch-site": "cross-site" }),
+    403,
+  );
+  assertEquals(await status({ "sec-fetch-site": "same-site" }), 403);
+  assertEquals(await status({ origin: evil }), 403);
+  assertEquals(await status({ origin: "null" }), 403);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assertEquals(turns, 0);
+
+  assertEquals(await status({}), 200);
+  assertEquals(await status({ origin: "http://localhost" }), 200);
+  // A TLS proxy changes the scheme that the application sees.
+  assertEquals(
+    await status({
+      origin: "https://localhost",
+      "sec-fetch-site": "same-origin",
+    }),
+    200,
+  );
+  assertEquals(
+    await status({ origin: partner, "sec-fetch-site": "cross-site" }),
+    200,
+  );
+});
+
 Deno.test("two sends retain one conversation and render one placeholder per turn", async () => {
   const repository = createRepository();
   const routes = createGenUIRoutes({ handler: completeHandler(), repository });

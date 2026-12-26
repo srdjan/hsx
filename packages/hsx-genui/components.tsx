@@ -35,6 +35,8 @@ export type GenUIChatOptions = {
   readonly conversationFieldId?: string;
   readonly reportError?: GenUIErrorReporter;
   readonly claimRetry?: GenUIClaimRetryOptions;
+  /** Other origins whose pages may post to the send route. */
+  readonly allowedOrigins?: ReadonlyArray<string>;
 };
 
 export type GenUIClaimRetryOptions = {
@@ -253,6 +255,24 @@ const responseFromFrames = (
   return createSSEResponse(stream);
 };
 
+/**
+ * A browser states the relation in Sec-Fetch-Site, which stays correct behind a
+ * TLS proxy. Older browsers and plain-HTTP hosts send only Origin. A client that
+ * sends neither header is not a browser.
+ */
+const isCrossSite = (
+  request: Request,
+  allowedOrigins: ReadonlySet<string>,
+): boolean => {
+  const origin = request.headers.get("origin");
+  if (origin !== null && allowedOrigins.has(origin)) return false;
+  const site = request.headers.get("sec-fetch-site");
+  if (site !== null) return site !== "same-origin" && site !== "none";
+  if (origin === null) return false;
+  return !URL.canParse(origin) ||
+    new URL(origin).host !== new URL(request.url).host;
+};
+
 const parseCursor = (request: Request, turnId: TurnId): number | undefined => {
   const value = request.headers.get("last-event-id");
   if (value === null || value === "") return 0;
@@ -266,6 +286,7 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
   const { handler, repository } = options;
   const basePath = options.basePath ?? "/genui";
   const fieldId = options.conversationFieldId ?? DEFAULT_CONVERSATION_FIELD_ID;
+  const allowedOrigins = new Set(options.allowedOrigins ?? []);
   const maxClaimAttempts = options.claimRetry?.maxAttempts ?? 3;
   if (
     !Number.isSafeInteger(maxClaimAttempts) || maxClaimAttempts < 1 ||
@@ -369,6 +390,9 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
   const send = hsxComponent(`${basePath}/send`, {
     methods: ["POST"],
     async handler(request) {
+      if (isCrossSite(request, allowedOrigins)) {
+        throw new HsxHttpError(403, "Cross-site requests are not allowed.");
+      }
       const form = await request.formData();
       const rawMessage = form.get("message");
       const message = typeof rawMessage === "string" ? rawMessage.trim() : "";

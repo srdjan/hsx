@@ -932,6 +932,10 @@ capability or set a bounded attempt count from 1 through 10. Exhaustion
 atomically records safe error and close frames while failing the pending turn,
 so it cannot block later turns.
 
+`send` returns HTTP 403 for a browser request from another site, because a turn
+runs tools with the visitor's request. List any other origin that may post to it
+in `allowedOrigins`.
+
 The repository port is async so applications can provide durable storage. The
 in-memory adapter returns immutable snapshots, keeps the full ordered
 transcript, and supports bounded SSE replay using `Last-Event-ID`. Its defaults
