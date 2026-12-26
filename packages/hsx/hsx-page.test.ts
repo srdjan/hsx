@@ -5,9 +5,10 @@
  * Run with: deno test --allow-read packages/hsx/hsx-page.test.ts
  */
 
-import { assertEquals, assertThrows } from "@std/assert";
+import { assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { hsxPage } from "./hsx-page.ts";
 import { HtmxConfig } from "./htmx-config.ts";
+import { Loading } from "./loading.ts";
 import { renderHtml } from "./render.ts";
 import { jsx } from "./jsx-runtime.ts";
 import type { Renderable, VNodeType } from "./jsx-runtime.ts";
@@ -263,13 +264,13 @@ Deno.test("allows style tags in head", () => {
 
 Deno.test("rejects unknown tags", () => {
   const page = hsxPage(() =>
-    validPage(jsx("custom-element" as "div", { children: "Content" }))
+    validPage(jsx("marquee" as "div", { children: "Content" }))
   );
 
   assertThrows(
     () => page.render(),
     Error,
-    "Element <custom-element> is not allowed",
+    "Element <marquee> is not allowed",
   );
 });
 
@@ -502,4 +503,71 @@ Deno.test("a page starts with the doctype on both render paths", async () => {
   const rendered = await page.render().text();
   assertEquals(rendered.startsWith("<!DOCTYPE html><html"), true);
   assertEquals(renderHtml(jsx(page.Component, {})), rendered);
+});
+
+function renderValidPage(bodyContent: Renderable): string {
+  return renderHtml(jsx(hsxPage(() => validPage(bodyContent)).Component, {}));
+}
+
+Deno.test("accepts noscript, custom elements, and Loading", () => {
+  const html = renderValidPage([
+    Loading({ id: "pending" }),
+    jsx("noscript", { children: "Turn on JavaScript." }),
+    jsx("x-chart", { class: "wide", children: "chart" }),
+  ]);
+
+  assertStringIncludes(html, "<noscript>Turn on JavaScript.</noscript>");
+  assertStringIncludes(html, '<x-chart class="wide">chart</x-chart>');
+  assertStringIncludes(html, 'class="hsx-loading"');
+});
+
+Deno.test("allows a style anywhere inside head", () => {
+  const page = hsxPage(() =>
+    jsx("html", {
+      children: [
+        jsx("head", {
+          children: jsx("noscript", {
+            children: jsx("style", { children: ".js{display:none}" }),
+          }),
+        }),
+        jsx("body", { children: "content" }),
+      ],
+    })
+  );
+
+  assertStringIncludes(
+    renderHtml(jsx(page.Component, {})),
+    "<noscript><style>.js{display:none}</style></noscript>",
+  );
+});
+
+Deno.test("page rules do not apply inside the shadow root of a custom element", () => {
+  const html = renderValidPage(
+    jsx("x-card", {
+      children: jsx("template", {
+        shadowrootmode: "open",
+        children: [
+          jsx("style", { children: "p{color:red}" }),
+          jsx("section", {
+            class: "card",
+            children: jsx("p", { style: "margin:0", children: "text" }),
+          }),
+        ],
+      }),
+    }),
+  );
+
+  assertStringIncludes(html, "<style>p{color:red}</style>");
+  assertStringIncludes(html, '<section class="card">');
+});
+
+Deno.test("rejects a style in the light DOM of a custom element", () => {
+  assertThrows(
+    () =>
+      renderValidPage(
+        jsx("x-card", { children: jsx("style", { children: "p{}" }) }),
+      ),
+    Error,
+    "<style> tags must live inside <head>",
+  );
 });

@@ -7,6 +7,7 @@ import type {
   VNode,
 } from "./jsx-runtime.ts";
 import { HTMX_CONFIG_META, HtmxConfig } from "./htmx-config.ts";
+import { LOADING_STYLES } from "./loading.ts";
 
 // Semantic elements that must remain free of class/style for structural purity
 const SEMANTIC_TAGS = new Set([
@@ -57,6 +58,7 @@ const STANDARD_PAGE_TAGS = new Set([
   "link",
   "script",
   "style",
+  "noscript",
 ]);
 
 // Non-semantic tags we still allow (may carry class/style)
@@ -190,6 +192,8 @@ function assertHtmlSkeleton(root: VNode): void {
   }
 }
 
+const isCustomElement = (tag: string): boolean => tag.includes("-");
+
 /**
  * onElement callback for renderHtml that enforces hsxPage structural rules.
  * Called once per element during the single render pass - no double execution.
@@ -199,8 +203,15 @@ function validateElement(
   props: Record<string, unknown>,
   ancestors: ReadonlyArray<string>,
 ): void {
+  // A template directly in a custom element is its shadow root, which has its
+  // own structure and styles.
+  const inShadowRoot = ancestors.some((name, index) =>
+    name === "template" && isCustomElement(ancestors[index - 1] ?? "")
+  );
+  if (inShadowRoot) return;
+
   // Tag whitelist
-  if (!ALLOWED_TAGS.has(tag)) {
+  if (!ALLOWED_TAGS.has(tag) && !isCustomElement(tag)) {
     throw new Error(
       `Element <${tag}> is not allowed in hsxPage. Use semantic HTML, standard head/body tags, or HSX components. Path: ${
         pathString(ancestors, tag)
@@ -226,14 +237,12 @@ function validateElement(
     }
   }
 
-  // <style> must be inside <head>
-  if (tag === "style") {
-    const parent = ancestors[ancestors.length - 1];
-    if (parent !== "head") {
-      throw new Error(
-        "<style> tags must live inside <head> when using hsxPage",
-      );
-    }
+  // <style> must be inside <head>. <Loading/> carries its own.
+  if (
+    tag === "style" && !ancestors.includes("head") &&
+    props.children !== LOADING_STYLES
+  ) {
+    throw new Error("<style> tags must live inside <head> when using hsxPage");
   }
 }
 

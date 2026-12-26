@@ -21,7 +21,8 @@ export type LoadingProps = {
 // Component
 // =============================================================================
 
-const LOADING_STYLES = `@keyframes hsx-loading-pulse {
+/** Exported so that hsxPage can accept this one style in <body>. */
+export const LOADING_STYLES = `@keyframes hsx-loading-pulse {
   0%, 100% { opacity: 0.6; }
   50% { opacity: 1; }
 }
