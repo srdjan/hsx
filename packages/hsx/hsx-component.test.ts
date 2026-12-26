@@ -468,3 +468,25 @@ Deno.test("handle() processes POST with FormData end-to-end", async () => {
   assertEquals(res.headers.get("content-type"), "text/html; charset=utf-8");
   assertEquals(await res.text(), "<li>Buy groceries</li>");
 });
+
+// JSON can spell the shape of an element. Only the JSX runtime may create one.
+Deno.test("request JSON shaped like an element never becomes markup", async () => {
+  const Note = hsxComponent("/note", {
+    methods: ["POST"],
+    handler: (req): Promise<{ text: string }> => req.json(),
+    render: ({ text }) => jsx("p", { children: text }),
+  });
+  const script = { type: "script", props: { children: "alert(1)" } };
+
+  for (
+    const text of [script, [script], { tag: "page-renderable", tree: script }]
+  ) {
+    const response = await Note.handle(
+      new Request("http://localhost/note", {
+        method: "POST",
+        body: JSON.stringify({ text }),
+      }),
+    );
+    assertEquals((await response.text()).includes("<script"), false);
+  }
+});

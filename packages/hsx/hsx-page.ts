@@ -263,23 +263,17 @@ function withHtmxConfig(root: VNode): VNode {
   const head = kids.find((k) => isVNode(k) && k.type === "head");
   if (!head || hasHtmxConfig(head)) return root;
 
-  const newHead: VNode = {
-    type: "head",
-    props: {
-      ...(head as VNode).props,
-      // Appended, not prepended: HTMX reads the FIRST htmx-config meta in
-      // document order, so a config this cannot detect - one a child component
-      // renders - still wins over the default.
-      children: [...childrenOf(head as VNode), HtmxConfig()],
-    },
-  };
-  return {
-    type: root.type,
-    props: {
-      ...root.props,
-      children: kids.map((k) => (k === head ? newHead : k)),
-    },
-  };
+  const newHead = jsx("head", {
+    ...(head as VNode).props,
+    // Appended, not prepended: HTMX reads the FIRST htmx-config meta in
+    // document order, so a config this cannot detect - one a child component
+    // renders - still wins over the default.
+    children: [...childrenOf(head as VNode), HtmxConfig()],
+  });
+  return jsx(root.type, {
+    ...root.props,
+    children: kids.map((k) => (k === head ? newHead : k)),
+  });
 }
 
 export interface HsxPageOptions {

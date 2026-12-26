@@ -38,8 +38,16 @@ export type ComponentType<P = {}> = (props: ComponentProps<P>) => Renderable;
 /** The type of a VNode - either an HTML tag name or a component function */
 export type VNodeType = string | ComponentType;
 
-/** A virtual node in the JSX tree */
+/**
+ * Marks a node that the JSX runtime created. JSON cannot carry a symbol key, so
+ * request data shaped like `{ type, props }` stays data. The symbol is global,
+ * so nodes from two loaded copies of HSX render together.
+ */
+export const VNODE: unique symbol = Symbol.for("hsx.vnode");
+
+/** A virtual node in the JSX tree. Create one with JSX or `jsx()`. */
 export interface VNode<P = JsxProps> {
+  readonly [VNODE]: true;
   type: VNodeType;
   props: ComponentProps<P>;
 }
@@ -764,16 +772,9 @@ export namespace JSX {
 // JSX Factory Functions
 // =============================================================================
 
-/**
- * Type guard: check if a value is a VNode (has `type` and `props`).
- */
+/** Type guard: check if the JSX runtime created this value. */
 export function isVNode(x: unknown): x is VNode {
-  return (
-    typeof x === "object" &&
-    x !== null &&
-    "type" in x &&
-    "props" in x
-  );
+  return typeof x === "object" && x !== null && VNODE in x;
 }
 
 /**
@@ -785,7 +786,7 @@ export function isVNode(x: unknown): x is VNode {
  * @returns A VNode representing the element
  */
 export function jsx(type: VNodeType, props: JsxProps): VNode {
-  return { type, props };
+  return { [VNODE]: true, type, props };
 }
 
 /**
