@@ -83,8 +83,8 @@ version that you installed:
 
 ```bash
 mkdir -p vendor/htmx
-curl -fo vendor/htmx/htmx.js https://raw.githubusercontent.com/srdjan/hsx/v3.0.0/vendor/htmx/htmx.js
-curl -fo vendor/hsx-bus.js https://jsr.io/@srdjan/hsx/3.0.0/runtime/hsx-bus.js
+curl -fo vendor/htmx/htmx.js https://raw.githubusercontent.com/srdjan/hsx/v3.1.0/vendor/htmx/htmx.js
+curl -fo vendor/hsx-bus.js https://jsr.io/@srdjan/hsx/3.1.0/runtime/hsx-bus.js
 ```
 
 Serve each file from its path:
