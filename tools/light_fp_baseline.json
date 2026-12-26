@@ -202,13 +202,13 @@
     "light-fp/type-forms": 4
   },
   "packages/hsx/render.ts": {
-    "light-fp/ambient-names": 14,
+    "light-fp/ambient-names": 12,
     "light-fp/declaration-forms": 1,
     "light-fp/function-forms": 2,
     "light-fp/no-discarded-values": 8,
-    "light-fp/no-throw": 13,
+    "light-fp/no-throw": 11,
     "light-fp/no-unsafe-cast": 7,
-    "light-fp/operator-forms": 42,
+    "light-fp/operator-forms": 40,
     "light-fp/prefer-type-for-data": 1,
     "light-fp/pure-module": 3,
     "light-fp/readonly-data": 6,

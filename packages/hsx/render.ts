@@ -44,6 +44,15 @@ const HTML_ESCAPE_RE = /[&<>"']/g;
 const ATTRIBUTE_NAME_RE = /^[A-Za-z_:][A-Za-z0-9:._-]*$/;
 const ELEMENT_NAME_RE = /^[A-Za-z][A-Za-z0-9:._-]*$/;
 
+const fail = (message: string): never => {
+  throw new TypeError(message);
+};
+
+/** A value that `await` unwraps, such as a Promise. */
+const isThenable = (value: unknown): boolean =>
+  typeof value === "object" && value !== null && "then" in value &&
+  typeof value.then === "function";
+
 /**
  * Escape HTML special characters in text content.
  * Uses single-pass regex for performance.
@@ -127,10 +136,10 @@ function propsToAttrs(props: Props): string {
 
     const attrName = HTML_ATTRIBUTE_NAMES.get(key) ?? key;
     if (!ATTRIBUTE_NAME_RE.test(attrName)) {
-      throw new TypeError(`Invalid HTML attribute name: "${attrName}"`);
+      return fail(`Invalid HTML attribute name: "${attrName}"`);
     }
     if (/^on/i.test(attrName)) {
-      throw new TypeError(
+      return fail(
         `Inline event-handler attributes are not supported: "${attrName}"`,
       );
     }
@@ -274,7 +283,7 @@ function renderElement(node: VNode, ctx: RenderContext): string {
   const rawProps = (node.props ?? {}) as Props;
 
   if (!ELEMENT_NAME_RE.test(tag)) {
-    throw new TypeError(`Invalid HTML element name: "${tag}"`);
+    return fail(`Invalid HTML element name: "${tag}"`);
   }
 
   // Reject manual hx-* usage; HSX normalization is the only allowed path.
@@ -390,6 +399,11 @@ function renderNode(node: Renderable, ctx: RenderContext): string {
 
   // Non-VNode objects: convert to string and escape
   if (!isVNode(node)) {
+    if (isThenable(node)) {
+      return fail(
+        "A child is a Promise. You must await the value before you render it.",
+      );
+    }
     return escapeHtml(String(node));
   }
 

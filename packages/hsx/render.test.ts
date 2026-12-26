@@ -1122,3 +1122,13 @@ Deno.test("browser target keywords stay native", () => {
     '<a hx-get="/x" hx-target="#list"></a>',
   );
 });
+
+Deno.test("a Promise child is an error that asks for an await", () => {
+  const name = Promise.resolve("Ada") as unknown as string;
+
+  assertThrows(
+    () => renderHtml(jsx("p", { children: ["Hello ", name] })),
+    TypeError,
+    "await",
+  );
+});
