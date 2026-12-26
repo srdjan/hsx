@@ -85,20 +85,29 @@ function makeAuthorizer(
   };
 }
 
+/** Host names that a browser never resolves through an attacker's DNS. */
+const LOOPBACK_HOST_RE =
+  /^(?:localhost|.+\.localhost|127(?:\.\d{1,3}){3}|\[::1\])$/;
+
 /**
- * DNS-rebinding guard: when a browser sends an Origin header, its host must
- * match the request host or be explicitly allow-listed. MCP CLIs send no
- * Origin header and pass through.
+ * DNS-rebinding guard. A browser sends Origin with every POST, so it must be
+ * allow-listed or equal the request origin. The request origin comes from the
+ * Host header, which a rebound name controls, so equality counts only for a
+ * loopback host or when the endpoint has its own authorization. MCP CLIs send
+ * no Origin header and pass through.
  */
 function originAllowed(
   req: Request,
   allowed: ReadonlySet<string>,
+  hasAuthorization: boolean,
 ): boolean {
   const origin = req.headers.get("origin");
   if (!origin) return true;
   if (allowed.has(origin)) return true;
   try {
-    return new URL(origin).origin === new URL(req.url).origin;
+    const target = new URL(req.url);
+    return new URL(origin).origin === target.origin &&
+      (hasAuthorization || LOOPBACK_HOST_RE.test(target.hostname));
   } catch {
     return false;
   }
@@ -114,6 +123,8 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
   const authorize = makeAuthorizer(options);
   const basePath = normalizeBasePath(options.basePath ?? "/mcp");
   const allowedOrigins = new Set(options.allowedOrigins ?? []);
+  const hasAuthorization = options.authorize !== undefined ||
+    options.bearerToken !== undefined;
   const ctx = createProtocolContext(options);
 
   async function respond(req: Request): Promise<Response> {
@@ -133,7 +144,7 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
         headers: { "www-authenticate": "Bearer" },
       });
     }
-    if (!originAllowed(req, allowedOrigins)) {
+    if (!originAllowed(req, allowedOrigins, hasAuthorization)) {
       return new Response("Forbidden", { status: 403 });
     }
     if (req.method !== "POST") {

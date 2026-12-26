@@ -349,6 +349,46 @@ Deno.test("cross-origin browser requests are rejected, allow-listed pass", async
   assertEquals(trusted.status, 200);
 });
 
+// A rebound DNS name reaches a local server with a Host and an Origin that agree,
+// so agreement alone proves nothing unless the host is a loopback name.
+Deno.test("a matching browser origin needs a loopback host or authorization", async () => {
+  const store: string[] = [];
+  const call = (origin: string, headers: Record<string, string> = {}) =>
+    new Request(`${origin}/mcp`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin, ...headers },
+      body: JSON.stringify(rpc(1, "tools/call", {
+        name: "post_todos",
+        arguments: { text: "milk" },
+      })),
+    });
+  const components = [makeAddTodo(store)];
+  const open = createTestMcpHandler({ components });
+
+  const rebound = await open.handle(call("http://evil.example:8000"))!;
+  assertEquals(rebound.status, 403);
+  assertEquals(store, []);
+
+  for (
+    const origin of [
+      "http://localhost:8000",
+      "http://127.0.0.1:8000",
+      "http://[::1]:8000",
+    ]
+  ) {
+    assertEquals((await open.handle(call(origin))!).status, 200);
+  }
+
+  const site = "https://app.example";
+  const listed = createTestMcpHandler({ components, allowedOrigins: [site] });
+  assertEquals((await listed.handle(call(site))!).status, 200);
+  const authorized = createTestMcpHandler({ components, bearerToken: "t" });
+  const response = authorized.handle(
+    call(site, { authorization: "Bearer t" }),
+  )!;
+  assertEquals((await response).status, 200);
+});
+
 Deno.test("initialize -> tools/list -> tools/call works statelessly", async () => {
   const store: string[] = [];
   const mcp = createTestMcpHandler({ components: [makeAddTodo(store)] });

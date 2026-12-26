@@ -44,7 +44,8 @@ export type McpHandlerOptions = {
   readonly bearerToken?: string;
   /**
    * Extra allowed values for the Origin header (DNS-rebinding guard).
-   * Same-host origins and requests without an Origin header always pass.
+   * Requests without an Origin header always pass. A same-host origin passes on
+   * a loopback host, or on any host when `authorize` or `bearerToken` is set.
    */
   readonly allowedOrigins?: ReadonlyArray<string>;
   /**

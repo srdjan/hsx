@@ -1112,7 +1112,9 @@ const mcp = createMcpHandler({
 
 `bearerToken` and `authorize` are mutually exclusive. Browser requests with a
 cross-origin `Origin` header are rejected unless listed in `allowedOrigins`;
-requests without an `Origin` header (MCP CLIs) pass.
+requests without an `Origin` header (MCP CLIs) pass. Without `bearerToken` or
+`authorize`, a same-origin browser request passes only on a loopback host such
+as `localhost`. For any other host, list the origin in `allowedOrigins`.
 
 ### Manifest Resource
 
