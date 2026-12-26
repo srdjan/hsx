@@ -1,3 +1,4 @@
+// @light-fp adapter -- example app
 /**
  * Server bridge for the event-bus example.
  *

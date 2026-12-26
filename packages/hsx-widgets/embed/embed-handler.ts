@@ -1,3 +1,4 @@
+// @light-fp adapter -- serves the embed over HTTP
 /**
  * Embed Handler - Serves widget embed pages and bundles.
  *

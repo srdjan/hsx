@@ -1,3 +1,4 @@
+// @light-fp adapter -- example app
 import { hsxComponent, hsxPage } from "@srdjan/hsx";
 import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
 import { Card, Subtitle } from "./components.tsx";

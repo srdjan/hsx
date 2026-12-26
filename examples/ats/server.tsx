@@ -1,3 +1,4 @@
+// @light-fp adapter -- example app
 /**
  * ATS (Applicant Tracking System) Example
  *

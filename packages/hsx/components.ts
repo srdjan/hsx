@@ -1,3 +1,4 @@
+// @light-fp adapter -- package entry point
 /**
  * HSX Components - Higher-level abstractions for co-located route/handler/render.
  *

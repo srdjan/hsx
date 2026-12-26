@@ -1,3 +1,4 @@
+// @light-fp adapter -- example app
 /**
  * Form Validation Example - Branded IDs
  */

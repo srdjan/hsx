@@ -1,3 +1,4 @@
+// @light-fp adapter -- browser runtime
 /**
  * Preact Custom Element Wrapper - Registers a Widget as a web component.
  *

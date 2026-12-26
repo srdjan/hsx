@@ -1,3 +1,4 @@
+// @light-fp adapter -- command-line tool
 /** Complete-source, per-package LCOV coverage gate. */
 
 import * as path from "@std/path";

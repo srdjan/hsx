@@ -1,3 +1,4 @@
+// @light-fp adapter -- example app
 /**
  * Lazy Loading Example - Branded IDs
  */

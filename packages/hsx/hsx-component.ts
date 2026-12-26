@@ -1,3 +1,4 @@
+// @light-fp adapter -- serves HTTP requests
 /**
  * HSX Component - Co-located route, handler, and component definitions.
  *

@@ -1,3 +1,4 @@
+// @light-fp adapter -- package entry point
 /**
  * HSX Default Styles - Optional stylesheet for HSX applications.
  *

@@ -1,3 +1,4 @@
+// @light-fp adapter -- command-line tool
 /** Fail-closed package metadata and immutable JSR release validation. */
 
 export type ExpectedPackage = {

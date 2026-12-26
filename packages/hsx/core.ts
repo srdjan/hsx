@@ -1,3 +1,4 @@
+// @light-fp adapter -- package entry point
 /**
  * HSX Core - Minimal entry point for tree-shaking.
  *

@@ -1,3 +1,4 @@
+// @light-fp adapter -- build script
 import { denoPlugins } from "@luca/esbuild-deno-loader";
 import type { Plugin } from "esbuild";
 

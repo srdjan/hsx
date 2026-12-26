@@ -1,3 +1,4 @@
+// @light-fp adapter -- HTTP routes and views
 /**
  * HSX Lens workbench routes.
  *

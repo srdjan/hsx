@@ -1,3 +1,4 @@
+// @light-fp adapter -- view
 /**
  * Status Widget - A second HSX widget example with query-param validation.
  *

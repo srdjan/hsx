@@ -1,3 +1,4 @@
+// @light-fp adapter -- serves MCP over HTTP
 /**
  * createMcpHandler - mount an MCP endpoint into an existing Deno.serve.
  *

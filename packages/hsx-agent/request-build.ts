@@ -1,3 +1,4 @@
+// @light-fp adapter -- builds an HTTP request
 /**
  * toRequest - synthesize a Request from AI tool-call arguments.
  *

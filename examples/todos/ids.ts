@@ -1,3 +1,4 @@
+// @light-fp adapter -- example app
 import { id } from "@srdjan/hsx";
 
 export const ids = {

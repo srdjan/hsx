@@ -1,3 +1,4 @@
+// @light-fp adapter -- package entry point
 /**
  * HSX Widgets - SSR-first component framework with embeddable web components.
  *

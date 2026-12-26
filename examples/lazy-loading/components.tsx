@@ -1,3 +1,4 @@
+// @light-fp adapter -- example app
 /**
  * Shared UI wrapper components for cleaner JSX
  */

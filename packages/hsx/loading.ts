@@ -1,3 +1,4 @@
+// @light-fp adapter -- view
 /**
  * Loading state component for progressive rendering.
  *

@@ -1,3 +1,4 @@
+// @light-fp adapter -- example app
 /**
  * HSX Widget Example Server
  *

@@ -1,3 +1,4 @@
+// @light-fp adapter -- package entry point
 /**
  * HSX GenUI - Generative UI for HSX applications.
  *

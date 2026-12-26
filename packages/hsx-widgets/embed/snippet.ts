@@ -1,3 +1,4 @@
+// @light-fp adapter -- browser runtime
 /**
  * HSX Widgets Snippet - Host page bootstrapper for embedding widgets.
  *

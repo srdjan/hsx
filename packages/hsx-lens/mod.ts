@@ -1,3 +1,4 @@
+// @light-fp adapter -- package entry point
 /**
  * HSX Lens - opt-in hypermedia contract manifest and local workbench.
  *

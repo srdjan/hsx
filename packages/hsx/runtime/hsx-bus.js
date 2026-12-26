@@ -1,3 +1,4 @@
+// @light-fp adapter -- browser runtime
 // @ts-nocheck: This authored browser runtime is validated through integration tests.
 /**
  * HSX client event bus - HSX's one small, optional authored client runtime.

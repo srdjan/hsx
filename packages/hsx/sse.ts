@@ -1,3 +1,4 @@
+// @light-fp adapter -- streams an HTTP response
 /**
  * Server-Sent Events rendering support for HSX.
  *

@@ -1,3 +1,4 @@
+// @light-fp adapter -- build script
 /**
  * Embed Build - Compiles widgets for client-side embedding using esbuild.
  *

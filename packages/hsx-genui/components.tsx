@@ -1,3 +1,4 @@
+// @light-fp adapter -- HTTP routes and views
 /** Durable GenUI POST and replayable SSE route adapters. */
 
 import { hsxComponent, HsxHttpError } from "@srdjan/hsx/components";

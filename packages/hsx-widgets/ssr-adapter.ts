@@ -1,3 +1,4 @@
+// @light-fp adapter -- serves a widget over HTTP
 /**
  * SSR Adapter - Bridges Widget<P> into the HSX component pipeline.
  *

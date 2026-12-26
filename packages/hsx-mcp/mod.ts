@@ -1,3 +1,4 @@
+// @light-fp adapter -- package entry point
 /**
  * HSX MCP - serve your HSX application as an MCP server.
  *

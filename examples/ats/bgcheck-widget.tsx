@@ -1,3 +1,4 @@
+// @light-fp adapter -- example app
 /**
  * Background Check Widget - External provider component for ATS integration.
  *

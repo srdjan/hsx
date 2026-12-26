@@ -1,3 +1,4 @@
+// @light-fp adapter -- build script
 /**
  * Build Tasks CLI - Orchestrates esbuild compilation for HSX Widgets embeds.
  *

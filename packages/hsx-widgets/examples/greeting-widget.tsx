@@ -1,3 +1,4 @@
+// @light-fp adapter -- view
 /**
  * Greeting Widget - A minimal HSX widget example.
  *

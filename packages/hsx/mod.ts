@@ -1,3 +1,4 @@
+// @light-fp adapter -- package entry point
 /**
  * HSX - SSR-only JSX/TSX renderer for HTMX applications.
  *

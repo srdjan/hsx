@@ -1,3 +1,4 @@
+// @light-fp adapter -- package entry point
 /**
  * HSX Agent - make your HSX application agent-operable.
  *

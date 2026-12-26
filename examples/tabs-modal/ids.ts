@@ -1,3 +1,4 @@
+// @light-fp adapter -- example app
 /**
  * Tabs & Modal Example - Branded IDs
  */

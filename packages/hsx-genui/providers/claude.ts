@@ -1,3 +1,4 @@
+// @light-fp adapter -- calls the Claude API
 /** Claude Messages API adapter with explicit fetch and environment capabilities. */
 
 import { createClaudeCodecState, decodeClaudeStream } from "./claude-codec.ts";

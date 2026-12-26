@@ -1,3 +1,4 @@
+// @light-fp adapter -- browser bundle shim
 /**
  * HSX No-Op Shim - Stubs for SSR-only exports in embed context.
  *

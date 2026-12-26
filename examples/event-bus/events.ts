@@ -1,3 +1,4 @@
+// @light-fp adapter -- example app
 /**
  * Typed client-bus event registry for the event-bus example.
  *
