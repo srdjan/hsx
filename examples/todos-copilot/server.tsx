@@ -140,7 +140,7 @@ const invokeTool: AgentToolInvoker = ({ args, component, sourceRequest }) =>
 
 const agent = createAppAgent({
   components: todoComponents,
-  provider: claudeProvider(),
+  provider: claudeProvider({ baseUrl: Deno.env.get("ANTHROPIC_BASE_URL") }),
   invokeTool,
 });
 const repository = createInMemoryConversationRepository();

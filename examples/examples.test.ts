@@ -283,6 +283,120 @@ Deno.test("todos-copilot: the form and an MCP client add todos", () =>
     await expect(page.getByRole("listitem")).toHaveCount(2);
   }, { flags: ["--allow-env"], env: { ANTHROPIC_API_KEY: "test" } }));
 
+Deno.test("todos-copilot: the chat clears the finished todos", async () => {
+  const sse = (...events: Record<string, unknown>[]) =>
+    new Response(
+      [{ type: "message_start", message: {} }, ...events, {
+        type: "message_stop",
+      }].map((event) =>
+        `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`
+      ).join(""),
+      { headers: { "content-type": "text/event-stream" } },
+    );
+  const start = (index: number, block: Record<string, unknown>) => ({
+    type: "content_block_start",
+    index,
+    content_block: block,
+  });
+  const delta = (index: number, value: Record<string, unknown>) => ({
+    type: "content_block_delta",
+    index,
+    delta: value,
+  });
+  const stop = (index: number) => ({ type: "content_block_stop", index });
+  const ended = (reason: string) => ({
+    type: "message_delta",
+    delta: { stop_reason: reason },
+  });
+  const replies = [
+    () =>
+      sse(
+        start(0, { type: "thinking", thinking: "", signature: "" }),
+        delta(0, { type: "thinking_delta", thinking: "Clear them." }),
+        delta(0, { type: "signature_delta", signature: "signed" }),
+        stop(0),
+        { type: "new_event" },
+        start(1, {
+          type: "tool_use",
+          id: "call-1",
+          name: "clear_done",
+          input: {},
+        }),
+        delta(1, { type: "input_json_delta", partial_json: "" }),
+        stop(1),
+        ended("tool_use"),
+      ),
+    () =>
+      sse(
+        start(0, { type: "text", text: "" }),
+        delta(0, { type: "text_delta", text: "I cleared " }),
+        delta(0, { type: "text_delta", text: "every finished " }),
+        delta(0, { type: "text_delta", text: "todo." }),
+        stop(0),
+        ended("end_turn"),
+      ),
+  ];
+  const requests: { readonly messages: unknown[] }[] = [];
+  // A local twin of the Messages API, so the test makes no paid call.
+  const twin = Deno.serve(
+    { hostname: "127.0.0.1", port: 0, onListen: () => {} },
+    async (request) => {
+      requests.push(await request.json());
+      return replies[requests.length - 1]();
+    },
+  );
+
+  try {
+    await withExample("todos-copilot", async (page, url) => {
+      await page.goto(url);
+      await page.getByPlaceholder("New todo...").fill("Buy milk");
+      await page.getByRole("button", { name: "Add" }).click();
+      await page.getByRole("button", { name: "toggle" }).click();
+      await expect(page.getByRole("listitem")).toHaveAttribute(
+        "data-done",
+        "true",
+      );
+
+      await page.getByPlaceholder("Ask the copilot...")
+        .fill("Clear the finished todos");
+      await page.getByRole("button", { name: "Send" }).click();
+
+      await expect(page.locator(".genui-text"))
+        .toHaveText("I cleared every finished todo.");
+      // The tool result in the chat holds a copy of the list, so name the list
+      // of the todo column.
+      await expect(page.locator(".panel #todo-list li"))
+        .toHaveText(["No todos yet. Add one, or ask the copilot."]);
+    }, {
+      flags: ["--allow-env"],
+      env: {
+        ANTHROPIC_API_KEY: "test",
+        ANTHROPIC_BASE_URL: `http://127.0.0.1:${twin.addr.port}`,
+      },
+    });
+  } finally {
+    await twin.shutdown();
+  }
+
+  assertEquals(requests.length, 2);
+  assertEquals(requests[1].messages.slice(1), [{
+    role: "assistant",
+    content: [
+      { type: "thinking", thinking: "Clear them.", signature: "signed" },
+      { type: "tool_use", id: "call-1", name: "clear_done", input: {} },
+    ],
+  }, {
+    role: "user",
+    content: [{
+      type: "tool_result",
+      tool_use_id: "call-1",
+      content: `HTTP 200\n<ul id="todo-list" hx-swap-oob="true">` +
+        `<li data-empty="true">No todos yet. Add one, or ask the copilot.` +
+        `</li></ul>`,
+    }],
+  }]);
+});
+
 Deno.test("hsx-page: the form adds a todo", () =>
   withExample("hsx-page", async (page, url) => {
     await page.goto(url);
