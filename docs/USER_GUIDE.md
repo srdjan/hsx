@@ -544,6 +544,10 @@ A frame can contain a widget with a Declarative Shadow DOM. Scripts in a frame
 do not run. With `swap="textContent"`, the panel shows the text of the frame,
 without the tags.
 
+The bus closes the connection when the element with `sseConnect` leaves the
+page, for example after a `delete` swap or the `remove` action. An element that
+only moves keeps its connection.
+
 Producers must announce the end of the stream. `renderSSE` sends a final
 `hsx-sse-close` frame automatically; a hand-rolled producer must send one too,
 because a browser `EventSource` reconnects whenever the server closes the

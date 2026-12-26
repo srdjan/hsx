@@ -6,7 +6,13 @@ import { assertEquals } from "@std/assert";
 import { chromium, type Page } from "playwright";
 import { expect } from "playwright/test";
 import { jsx } from "hsx/jsx-runtime";
-import { type Renderable, renderHtml, renderSSE } from "@srdjan/hsx";
+import {
+  createSSEResponse,
+  encodeSSEFrame,
+  type Renderable,
+  renderHtml,
+  renderSSE,
+} from "@srdjan/hsx";
 
 // =============================================================================
 // Helper
@@ -88,6 +94,25 @@ const stream = (...frames: readonly Renderable[]) => (): Response =>
     yield* frames;
   })());
 
+/** A stream that stays open until the browser closes the connection. */
+function openStream() {
+  const state = { closed: false, send: (_html: string) => {} };
+  const respond = (): Response =>
+    createSSEResponse(
+      new ReadableStream({
+        start(controller) {
+          state.send = (data) =>
+            controller.enqueue(encodeSSEFrame({ event: "message", data }));
+          state.send("<p>connected</p>");
+        },
+        cancel() {
+          state.closed = true;
+        },
+      }),
+    );
+  return { state, respond };
+}
+
 // =============================================================================
 // Tests
 // =============================================================================
@@ -129,3 +154,60 @@ Deno.test("client bus: a frame keeps shadow roots, finds its targets, and runs n
       );
     },
   ));
+
+Deno.test("client bus: a panel that leaves the page closes its connection", () => {
+  const feed = openStream();
+  const ticker = openStream();
+  return withPage(
+    [
+      jsx("section", {
+        id: "live",
+        children: jsx("div", { id: "feed", sseConnect: "/feed" }),
+      }),
+      jsx("div", {
+        id: "ticker",
+        sseConnect: "/ticker",
+        on: "dismiss",
+        act: "remove",
+      }),
+      jsx("aside", { id: "dock" }),
+      jsx("button", {
+        type: "button",
+        delete: "/live",
+        target: "#live",
+        swap: "delete",
+        children: "Close feed",
+      }),
+      jsx("button", {
+        type: "button",
+        emit: "dismiss",
+        children: "Close ticker",
+      }),
+    ],
+    {
+      "/feed": feed.respond,
+      "/ticker": ticker.respond,
+      "/live": () => new Response(""),
+    },
+    async (page) => {
+      await expect(page.locator("#feed")).toHaveText("connected");
+      await expect(page.locator("#ticker")).toHaveText("connected");
+
+      // A move keeps the connection: the next frame still arrives.
+      await page.evaluate(() =>
+        document.querySelector("#dock")?.append(
+          document.querySelector("#live") ?? "",
+        )
+      );
+      feed.state.send("<p>moved</p>");
+      await expect(page.locator("#dock #feed")).toContainText("moved");
+
+      await page.getByRole("button", { name: "Close feed" }).click();
+      await expect.poll(() => feed.state.closed).toBe(true);
+      assertEquals(ticker.state.closed, false);
+
+      await page.getByRole("button", { name: "Close ticker" }).click();
+      await expect.poll(() => ticker.state.closed).toBe(true);
+    },
+  );
+});

@@ -332,13 +332,19 @@
       globalThis.htmx?.process?.((inParent ? parent : el) ?? el);
     };
 
-    const connectSSE = () => {
+    // A panel can leave the page by any route, and an HTMX delete swap fires no
+    // settle event. The observer runs after the change is complete, so a panel
+    // that only moved is in the document again and keeps its connection.
+    const closeDetached = () => {
       for (const [el, src] of sources) {
         if (!document.contains(el)) {
           src.close();
           sources.delete(el);
         }
       }
+    };
+
+    const connectSSE = () => {
       for (const el of document.querySelectorAll("[data-hsx-sse-connect]")) {
         const url = el.getAttribute("data-hsx-sse-connect");
         if (!url || sources.has(el) || finished.has(el)) continue;
@@ -426,6 +432,8 @@
     addCustomTriggers();
     register();
     connectSSE();
+    new MutationObserver(closeDetached)
+      .observe(document, { childList: true, subtree: true });
     // HTMX may swap in subscribers, emitters, or SSE elements; re-scan.
     // Listen on document, not body, so the handler still runs for a swap whose
     // target sits outside <body> or is replaced during the swap.

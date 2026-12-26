@@ -88,6 +88,11 @@ async function boot(bodyHtml: string): Promise<any> {
   g.document = doc;
   g.location = { href: "http://localhost/", origin: "http://localhost" };
   g.EventSource = FakeEventSource;
+  // deno-dom has no MutationObserver. examples/client-bus.test.ts covers the
+  // panels that leave the page.
+  g.MutationObserver = function () {
+    return { observe() {} };
+  };
   opened.length = 0;
 
   await import(`./hsx-bus.js?case=${crypto.randomUUID()}`);
@@ -462,21 +467,15 @@ Deno.test("OOB supports text, delete, none, and missing selectors", async () => 
   assertEquals(doc.getElementById("panel").textContent, "");
 });
 
-Deno.test("settle drops detached sources and discovers new streams", async () => {
-  const doc = await boot(
-    `<div id="old" data-hsx-sse-connect="/old"></div>` +
-      `<div id="host"></div>`,
-  );
-  const oldSource = opened[0];
-  doc.getElementById("old").remove();
+Deno.test("settle discovers new streams", async () => {
+  const doc = await boot(`<div id="host"></div>`);
   doc.getElementById("host").innerHTML =
     `<div id="new" data-hsx-sse-connect="/new"></div>`;
 
   doc.dispatchEvent(new CustomEvent("htmx:after:settle"));
 
-  assertEquals(oldSource.closed, true);
-  assertEquals(opened.length, 2);
-  opened[1].emit("message", '<span id="inserted">ready</span>');
+  assertEquals(opened.length, 1);
+  opened[0].emit("message", '<span id="inserted">ready</span>');
   assertEquals(doc.getElementById("inserted").textContent, "ready");
 });
 
