@@ -363,9 +363,7 @@ Deno.test("todos-copilot: the chat clears the finished todos", async () => {
 
       await expect(page.locator(".genui-text"))
         .toHaveText("I cleared every finished todo.");
-      // The tool result in the chat holds a copy of the list, so name the list
-      // of the todo column.
-      await expect(page.locator(".panel #todo-list li"))
+      await expect(page.locator("#todo-list li"))
         .toHaveText(["No todos yet. Add one, or ask the copilot."]);
     }, {
       flags: ["--allow-env"],
