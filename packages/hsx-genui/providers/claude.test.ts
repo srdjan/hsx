@@ -35,7 +35,9 @@ const collect = async (
     fetch: () => Promise.resolve(responseFromChunks(chunks)),
   });
   const events: StreamEvent[] = [];
-  for await (const event of provider.stream([], [])) events.push(event);
+  for await (const event of provider.stream([], [], undefined)) {
+    events.push(event);
+  }
   return events;
 };
 
@@ -133,7 +135,7 @@ Deno.test("claudeProvider cancels and unlocks a body after message_stop", async 
     fetch: () => Promise.resolve(new Response(body)),
   });
 
-  for await (const event of provider.stream([], [])) {
+  for await (const event of provider.stream([], [], undefined)) {
     if (event.tag === "done") break;
   }
 
@@ -339,7 +341,9 @@ Deno.test("claudeProvider injects capabilities and preserves transcript argument
     content: "using tool",
     toolCalls: [{ id: "original", name: "save", arguments: { value: 42 } }],
   }];
-  for await (const _event of provider.stream(messages, [])) { /* consume */ }
+  for await (
+    const _event of provider.stream(messages, [], undefined)
+  ) { /* consume */ }
 
   assertEquals(request?.headers.get("x-api-key"), "capability-key");
   const body = JSON.parse(await request!.text());
@@ -376,7 +380,9 @@ Deno.test("claudeProvider converts every transcript role and tool definition", a
     parameters: { type: "object" },
   }];
 
-  for await (const _event of provider.stream(messages, tools)) { /* consume */ }
+  for await (
+    const _event of provider.stream(messages, tools, undefined)
+  ) { /* consume */ }
 
   assertEquals(body, {
     model: "chosen-model",
@@ -422,7 +428,9 @@ Deno.test("claudeProvider rejects missing credentials and a missing response bod
     fetch: () => Promise.resolve(new Response(null, { status: 200 })),
   });
   try {
-    for await (const _event of provider.stream([], [])) { /* consume */ }
+    for await (
+      const _event of provider.stream([], [], undefined)
+    ) { /* consume */ }
     throw new Error("Expected missing body failure.");
   } catch (error) {
     assertInstanceOf(error, ClaudeProviderError);
@@ -438,7 +446,9 @@ Deno.test("claudeProvider failures never include response bodies or credentials"
       Promise.resolve(new Response(`body ${secret}`, { status: 401 })),
   });
   try {
-    for await (const _event of provider.stream([], [])) { /* consume */ }
+    for await (
+      const _event of provider.stream([], [], undefined)
+    ) { /* consume */ }
     throw new Error("Expected provider failure.");
   } catch (error) {
     assertInstanceOf(error, ClaudeProviderError);
@@ -453,7 +463,7 @@ Deno.test("claudeProvider failures never include response bodies or credentials"
     fetch: () => Promise.reject(new Error(`transport ${secret}`)),
   });
   try {
-    for await (const _event of transportProvider.stream([], [])) {
+    for await (const _event of transportProvider.stream([], [], undefined)) {
       /* consume */
     }
     throw new Error("Expected transport failure.");
@@ -463,4 +473,34 @@ Deno.test("claudeProvider failures never include response bodies or credentials"
     assertEquals(error.message.includes(secret), false);
     assertEquals(error.cause, undefined);
   }
+});
+
+Deno.test("claudeProvider aborts its request when the signal aborts", async () => {
+  const controller = new AbortController();
+  // Like fetch, this request ends only when its signal aborts.
+  const provider = claudeProvider({
+    getEnv: () => "test-key",
+    fetch: (_input, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener(
+          "abort",
+          () => reject(init.signal?.reason),
+        );
+      }),
+  });
+  const outcome = (async () => {
+    for await (
+      const _event of provider.stream([], [], controller.signal)
+    ) { /* consume */ }
+    return "completed";
+  })().catch(() => "rejected");
+  let timer: number | undefined;
+  const open = new Promise<string>((resolve) => {
+    timer = setTimeout(() => resolve("the request stayed open"), 2_000);
+  });
+
+  controller.abort();
+
+  assertEquals(await Promise.race([outcome, open]), "rejected");
+  clearTimeout(timer);
 });

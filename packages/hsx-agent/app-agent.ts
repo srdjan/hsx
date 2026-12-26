@@ -34,6 +34,7 @@ export type AppAgent = {
     readonly message: string;
     readonly history: ReadonlyArray<Message>;
     readonly sourceRequest: Request;
+    readonly signal?: AbortSignal;
   }) => AsyncIterable<RenderedTurnEvent>;
   readonly tools: ReadonlyArray<ToolDefinition>;
 };
@@ -93,7 +94,7 @@ export function createAppAgent(options: AppAgentOptions): AppAgent {
 
   return {
     tools: registry.tools,
-    async *handleTurn({ turnId, message, history, sourceRequest }) {
+    async *handleTurn({ turnId, message, history, sourceRequest, signal }) {
       const messages: ReadonlyArray<Message> = [
         { role: "system", content: systemPrompt },
         ...history,
@@ -109,6 +110,7 @@ export function createAppAgent(options: AppAgentOptions): AppAgent {
             messages,
             tools: registry.tools,
             maxTurns,
+            signal: signal,
             async executeTool(call): Promise<ToolExecution<string>> {
               const resolution = registry.resolve(call.name, call.arguments);
               if (resolution.tag !== "ready") {

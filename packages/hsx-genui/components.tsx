@@ -26,6 +26,7 @@ import {
   assistantTextId,
   type GenUIErrorReporter,
   type GenUIHandler,
+  type RenderedTurnEvent,
 } from "./handler.ts";
 import type { Message } from "./provider.ts";
 
@@ -40,6 +41,8 @@ export type GenUIChatOptions = {
   readonly allowedOrigins?: ReadonlyArray<string>;
   /** Largest accepted send body in bytes. Default: 1 MiB. */
   readonly maxBodyBytes?: number;
+  /** Longest run of one turn in milliseconds. Default: 10 minutes. */
+  readonly turnTimeoutMs?: number;
 };
 
 export type GenUIClaimRetryOptions = {
@@ -138,6 +141,7 @@ const executeTurn = async (
   messages: ReadonlyArray<Message>,
   sourceRequest: Request,
   reporter: GenUIErrorReporter | undefined,
+  turnTimeoutMs: number,
 ): Promise<void> => {
   const userMessage = messages[userMessageIndex];
   if (!userMessage || userMessage.role !== "user") {
@@ -150,15 +154,54 @@ const executeTurn = async (
     return;
   }
 
+  // One deadline covers the whole turn. It races each step, so a provider or a
+  // tool that ignores the signal cannot hold the turn.
+  const controller = new AbortController();
+  let timer: number | undefined;
+  const deadline = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => {
+      resolve(undefined);
+      controller.abort(
+        new DOMException("Agent turn exceeded its timeout.", "TimeoutError"),
+      );
+    }, turnTimeoutMs);
+  });
+  let iterator: AsyncIterator<RenderedTurnEvent> | undefined;
+  let openCallIds: ReadonlyArray<string> = [];
   let terminal = false;
   try {
-    const events = handler.handleTurn({
+    iterator = handler.handleTurn({
       turnId,
       message: userMessage.content,
       history: messages.slice(0, userMessageIndex),
       sourceRequest,
-    });
-    for await (const event of events) {
+      signal: controller.signal,
+    })[Symbol.asyncIterator]();
+    while (true) {
+      const next = controller.signal.aborted
+        ? undefined
+        : await Promise.race([deadline, iterator.next()]);
+      if (!next) {
+        report(reporter, controller.signal.reason);
+        // Each stored tool call needs a result before the next turn.
+        for (const toolCallId of openCallIds) {
+          await repository.appendTranscript(conversationId, turnId, {
+            role: "tool_result",
+            toolCallId,
+            content: "Tool call failed.",
+          });
+        }
+        await appendFailure(
+          repository,
+          conversationId,
+          turnId,
+          "Agent turn timed out.",
+        );
+        terminal = true;
+        return;
+      }
+      if (next.done) break;
+      const event = next.value;
       switch (event.tag) {
         case "frame":
           await repository.appendFrame(conversationId, turnId, event.frame);
@@ -169,6 +212,14 @@ const executeTurn = async (
             turnId,
             event.message,
           );
+          if (event.message.role === "assistant") {
+            openCallIds = (event.message.toolCalls ?? []).map((call) =>
+              call.id
+            );
+          } else if (event.message.role === "tool_result") {
+            const { toolCallId } = event.message;
+            openCallIds = openCallIds.filter((id) => id !== toolCallId);
+          }
           break;
         case "completed":
           await repository.appendFrame(conversationId, turnId, {
@@ -215,6 +266,10 @@ const executeTurn = async (
         }
       }
     }
+  } finally {
+    clearTimeout(timer);
+    // Not awaited: a generator that waits on a hung step cannot return yet.
+    void iterator?.return?.().catch((cause) => report(reporter, cause));
   }
 };
 
@@ -301,6 +356,13 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
   if (!Number.isSafeInteger(maxBodyBytes) || maxBodyBytes < 1) {
     throw new TypeError("maxBodyBytes must be a positive safe integer.");
   }
+  const turnTimeoutMs = options.turnTimeoutMs ?? 600_000;
+  if (
+    !Number.isSafeInteger(turnTimeoutMs) || turnTimeoutMs < 1 ||
+    turnTimeoutMs > 2_147_483_647
+  ) {
+    throw new TypeError("turnTimeoutMs must be between 1 and 2147483647.");
+  }
   const waitForClaimRetry = options.claimRetry?.wait ??
     ((failedAttempt: number) =>
       new Promise<void>((resolve) =>
@@ -331,6 +393,7 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
             claim.conversation.messages,
             sourceRequest,
             options.reportError,
+            turnTimeoutMs,
           );
           return;
         }

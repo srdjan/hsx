@@ -69,9 +69,13 @@ export type StreamEvent =
  * ```
  */
 export type AIProvider = {
-  /** Stream a response given messages and available tools. */
+  /**
+   * Stream a response given messages and available tools. Stop the request when
+   * `signal` aborts.
+   */
   readonly stream: (
     messages: ReadonlyArray<Message>,
     tools: ReadonlyArray<ToolDefinition>,
+    signal: AbortSignal | undefined,
   ) => AsyncIterable<StreamEvent>;
 };

@@ -124,7 +124,7 @@ export function claudeProvider(
   }
 
   return {
-    async *stream(messages, tools): AsyncIterable<StreamEvent> {
+    async *stream(messages, tools, signal): AsyncIterable<StreamEvent> {
       const converted = convertMessages(messages);
       const body: Record<string, unknown> = {
         model,
@@ -151,6 +151,7 @@ export function claudeProvider(
             "anthropic-version": "2023-06-01",
           },
           body: JSON.stringify(body),
+          signal: signal,
         });
       } catch {
         throw new ClaudeProviderError(

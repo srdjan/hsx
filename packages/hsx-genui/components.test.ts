@@ -6,6 +6,7 @@ import {
   assertThrows,
 } from "@std/assert";
 import { SSE_CLOSE_EVENT } from "@srdjan/hsx";
+import { createCatalog } from "@srdjan/hsx-widgets";
 import {
   asConversationId,
   asTurnId,
@@ -13,7 +14,8 @@ import {
   createInMemoryConversationRepository,
 } from "./conversation.ts";
 import { createGenUIRoutes, GenUIConversationField } from "./components.tsx";
-import type { GenUIHandler } from "./handler.ts";
+import { createGenUIHandler, type GenUIHandler } from "./handler.ts";
+import type { AIProvider } from "./provider.ts";
 import { renderHtml } from "@srdjan/hsx/core";
 
 const createRepository = () => {
@@ -830,4 +832,84 @@ Deno.test("createGenUIRoutes rejects an invalid maxBodyBytes", () => {
       "maxBodyBytes",
     );
   }
+});
+
+// A limit on the read makes a turn that never ends fail instead of hang.
+const streamBody = async (
+  routes: ReturnType<typeof createGenUIRoutes>,
+  ids: { readonly conversationId: string; readonly turnId: string },
+): Promise<string> => {
+  const response = await routes.stream.handle(
+    streamRequest(ids.conversationId, ids.turnId),
+  );
+  let timer: number | undefined;
+  const open = new Promise<string>((resolve) => {
+    timer = setTimeout(() => resolve("the stream stayed open"), 2_000);
+  });
+  const body = await Promise.race([response.text(), open]);
+  clearTimeout(timer);
+  return body;
+};
+
+Deno.test("a turn past turnTimeoutMs ends and frees the conversation", async () => {
+  const late = Promise.withResolvers<void>();
+  const signals: (AbortSignal | undefined)[] = [];
+  const provider: AIProvider = {
+    async *stream(_messages, _tools, signal) {
+      signals.push(signal);
+      if (signals.length === 1) {
+        await late.promise;
+        yield { tag: "text", content: "late reply" };
+      } else {
+        yield { tag: "text", content: "second reply" };
+      }
+      yield { tag: "done" };
+    },
+  };
+  const repository = createRepository();
+  const reported: unknown[] = [];
+  const routes = createGenUIRoutes({
+    handler: createGenUIHandler({ catalog: createCatalog([]), provider }),
+    repository,
+    turnTimeoutMs: 20,
+    reportError: (cause) => {
+      reported.push(cause);
+    },
+  });
+
+  const ids = streamIds((await send(routes.send, "one")).html);
+  const first = await streamBody(routes, ids);
+  assertStringIncludes(first, "Agent turn timed out.");
+  assertStringIncludes(first, `event: ${SSE_CLOSE_EVENT}`);
+  assertEquals(signals[0]?.aborted, true);
+  assertEquals(reported.length, 1);
+
+  const next = await send(routes.send, "two", ids.conversationId);
+  const second = await streamBody(routes, streamIds(next.html));
+  assertStringIncludes(second, "second reply");
+
+  late.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const conversation = await repository.getConversation(
+    asConversationId(ids.conversationId),
+  );
+  assertEquals(
+    conversation?.messages.map((message) => message.content),
+    ["one", "two", "second reply"],
+  );
+  assertEquals(await streamBody(routes, ids), first);
+});
+
+Deno.test("createGenUIRoutes accepts turnTimeoutMs from 1 to the timer maximum", () => {
+  const create = (turnTimeoutMs: number) => () =>
+    createGenUIRoutes({
+      handler: completeHandler(),
+      repository: createRepository(),
+      turnTimeoutMs,
+    });
+  for (const invalid of [0, -1, 1.5, Number.NaN, 2_147_483_648]) {
+    assertThrows(create(invalid), TypeError, "turnTimeoutMs");
+  }
+  create(1)();
+  create(2_147_483_647)();
 });

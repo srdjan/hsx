@@ -23,6 +23,7 @@ export type GenUITurn = {
   readonly message: string;
   readonly history: ReadonlyArray<Message>;
   readonly sourceRequest: Request;
+  readonly signal?: AbortSignal;
 };
 
 export type RenderedFrame = {
@@ -104,7 +105,7 @@ export function createGenUIHandler(options: GenUIHandlerOptions): GenUIHandler {
 
   return {
     tools,
-    async *handleTurn({ turnId, message, history }) {
+    async *handleTurn({ turnId, message, history, signal }) {
       const messages: ReadonlyArray<Message> = [
         { role: "system", content: systemPrompt },
         ...history,
@@ -120,6 +121,7 @@ export function createGenUIHandler(options: GenUIHandlerOptions): GenUIHandler {
             messages,
             tools,
             maxTurns,
+            signal: signal,
             executeTool(call) {
               const result = catalog.render(call.name, call.arguments);
               if (result.ok) {

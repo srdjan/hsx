@@ -11,10 +11,11 @@ import {
   assertStringIncludes,
   assertThrows,
 } from "@std/assert";
-import { hsxComponent } from "@srdjan/hsx";
+import { hsxComponent, SSE_CLOSE_EVENT } from "@srdjan/hsx";
 import { jsx } from "hsx/jsx-runtime";
 import {
   type AIProvider,
+  asConversationId,
   asTurnId,
   createGenUIRoutes,
   createInMemoryConversationRepository,
@@ -469,4 +470,84 @@ Deno.test("createAppAgent reports max-turn exhaustion generically without a priv
     error: { tag: "turn_failure", message: "Agent turn failed." },
   });
   assertEquals(reported, []);
+});
+
+Deno.test("a tool that never answers ends the turn and frees the conversation", async () => {
+  const requests: (readonly Message[])[] = [];
+  const signals: (AbortSignal | undefined)[] = [];
+  const tool = Promise.withResolvers<Response>();
+  const provider: AIProvider = {
+    async *stream(messages, _tools, signal) {
+      requests.push(messages);
+      signals.push(signal);
+      if (requests.length === 1) {
+        yield {
+          tag: "tool_call",
+          call: { id: "hung", name: "post_todos", arguments: { text: "a" } },
+        };
+      } else {
+        yield { tag: "text", content: "second reply" };
+      }
+      yield { tag: "done" };
+    },
+  };
+  let turns = 0;
+  const repository = createInMemoryConversationRepository({
+    ids: {
+      conversation: () => "conversation-hung",
+      turn: () => `turn-${++turns}`,
+    },
+  });
+  const routes = createGenUIRoutes({
+    handler: createAppAgent({
+      components: [makeAddTodo([])],
+      provider,
+      invokeTool: () => tool.promise,
+    }),
+    repository,
+    turnTimeoutMs: 20,
+  });
+  const run = async (message: string, turn: number): Promise<string> => {
+    const form = new FormData();
+    form.set("message", message);
+    form.set("conversation_id", "conversation-hung");
+    await (await routes.send.handle(
+      new Request("http://localhost/genui/send", {
+        method: "POST",
+        body: form,
+      }),
+    )).text();
+    const response = await routes.stream.handle(
+      new Request(
+        `http://localhost/genui/stream/conversation-hung/turn-${turn}`,
+      ),
+    );
+    let timer: number | undefined;
+    const open = new Promise<string>((resolve) => {
+      timer = setTimeout(() => resolve("the stream stayed open"), 2_000);
+    });
+    const body = await Promise.race([response.text(), open]);
+    clearTimeout(timer);
+    return body;
+  };
+
+  const first = await run("one", 1);
+  assertStringIncludes(first, "Agent turn timed out.");
+  assertStringIncludes(first, `event: ${SSE_CLOSE_EVENT}`);
+  assertEquals(signals[0]?.aborted, true);
+  assertStringIncludes(await run("two", 2), "second reply");
+  // A provider rejects a history with a tool call that has no result.
+  assertEquals(
+    requests[1].flatMap((message) =>
+      message.role === "tool_result" ? [message.toolCallId] : []
+    ),
+    ["hung"],
+  );
+
+  tool.resolve(new Response("<p>late result</p>"));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const conversation = await repository.getConversation(
+    asConversationId("conversation-hung"),
+  );
+  assertEquals(JSON.stringify(conversation).includes("late result"), false);
 });

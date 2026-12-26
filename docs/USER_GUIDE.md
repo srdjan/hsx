@@ -847,12 +847,13 @@ const handler = createGenUIHandler({
 
 ### Providers
 
-`AIProvider` is a one-method port: `stream(messages, tools)` returns an async
-iterable of `text`, `tool_call`, and `done` events. The built-in
-`claudeProvider()` implements it with raw `fetch` against the Anthropic API, no
-SDK. It reads `ANTHROPIC_API_KEY` from the environment unless you pass `apiKey`;
-`model` defaults to `claude-sonnet-4-6` and `maxTokens` to `4096`. Implement the
-same interface to plug in another model.
+`AIProvider` is a one-method port: `stream(messages, tools, signal)` returns an
+async iterable of `text`, `tool_call`, and `done` events. Stop the request when
+`signal` aborts. The built-in `claudeProvider()` implements it with raw `fetch`
+against the Anthropic API, no SDK. It reads `ANTHROPIC_API_KEY` from the
+environment unless you pass `apiKey`; `model` defaults to `claude-sonnet-4-6`
+and `maxTokens` to `4096`. Implement the same interface to plug in another
+model.
 
 ### Chat routes
 
@@ -913,6 +914,11 @@ in `allowedOrigins`.
 larger one. Set `maxBodyBytes` to change the limit. For your own routes,
 `limitBody()` from `@srdjan/hsx/components` returns a request that applies the
 same limit.
+
+One turn can run for at most 10 minutes. Then the signal of the turn aborts, the
+chat shows "Agent turn timed out.", and the next message runs. Set
+`turnTimeoutMs` to change the limit, from 1 to 2147483647. A tool that does not
+answer can still finish after the limit, so make tools safe to repeat.
 
 The repository port is async so applications can provide durable storage.
 Implement the `ConversationRepository` type: `createConversation`,

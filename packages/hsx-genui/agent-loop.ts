@@ -46,6 +46,7 @@ export type RunAgentLoopOptions<Output> = {
   readonly tools: ReadonlyArray<ToolDefinition>;
   readonly executeTool: ExecuteTool<Output>;
   readonly maxTurns: number;
+  readonly signal?: AbortSignal;
 };
 
 const incompleteProviderStream = (): Error =>
@@ -66,7 +67,11 @@ export async function* runAgentLoop<Output>(
 
     try {
       for await (
-        const event of options.provider.stream(messages, options.tools)
+        const event of options.provider.stream(
+          messages,
+          options.tools,
+          options.signal,
+        )
       ) {
         if (event.tag === "done") {
           done = true;
