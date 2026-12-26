@@ -71,6 +71,8 @@ export type ClaudeCodecState = {
   /** Stopped blocks with their index, as a later request sends them back. */
   readonly content: readonly (readonly [number, Record<string, unknown>])[];
   readonly stop: "truncated" | "refused" | undefined;
+  /** Why the arguments of a stopped tool call are not usable. */
+  readonly invalidCall: string | undefined;
 };
 
 export type ClaudeCodecResult = {
@@ -85,6 +87,7 @@ export const createClaudeCodecState = (): ClaudeCodecState => ({
   blocks: new Map(),
   content: [],
   stop: undefined,
+  invalidCall: undefined,
 });
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -150,7 +153,8 @@ const replaceBlock = (
   return next;
 };
 
-const parseToolCall = (block: ToolBlock): ToolCall => {
+/** The call, or why its arguments are not usable. */
+const parseToolCall = (block: ToolBlock): ToolCall | string => {
   const json = block.jsonChunks.join("");
   if (json === "") {
     return { id: block.id, name: block.name, arguments: block.initialInput };
@@ -160,10 +164,10 @@ const parseToolCall = (block: ToolBlock): ToolCall => {
   try {
     parsed = JSON.parse(json);
   } catch {
-    return invalidArguments("Tool arguments are not valid JSON.");
+    return "Tool arguments are not valid JSON.";
   }
   if (!isRecord(parsed)) {
-    return invalidArguments("Tool arguments must be an object.");
+    return "Tool arguments must be an object.";
   }
   return { id: block.id, name: block.name, arguments: parsed };
 };
@@ -352,6 +356,18 @@ const consumeEvent = (
         return invalidTransition(`Content block ${index} was not started.`);
       }
       const call = block.tag === "tool" ? parseToolCall(block) : undefined;
+      if (typeof call === "string") {
+        // The API can cut a reply inside the arguments. The stop reason, which
+        // comes later, tells whether it did.
+        return {
+          state: {
+            ...state,
+            blocks: replaceBlock(state.blocks, index),
+            invalidCall: call,
+          },
+          events: [],
+        };
+      }
       const sent = sentBlock(block, call);
       return {
         state: {
@@ -381,6 +397,9 @@ const consumeEvent = (
       }
       if (state.blocks.size > 0) {
         return invalidTransition("message_stop preceded content_block_stop.");
+      }
+      if (state.invalidCall && !state.stop) {
+        return invalidArguments(state.invalidCall);
       }
       const content = state.content.toSorted((a, b) => a[0] - b[0])
         .map((entry) => entry[1]);

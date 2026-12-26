@@ -236,7 +236,8 @@ Deno.test("Claude codec rejects malformed fields and every illegal lifecycle tra
         type: "content_block_delta",
         index: 0,
         delta: { type: "input_json_delta", partial_json: "[]" },
-      }) + frame({ type: "content_block_stop", index: 0 }),
+      }) + frame({ type: "content_block_stop", index: 0 }) +
+      frame({ type: "message_stop" }),
       "invalid_tool_arguments",
     ],
   ];
@@ -309,6 +310,7 @@ Deno.test("claudeProvider rejects malformed tool arguments and truncated EOF", a
       delta: { type: "input_json_delta", partial_json: "{" },
     }),
     frame({ type: "content_block_stop", index: 0 }),
+    frame({ type: "message_stop" }),
   ].join("");
   await assertProtocolFailure(invalidTool, "invalid_tool_arguments");
   await assertProtocolFailure(
@@ -707,4 +709,34 @@ Deno.test("claudeProvider tells whether a reply is complete, truncated, or refus
       stop: "truncated",
     });
   }
+});
+
+Deno.test("claudeProvider reports a reply that is cut inside a tool call", async () => {
+  const events = await collect([encode([
+    frame({ type: "message_start", message: {} }),
+    frame({
+      type: "content_block_start",
+      index: 0,
+      content_block: { type: "text", text: "I will save it." },
+    }),
+    frame({ type: "content_block_stop", index: 0 }),
+    frame({
+      type: "content_block_start",
+      index: 1,
+      content_block: { type: "tool_use", id: "a", name: "save", input: {} },
+    }),
+    frame({
+      type: "content_block_delta",
+      index: 1,
+      delta: { type: "input_json_delta", partial_json: '{"text":"Buy' },
+    }),
+    frame({ type: "content_block_stop", index: 1 }),
+    frame({ type: "message_delta", delta: { stop_reason: "max_tokens" } }),
+    frame({ type: "message_stop" }),
+  ].join(""))]);
+
+  assertEquals(events, [
+    { tag: "text", content: "I will save it." },
+    { tag: "done", stop: "truncated" },
+  ]);
 });
