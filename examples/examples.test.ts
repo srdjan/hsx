@@ -85,15 +85,18 @@ async function withExample(
   }
 }
 
-/** Advances the fake browser clock until the assertion holds. */
+/**
+ * Advances the fake browser clock until the assertion holds. Each step is one
+ * feed interval, so that enough random feed polls occur before the timeout.
+ */
 async function advanceUntil(
   page: Page,
   assertion: () => Promise<void>,
 ): Promise<void> {
   await expect(async () => {
-    await page.clock.runFor(1000);
+    await page.clock.runFor(3000);
     await assertion();
-  }).toPass({ timeout: 10_000 });
+  }).toPass({ timeout: 15_000 });
 }
 
 // =============================================================================
