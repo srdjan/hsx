@@ -160,7 +160,9 @@ tool calling, streamed to the browser via SSE + HTMX.
   adapter with branded IDs, atomic turn claims, immutable snapshots, and bounded
   frame replay
 - `components.tsx` - `createGenUIRoutes()` provides the chat page, send route,
-  and replayable SSE stream route
+  and replayable SSE stream route. Optional `owner` binds a conversation to a
+  user, `turnTimeoutMs` ends a stalled turn, and `maxBodyBytes` limits the send
+  body
 
 **GenUI Widget Catalog (packages/hsx-widgets/):**
 
@@ -203,7 +205,7 @@ path. It also mounts `/mcp` so external MCP clients drive the same components.
 
 `createMcpHandler({ components, invokeTool, basePath?, serverName?,
 serverVersion?, instructions?, observationCap?, reportError?, authorize?,
-bearerToken?, allowedOrigins?, manifest? })`
+bearerToken?, allowedOrigins?, maxBodyBytes?, manifest? })`
 returns `{ tools, handle(req) }`; `handle` returns `null` when the path does not
 match. The shared Ajv registry validates every call before the required
 application-owned `invokeTool` boundary. Passing a lens manifest exposes it as
