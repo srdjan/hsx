@@ -500,6 +500,10 @@ export function renderHtml(
   return renderNode(node, ctx);
 }
 
+/** A response with one of these statuses must not have a body. */
+export const isNullBodyStatus = (status: number): boolean =>
+  status === 204 || status === 205 || status === 304;
+
 /**
  * Render a JSX tree directly to an HTTP Response.
  *
@@ -537,8 +541,9 @@ export function render(
   if (!headers.has("content-type")) {
     headers.set("content-type", "text/html; charset=utf-8");
   }
-  return new Response(html, {
-    status: options.status ?? 200,
+  const responseStatus = options.status ?? 200;
+  return new Response(isNullBodyStatus(responseStatus) ? null : html, {
+    status: responseStatus,
     headers,
   });
 }

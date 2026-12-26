@@ -243,6 +243,35 @@ Deno.test("handle() returns typed HTTP errors from handlers", async () => {
   assertEquals(await res.text(), "Bad Request");
 });
 
+Deno.test("a component with status 204 answers 204 with no body", async () => {
+  const component = hsxComponent("/done", {
+    status: 204,
+    handler: () => ({}),
+    render: () => jsx("p", { children: "done" }),
+  });
+
+  const response = await component.handle(new Request("http://localhost/done"));
+
+  assertEquals(response.status, 204);
+  assertEquals(response.body, null);
+});
+
+Deno.test("an HsxHttpError with status 304 answers 304 with no body", async () => {
+  const component = hsxComponent("/cached", {
+    handler: () => {
+      throw new HsxHttpError(304, "Not Modified");
+    },
+    render: () => jsx("p", {}),
+  });
+
+  const response = await component.handle(
+    new Request("http://localhost/cached"),
+  );
+
+  assertEquals(response.status, 304);
+  assertEquals(response.body, null);
+});
+
 Deno.test("handle() returns 404 for non-matching paths", async () => {
   const component = hsxComponent("/users/:id", {
     handler: () => ({}),

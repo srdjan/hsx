@@ -13,7 +13,7 @@
  */
 
 import type { Renderable } from "./jsx-runtime.ts";
-import { render as renderResponse } from "./render.ts";
+import { isNullBodyStatus, render as renderResponse } from "./render.ts";
 import {
   type EventName,
   type MatchedParamsFromPath,
@@ -69,7 +69,7 @@ function responseFromHsxHttpError(error: HsxHttpError): Response {
   if (!headers.has("content-type")) {
     headers.set("content-type", "text/plain; charset=utf-8");
   }
-  return new Response(error.body, {
+  return new Response(isNullBodyStatus(error.status) ? null : error.body, {
     status: error.status,
     headers,
   });
