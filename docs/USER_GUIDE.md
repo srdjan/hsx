@@ -679,7 +679,7 @@ changes the root element and logs each event.
 ## Styles
 
 `@srdjan/hsx-styles` is an optional stylesheet: the
-[Semantik](https://github.com/srdjan/semantic) kit with its dark theme.
+[Semantik](https://github.com/srdjan/semantik) kit with its dark theme.
 
 ```tsx
 import { serveAssets } from "@srdjan/hsx/assets";
@@ -707,7 +707,7 @@ Elements have a style without a class. The kit adds these names:
 - Status: `data-tone="accent|info|success|danger|neutral"`
 
 The
-[vocabulary reference](https://github.com/srdjan/semantic/blob/main/docs/reference.md)
+[vocabulary reference](https://github.com/srdjan/semantik/blob/v0.9.0/docs/reference.md)
 shows the markup of each part.
 
 **Dark mode:** the page follows the device. To set the theme, use
