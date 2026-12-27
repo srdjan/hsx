@@ -31,6 +31,8 @@ export type AppAgentOptions = {
   readonly systemPrompt?: string;
   readonly maxTurns?: number;
   readonly observationCap?: number;
+  /** Optional hook to format `(status, html)` into the observation sent to the model. */
+  readonly observe?: (status: number, html: string) => string;
 };
 
 export type AppAgent = {
@@ -158,11 +160,13 @@ export function buildAppAgent(
               const html = await response.text();
               return {
                 output: html,
-                observation: projectObservation(
-                  response.status,
-                  html,
-                  observationCap,
-                ),
+                observation: options.observe
+                  ? options.observe(response.status, html)
+                  : projectObservation(
+                    response.status,
+                    html,
+                    observationCap,
+                  ),
                 isError: response.status >= 400,
               };
             },

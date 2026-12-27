@@ -36,6 +36,7 @@ import {
   MCP_SERVER_VERSION,
   SUPPORTED_PROTOCOL_VERSIONS,
 } from "./versions.ts";
+import type { McpToolAnnotationContext, McpToolAnnotations } from "./types.ts";
 
 // =============================================================================
 // Context
@@ -47,6 +48,10 @@ export type ProtocolOptions = {
   readonly invokeTool: AgentToolInvoker;
   readonly reportError: AgentErrorReporter;
   readonly observationCap?: number;
+  readonly observe?: (status: number, html: string) => string;
+  readonly toolAnnotations?: (
+    tool: McpToolAnnotationContext,
+  ) => McpToolAnnotations | undefined;
   readonly serverName?: string;
   readonly serverVersion?: string;
   readonly instructions?: string;
@@ -56,27 +61,91 @@ export type ProtocolOptions = {
 /** Resolved dispatch context. */
 export type ProtocolContext = {
   readonly tools: ReadonlyArray<ToolDefinition>;
+  readonly listedTools: readonly Record<string, unknown>[];
   readonly registry: AgentRegistry;
   readonly invokeTool: AgentToolInvoker;
   readonly reportError: AgentErrorReporter;
   readonly observationCap: number;
+  readonly observe?: (status: number, html: string) => string;
   readonly serverName: string;
   readonly serverVersion: string;
   readonly instructions?: string;
   readonly manifest?: Readonly<Record<string, unknown>>;
 };
 
+const ANNOTATION_KEYS = [
+  "title",
+  "readOnlyHint",
+  "destructiveHint",
+  "idempotentHint",
+  "openWorldHint",
+] as const;
+
+function pickAnnotations(
+  raw: McpToolAnnotations | undefined,
+): McpToolAnnotations | undefined {
+  if (!raw) return undefined;
+  const defined = Object.fromEntries(
+    ANNOTATION_KEYS
+      .filter((key) => raw[key] !== undefined)
+      .map((key) => [key, raw[key]]),
+  );
+  return Object.keys(defined).length > 0 ? defined : undefined;
+}
+
+function buildListedTools(
+  components: readonly AgentComponent[],
+  tools: readonly ToolDefinition[],
+  toolAnnotations:
+    | ((tool: McpToolAnnotationContext) => McpToolAnnotations | undefined)
+    | undefined,
+): readonly Record<string, unknown>[] {
+  return Object.freeze(
+    tools.map((tool) => {
+      const base = {
+        name: tool.name,
+        description: tool.description,
+        inputSchema: tool.parameters,
+      };
+      const component = toolAnnotations
+        ? components.find((candidate) => candidate.agent?.name === tool.name)
+        : undefined;
+      const annotations = component?.agent && toolAnnotations
+        ? pickAnnotations(
+          toolAnnotations({
+            name: tool.name,
+            method: component.agent.method,
+            path: component.path,
+          }),
+        )
+        : undefined;
+      return Object.freeze(
+        annotations
+          ? { ...base, annotations: Object.freeze(annotations) }
+          : base,
+      );
+    }),
+  );
+}
+
 /** Resolve options into a dispatch context (derives tools, applies defaults). */
 export function createProtocolContext(
   options: ProtocolOptions,
 ): ProtocolContext {
   const registry = createAgentRegistry(options.components);
+  const listedTools = buildListedTools(
+    options.components,
+    registry.tools,
+    options.toolAnnotations,
+  );
   return {
     tools: registry.tools,
-    registry,
+    listedTools: listedTools,
+    registry: registry,
     invokeTool: options.invokeTool,
     reportError: options.reportError,
     observationCap: options.observationCap ?? 4096,
+    observe: options.observe,
     serverName: options.serverName ?? "hsx-mcp",
     serverVersion: options.serverVersion ?? MCP_SERVER_VERSION,
     instructions: options.instructions,
@@ -104,13 +173,7 @@ export async function dispatch(
     case "ping":
       return rpcOk(id, {});
     case "tools/list":
-      return rpcOk(id, {
-        tools: ctx.tools.map((tool) => ({
-          name: tool.name,
-          description: tool.description,
-          inputSchema: tool.parameters,
-        })),
-      });
+      return rpcOk(id, { tools: ctx.listedTools });
     case "tools/call":
       return await callTool(ctx, id, params, sourceRequest);
     case "resources/list":
@@ -141,8 +204,8 @@ function initializeResult(
   if (ctx.manifest) capabilities.resources = {};
 
   const result: Record<string, unknown> = {
-    protocolVersion,
-    capabilities,
+    protocolVersion: protocolVersion,
+    capabilities: capabilities,
     serverInfo: { name: ctx.serverName, version: ctx.serverVersion },
   };
   if (ctx.instructions) result.instructions = ctx.instructions;
@@ -203,7 +266,9 @@ async function callTool(
     const result: Record<string, unknown> = {
       content: [{
         type: "text",
-        text: projectObservation(response.status, html, ctx.observationCap),
+        text: ctx.observe
+          ? ctx.observe(response.status, html)
+          : projectObservation(response.status, html, ctx.observationCap),
       }],
     };
     // Execution failures the model should observe and recover from carry

@@ -3,7 +3,7 @@
  */
 
 import { assertEquals, assertStringIncludes } from "@std/assert";
-import { hsxComponent, HsxHttpError } from "@srdjan/hsx";
+import { hsxComponent, HsxHttpError, type HttpMethod } from "@srdjan/hsx";
 import { type AgentToolInvoker, toRequest } from "@srdjan/hsx-agent/registry";
 import { jsx } from "hsx/jsx-runtime";
 import {
@@ -344,4 +344,127 @@ Deno.test("tools/call forwards sourceRequest.signal on AgentToolInvocation", asy
   );
 
   assertEquals(receivedSignal?.aborted, true);
+});
+
+function makeMethodComponent(method: HttpMethod, path: string) {
+  return hsxComponent(path, {
+    methods: [method],
+    describe: `${method} ${path}.`,
+    input: { schema: addTodoSchema },
+    handler: () => ({ ok: true }),
+    render: () => jsx("p", { children: "ok" }),
+  });
+}
+
+Deno.test("tools/list omits annotations by default across GET, POST, PUT, and DELETE", async () => {
+  const methods: ReadonlyArray<HttpMethod> = [
+    "GET",
+    "POST",
+    "PUT",
+    "DELETE",
+    "PATCH",
+    "QUERY",
+  ];
+  const components = methods.map((m) =>
+    makeMethodComponent(m, `/items/${m.toLowerCase()}`)
+  );
+  const ctx = makeContext(components);
+  const res = await dispatch(ctx, 17, "tools/list", {});
+  const tools = resultOf(res).tools as Array<Record<string, unknown>>;
+
+  assertEquals(
+    tools,
+    methods.map((m) => ({
+      name: `${m.toLowerCase()}_items_${m.toLowerCase()}`,
+      description: `${m} /items/${m.toLowerCase()}.`,
+      inputSchema: addTodoSchema,
+    })),
+  );
+  for (const tool of tools) {
+    assertEquals(Object.hasOwn(tool, "annotations"), false);
+  }
+});
+
+Deno.test("tools/list attaches opt-in toolAnnotations declared by the application", async () => {
+  const seen: Array<{ name: string; method: HttpMethod; path: string }> = [];
+  const ctx = makeContext([
+    makeMethodComponent("GET", "/items"),
+    makeMethodComponent("POST", "/items"),
+    makeMethodComponent("PUT", "/items"),
+    makeMethodComponent("DELETE", "/items"),
+  ], {
+    toolAnnotations: (tool) => {
+      seen.push(tool);
+      if (tool.method === "GET") return { readOnlyHint: true };
+      if (tool.method === "PUT") return {};
+      if (tool.method === "DELETE") {
+        return { title: undefined, destructiveHint: undefined };
+      }
+      return undefined;
+    },
+  });
+
+  assertEquals(seen, [
+    { name: "get_items", method: "GET", path: "/items" },
+    { name: "post_items", method: "POST", path: "/items" },
+    { name: "put_items", method: "PUT", path: "/items" },
+    { name: "delete_items", method: "DELETE", path: "/items" },
+  ]);
+
+  const res = await dispatch(ctx, 18, "tools/list", {});
+  const tools = resultOf(res).tools as Array<Record<string, unknown>>;
+  assertEquals(tools, [
+    {
+      name: "get_items",
+      description: "GET /items.",
+      inputSchema: addTodoSchema,
+      annotations: { readOnlyHint: true },
+    },
+    {
+      name: "post_items",
+      description: "POST /items.",
+      inputSchema: addTodoSchema,
+    },
+    {
+      name: "put_items",
+      description: "PUT /items.",
+      inputSchema: addTodoSchema,
+    },
+    {
+      name: "delete_items",
+      description: "DELETE /items.",
+      inputSchema: addTodoSchema,
+    },
+  ]);
+
+  for (const tool of ctx.tools) {
+    assertEquals(Object.hasOwn(tool, "annotations"), false);
+  }
+  assertEquals(Object.isFrozen(ctx.listedTools), true);
+  assertEquals(Object.isFrozen(tools[0]), true);
+  assertEquals(Object.isFrozen(tools[0].annotations), true);
+});
+
+Deno.test("tools/call uses custom observe hook when provided", async () => {
+  const observed: Array<{ status: number; html: string }> = [];
+  const ctx = makeContext([makeAddTodo([])], {
+    observe: (status, html) => {
+      observed.push({ status, html });
+      return `custom(${status}):len=${html.length}`;
+    },
+  });
+
+  const res = await dispatch(ctx, 19, "tools/call", {
+    name: "post_todos",
+    arguments: { text: "milk" },
+  });
+
+  assertEquals(observed.length, 1);
+  assertEquals(observed[0].status, 200);
+  assertStringIncludes(observed[0].html, "<li>milk</li>");
+  assertEquals(
+    contentText(res),
+    `custom(200):len=${observed[0].html.length}`,
+  );
+  assertEquals(resultOf(res).isError, undefined);
 });

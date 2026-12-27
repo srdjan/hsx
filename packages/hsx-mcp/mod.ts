@@ -36,4 +36,9 @@
  */
 
 export { createMcpHandler } from "./mcp-handler.ts";
-export type { McpHandler, McpHandlerOptions } from "./types.ts";
+export type {
+  McpHandler,
+  McpHandlerOptions,
+  McpToolAnnotationContext,
+  McpToolAnnotations,
+} from "./types.ts";

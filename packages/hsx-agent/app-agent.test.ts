@@ -959,3 +959,63 @@ Deno.test("createAppAgent suppresses duplicate reportError when invokeTool rejec
   assertStringIncludes(body, "Agent turn timed out.");
   assertEquals(routeReported.length, 1);
 });
+
+Deno.test("createAppAgent uses custom observe hook for model tool_result while streaming raw HTML to SSE", async () => {
+  const turns: Message[][] = [];
+  const observed: Array<{ status: number; html: string }> = [];
+  const provider: AIProvider = {
+    async *stream(messages) {
+      turns.push([...messages]);
+      if (turns.length === 1) {
+        yield {
+          tag: "tool_call",
+          call: {
+            id: "observe-1",
+            name: "post_todos",
+            arguments: { text: "milk" },
+          },
+        } as const;
+        yield { tag: "done" } as const;
+      } else {
+        yield { tag: "done" } as const;
+      }
+    },
+  };
+
+  const agent = createAppAgent({
+    components: [makeAddTodo([])],
+    provider,
+    invokeTool,
+    observe: (status, html) => {
+      observed.push({ status, html });
+      return `observed:${status}`;
+    },
+  });
+
+  const events = await collectTurn(agent.handleTurn({
+    turnId: asTurnId("turn-custom-observe"),
+    message: "add milk",
+    history: [],
+    sourceRequest: sourceRequest(),
+  }));
+
+  assertEquals(events.at(-1), { tag: "completed" });
+  assertEquals(observed.length, 1);
+  assertEquals(observed[0].status, 200);
+  assertStringIncludes(observed[0].html, "<li>milk</li>");
+
+  const modelResult = turns[1].find((m) => m.role === "tool_result");
+  assertEquals(modelResult?.content, "observed:200");
+
+  const transcriptResult = events.find((event) =>
+    event.tag === "transcript" && event.message.role === "tool_result"
+  );
+  assertEquals(
+    transcriptResult?.tag === "transcript"
+      ? transcriptResult.message.content
+      : undefined,
+    "observed:200",
+  );
+
+  assertStringIncludes(publicBody(events), "<li>milk</li>");
+});

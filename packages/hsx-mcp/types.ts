@@ -4,12 +4,29 @@
  * @module types
  */
 
+import type { HttpMethod } from "@srdjan/hsx";
 import type {
   AgentComponent,
   AgentErrorReporter,
   AgentToolInvoker,
   ToolDefinition,
 } from "@srdjan/hsx-agent/registry";
+
+/** Optional MCP tool behavior hints returned for `tools/list`. */
+export type McpToolAnnotations = {
+  readonly title?: string;
+  readonly readOnlyHint?: boolean;
+  readonly destructiveHint?: boolean;
+  readonly idempotentHint?: boolean;
+  readonly openWorldHint?: boolean;
+};
+
+/** Tool metadata passed to `McpHandlerOptions.toolAnnotations`. */
+export type McpToolAnnotationContext = {
+  readonly name: string;
+  readonly method: HttpMethod;
+  readonly path: string;
+};
 
 /** Options for creating an MCP handler. */
 export type McpHandlerOptions = {
@@ -31,6 +48,19 @@ export type McpHandlerOptions = {
   readonly maxBodyBytes?: number;
   /** Max characters of result HTML returned per tool call. Default: 4096. */
   readonly observationCap?: number;
+  /** Optional hook to format `(status, html)` into the `tools/call` text result. */
+  readonly observe?: (status: number, html: string) => string;
+  /**
+   * Optional per-tool annotations attached in `tools/list`. Default: omitted
+   * (zero annotations emitted across all HTTP methods).
+   *
+   * SECURITY: MCP clients (e.g. Claude Code) may auto-retry or parallelize
+   * tools marked `idempotentHint` or `readOnlyHint`. Only set hints that your
+   * handler genuinely upholds for every valid input.
+   */
+  readonly toolAnnotations?: (
+    tool: McpToolAnnotationContext,
+  ) => McpToolAnnotations | undefined;
   /**
    * Opt-in request authorization. Runs before any protocol handling.
    *
