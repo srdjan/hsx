@@ -1211,3 +1211,31 @@ Deno.test("a long reply stays replayable from the start", async () => {
     deltas.join(""),
   );
 });
+
+Deno.test("throwing owner callback reports privately and returns generic 500 on send and stream", async () => {
+  const secret = new Error("private auth backend failure");
+  const reported: unknown[] = [];
+  const routes = createGenUIRoutes({
+    handler: completeHandler(),
+    repository: createRepository(),
+    owner: () => {
+      throw secret;
+    },
+    reportError: (cause) => {
+      reported.push(cause);
+    },
+  });
+
+  const sendResult = await send(routes.send, "hello");
+  assertEquals(sendResult.response.status, 500);
+  assertEquals(sendResult.html, "Internal Server Error");
+
+  const streamResponse = await routes.stream.handle(
+    streamRequest("conversation-1", "turn-1"),
+  );
+  const streamBodyText = await streamResponse.text();
+  assertEquals(streamResponse.status, 500);
+  assertEquals(streamBodyText, "Internal Server Error");
+
+  assertEquals(reported, [secret, secret]);
+});

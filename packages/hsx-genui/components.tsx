@@ -440,6 +440,7 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
 
   const page = hsxComponent(basePath, {
     methods: ["GET"],
+    reportError: options.reportError,
     handler: () => ({}),
     render: (): Renderable => (
       <div class="genui-chat">
@@ -467,6 +468,7 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
 
   const send = hsxComponent(`${basePath}/send`, {
     methods: ["POST"],
+    reportError: options.reportError,
     async handler(request) {
       if (
         !originAllowed(request, allowedOrigins, options.owner !== undefined)
@@ -549,7 +551,16 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
       if (request.method !== "GET") {
         return new Response("Method Not Allowed", { status: 405 });
       }
-      const caller = await options.owner?.(request);
+      let caller: string | undefined;
+      try {
+        caller = await options.owner?.(request);
+      } catch (cause) {
+        report(options.reportError, cause);
+        return new Response("Internal Server Error", {
+          status: 500,
+          headers: { "content-type": "text/plain; charset=utf-8" },
+        });
+      }
       if (options.owner && caller === undefined) {
         return new Response("Authentication is required.", { status: 401 });
       }
