@@ -27,6 +27,7 @@ export type AgentToolInvocation = {
   readonly args: Record<string, unknown>;
   readonly component: AgentComponent;
   readonly sourceRequest: Request;
+  readonly signal?: AbortSignal;
 };
 
 /** Application-owned authorization and execution boundary for agent tools. */

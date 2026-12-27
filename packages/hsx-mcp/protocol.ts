@@ -197,6 +197,7 @@ async function callTool(
       args: resolution.args,
       component: resolution.component,
       sourceRequest,
+      signal: sourceRequest.signal,
     });
     const html = await response.text();
     const result: Record<string, unknown> = {

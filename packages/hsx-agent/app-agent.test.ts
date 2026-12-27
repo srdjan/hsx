@@ -670,3 +670,167 @@ Deno.test("createAppAgent runs no tool of an incomplete reply and says why", asy
   ]);
   assertEquals(store, []);
 });
+
+Deno.test("turn timeout aborts invocation.signal, lets a handler skip late mutation, and reports the timeout once", async () => {
+  let mutations = 0;
+  let observedReasonName: string | undefined;
+  const handlerFinished = Promise.withResolvers<void>();
+  const reported: unknown[] = [];
+  let turnCall = 0;
+
+  const SlowTodo = hsxComponent("/slow-todos", {
+    methods: ["POST"],
+    describe: "Slowly add a todo item.",
+    input: { schema: addTodoSchema },
+    async handler(req) {
+      await new Promise<void>((resolve, reject) => {
+        if (req.signal.aborted) {
+          observedReasonName = (req.signal.reason as DOMException)?.name;
+          reject(req.signal.reason);
+          return;
+        }
+        const onAbort = () => {
+          clearTimeout(timer);
+          observedReasonName = (req.signal.reason as DOMException)?.name;
+          reject(req.signal.reason);
+        };
+        req.signal.addEventListener("abort", onAbort, { once: true });
+        const timer = setTimeout(() => {
+          req.signal.removeEventListener("abort", onAbort);
+          resolve();
+        }, 500);
+      }).catch((reason) => {
+        handlerFinished.resolve();
+        throw reason;
+      });
+      if (req.signal.aborted) {
+        handlerFinished.resolve();
+        throw req.signal.reason;
+      }
+      mutations++;
+      handlerFinished.resolve();
+      return { ok: true };
+    },
+    render: () => jsx("p", { children: "mutated" }),
+  });
+
+  const provider: AIProvider = {
+    async *stream() {
+      turnCall++;
+      if (turnCall === 1) {
+        yield {
+          tag: "tool_call",
+          call: {
+            id: "slow-1",
+            name: "post_slow-todos",
+            arguments: { text: "late" },
+          },
+        };
+      } else {
+        yield { tag: "text", content: "follow-up succeeded" };
+      }
+      yield { tag: "done" };
+    },
+  };
+
+  let turns = 0;
+  const repository = createInMemoryConversationRepository({
+    ids: {
+      conversation: () => "conversation-signal-timeout",
+      turn: () => `turn-${++turns}`,
+    },
+  });
+  const routes = createGenUIRoutes({
+    handler: createAppAgent({
+      components: [SlowTodo],
+      provider,
+      invokeTool: ({ args, component, sourceRequest, signal }) =>
+        component.handle(toRequest(component, args, sourceRequest, { signal })),
+      reportError: (cause) => {
+        reported.push(cause);
+      },
+    }),
+    repository,
+    turnTimeoutMs: 10,
+    reportError: (cause) => {
+      reported.push(cause);
+    },
+  });
+
+  const runTurn = async (message: string, turn: number): Promise<string> => {
+    const form = new FormData();
+    form.set("message", message);
+    form.set("conversation_id", "conversation-signal-timeout");
+    await (await routes.send.handle(
+      new Request("http://localhost/genui/send", {
+        method: "POST",
+        body: form,
+      }),
+    )).text();
+    const response = await routes.stream.handle(
+      new Request(
+        `http://localhost/genui/stream/conversation-signal-timeout/turn-${turn}`,
+      ),
+    );
+    return await response.text();
+  };
+
+  const first = await runTurn("do slow", 1);
+  await handlerFinished.promise;
+  // Let any queued microtask from the aborted agent loop settle.
+  await new Promise((resolve) => setTimeout(resolve, 10));
+
+  assertStringIncludes(first, "Agent turn timed out.");
+  assertEquals(observedReasonName, "TimeoutError");
+  assertEquals(mutations, 0);
+  assertEquals(reported.length, 1);
+
+  const second = await runTurn("after timeout", 2);
+  assertStringIncludes(second, "follow-up succeeded");
+});
+
+Deno.test("aborting sourceRequest does not abort invocation.signal in createAppAgent", async () => {
+  const sourceController = new AbortController();
+  const req = new Request("https://app.example.test/genui/stream/c1", {
+    signal: sourceController.signal,
+  });
+  sourceController.abort(new DOMException("client disconnected", "AbortError"));
+
+  let receivedSignal: AbortSignal | undefined;
+  let called = false;
+  const provider: AIProvider = {
+    async *stream() {
+      if (!called) {
+        called = true;
+        yield {
+          tag: "tool_call",
+          call: { id: "t1", name: "post_todos", arguments: { text: "keep" } },
+        };
+      } else {
+        yield { tag: "text", content: "done" };
+      }
+      yield { tag: "done" };
+    },
+  };
+
+  const agent = createAppAgent({
+    components: [makeAddTodo([])],
+    provider,
+    invokeTool: ({ args, component, sourceRequest, signal }) => {
+      receivedSignal = signal;
+      return component.handle(
+        toRequest(component, args, sourceRequest, { signal }),
+      );
+    },
+  });
+
+  await collectTurn(agent.handleTurn({
+    turnId: asTurnId("turn-isolated"),
+    message: "keep going",
+    history: [],
+    sourceRequest: req,
+  }));
+
+  assertEquals(req.signal.aborted, true);
+  assertEquals(receivedSignal?.aborted !== true, true);
+});

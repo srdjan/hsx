@@ -319,3 +319,29 @@ Deno.test("a truncated observation leaves out an emoji that the cap would split"
   });
   assertEquals(contentText(res), "HTTP 200\nabc\n...[truncated]");
 });
+
+Deno.test("tools/call forwards sourceRequest.signal on AgentToolInvocation", async () => {
+  let receivedSignal: AbortSignal | undefined;
+  const ctx = makeContext([makeAddTodo([])], {
+    invokeTool: (invocation) => {
+      receivedSignal = invocation.signal;
+      return Promise.resolve(new Response("<p>ok</p>"));
+    },
+  });
+  const controller = new AbortController();
+  const req = new Request("http://localhost:8000/mcp", {
+    method: "POST",
+    signal: controller.signal,
+  });
+  controller.abort(new DOMException("client cancelled", "AbortError"));
+
+  await dispatchProtocol(
+    ctx,
+    16,
+    "tools/call",
+    { name: "post_todos", arguments: { text: "milk" } },
+    req,
+  );
+
+  assertEquals(receivedSignal?.aborted, true);
+});

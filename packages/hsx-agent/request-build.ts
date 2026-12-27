@@ -41,16 +41,22 @@ function toFieldValue(value: unknown): string {
   return JSON.stringify(value);
 }
 
+/** Options for synthesizing a tool-call Request. */
+export type ToRequestOptions = {
+  readonly signal?: AbortSignal;
+};
+
 /**
  * Build a Request that drives `component.handle()` from tool-call `args`.
  *
- * The source request contributes only its URL origin. Credentials and cookies
- * are never copied into the synthesized request.
+ * The source request contributes only its URL origin. Credentials, cookies,
+ * and `sourceRequest.signal` are never copied into the synthesized request.
  */
 export function toRequest(
   component: AgentComponent,
   args: Record<string, unknown>,
   sourceRequest: Request,
+  options?: ToRequestOptions,
 ): Request {
   const pathNames = paramNamesOf(component.path);
   const pathParams: Record<string, string | number> = {};
@@ -73,12 +79,13 @@ export function toRequest(
 
   const method = component.agent?.method ?? component.methods[0] ?? "GET";
   const url = new URL(component.bind(pathParams).path, sourceRequest.url);
+  const signalInit = options?.signal ? { signal: options.signal } : {};
 
   if (QUERY_PARAM_METHODS.has(method)) {
     for (const [key, value] of bodyFields) {
       url.searchParams.append(key, value);
     }
-    return new Request(url, { method });
+    return new Request(url, { method, ...signalInit });
   }
 
   const body = new URLSearchParams(bodyFields);
@@ -86,5 +93,6 @@ export function toRequest(
     method,
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body,
+    ...signalInit,
   });
 }

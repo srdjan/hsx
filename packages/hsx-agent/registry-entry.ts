@@ -15,7 +15,7 @@ export {
   type AgentToolResolution,
   createAgentRegistry,
 } from "./registry.ts";
-export { toRequest } from "./request-build.ts";
+export { toRequest, type ToRequestOptions } from "./request-build.ts";
 export type {
   AgentComponent,
   AgentErrorReporter,

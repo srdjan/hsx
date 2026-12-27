@@ -36,8 +36,9 @@ const ListTodos = hsxComponent("/todos", {
 
 const components = [ListTodos, ...todoComponents] as const;
 
-const invokeTool: AgentToolInvoker = ({ args, component, sourceRequest }) =>
-  component.handle(toRequest(component, args, sourceRequest));
+const invokeTool: AgentToolInvoker = (
+  { args, component, sourceRequest, signal },
+) => component.handle(toRequest(component, args, sourceRequest, { signal }));
 
 // Local demo only: pass `bearerToken` or `authorize` before any public mount.
 const mcp = createMcpHandler({

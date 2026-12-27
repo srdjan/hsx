@@ -163,8 +163,9 @@ function CopilotPanel(): Renderable {
 // Agent + chat plumbing
 // =============================================================================
 
-const invokeTool: AgentToolInvoker = ({ args, component, sourceRequest }) =>
-  component.handle(toRequest(component, args, sourceRequest));
+const invokeTool: AgentToolInvoker = (
+  { args, component, sourceRequest, signal },
+) => component.handle(toRequest(component, args, sourceRequest, { signal }));
 
 const agent = createAppAgent({
   components: todoComponents,

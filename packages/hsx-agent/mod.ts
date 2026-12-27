@@ -15,8 +15,8 @@
  * const agent = createAppAgent({
  *   components: [AddTodo, ToggleTodo, ClearDone],
  *   provider: claudeProvider({ model: "claude-sonnet-4-6" }),
- *   invokeTool: ({ args, component, sourceRequest }) =>
- *     component.handle(toRequest(component, args, sourceRequest)),
+ *   invokeTool: ({ args, component, sourceRequest, signal }) =>
+ *     component.handle(toRequest(component, args, sourceRequest, { signal })),
  * });
  *
  * // In an SSE route handler:

@@ -18,8 +18,8 @@
  *
  * const mcp = createMcpHandler({
  *   components: todoComponents,
- *   invokeTool: ({ args, component, sourceRequest }) =>
- *     component.handle(toRequest(component, args, sourceRequest)),
+ *   invokeTool: ({ args, component, sourceRequest, signal }) =>
+ *     component.handle(toRequest(component, args, sourceRequest, { signal })),
  * });
  *
  * Deno.serve((req) => {

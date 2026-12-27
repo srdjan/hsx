@@ -153,6 +153,7 @@ export function buildAppAgent(
                 args: resolution.args,
                 component: resolution.component,
                 sourceRequest,
+                signal: signal,
               });
               const html = await response.text();
               return {
@@ -192,15 +193,20 @@ export function buildAppAgent(
             case "completed":
               yield { tag: "completed" };
               return;
-            case "failed":
+            case "failed": {
+              const isTimeoutCancellation =
+                event.error.tag === "executor_failure" && signal?.aborted &&
+                event.error.cause === signal.reason;
               if (
-                event.error.tag === "provider_failure" ||
-                event.error.tag === "executor_failure"
+                !isTimeoutCancellation &&
+                (event.error.tag === "provider_failure" ||
+                  event.error.tag === "executor_failure")
               ) {
                 reportFailure(options.reportError, event.error.cause);
               }
               yield { tag: "failed", error: publicFailure(event.error) };
               return;
+            }
           }
         }
       } catch (cause) {
