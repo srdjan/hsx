@@ -491,6 +491,13 @@ export interface RenderHtmlOptions {
   injectBus?: boolean;
 
   /**
+   * Prepend `<!DOCTYPE html>` when rendering a full document outside `hsxPage`.
+   * Already-prefixed `hsxPage` output is never doubled.
+   * @default false
+   */
+  readonly doctype?: boolean;
+
+  /**
    * Called for each HTML element during rendering, before its children are rendered.
    * Throw an Error to reject the element. Used by hsxPage for structural validation.
    */
@@ -551,7 +558,10 @@ export function renderHtml(
     ancestors: [],
     onElement: options.onElement,
   };
-  return renderNode(node, ctx);
+  const html = renderNode(node, ctx);
+  return options.doctype && !html.startsWith("<!DOCTYPE html>")
+    ? `<!DOCTYPE html>${html}`
+    : html;
 }
 
 /** A response with one of these statuses must not have a body. */

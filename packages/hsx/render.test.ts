@@ -1303,3 +1303,36 @@ Deno.test("unsafeHtml cannot be forged from JSON, rejects non-strings, and stays
   const pageHtml = renderHtml(jsx(page.Component, {}));
   assertEquals(pageHtml.includes("<section><p>ok</p></section>"), true);
 });
+
+Deno.test("doctype option prepends <!DOCTYPE html> once on renderHtml and render", async () => {
+  const doc = jsx("html", { children: jsx("body", { children: "hi" }) });
+  assertEquals(renderHtml(doc), "<html><body>hi</body></html>");
+  assertEquals(
+    renderHtml(doc, { doctype: true }),
+    "<!DOCTYPE html><html><body>hi</body></html>",
+  );
+
+  const response = render(doc, {
+    doctype: true,
+    status: 201,
+    headers: { "x-csp": "strict" },
+  });
+  assertEquals(response.status, 201);
+  assertEquals(response.headers.get("x-csp"), "strict");
+  assertEquals(
+    await response.text(),
+    "<!DOCTYPE html><html><body>hi</body></html>",
+  );
+
+  const page = hsxPage(() =>
+    jsx("html", {
+      children: [
+        jsx("head", { children: jsx("title", { children: "Doc" }) }),
+        jsx("body", { children: "ok" }),
+      ],
+    })
+  );
+  const pageHtml = renderHtml(jsx(page.Component, {}), { doctype: true });
+  assertEquals(pageHtml.startsWith("<!DOCTYPE html><html>"), true);
+  assertEquals(pageHtml.includes("<!DOCTYPE html><!DOCTYPE html>"), false);
+});
