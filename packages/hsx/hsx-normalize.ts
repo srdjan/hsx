@@ -98,8 +98,6 @@ const INHERITABLE_ATTR_NAMES = [
   "validate",
 ] as const;
 
-const INHERITABLE_ATTRS: ReadonlySet<string> = new Set(INHERITABLE_ATTR_NAMES);
-
 /**
  * `<name>Inherited` variants that emit `hx-<attr>:inherited`. `boostInherited`
  * is listed by hand because boost has no plain alias - `behavior="boost"` on an
@@ -108,7 +106,7 @@ const INHERITABLE_ATTRS: ReadonlySet<string> = new Set(INHERITABLE_ATTR_NAMES);
  */
 const HSX_INHERITED_ATTRS: ReadonlyArray<readonly [string, string]> = [
   ...HSX_NON_VERB_ATTRS
-    .filter(([src]) => INHERITABLE_ATTRS.has(src))
+    .filter(([src]) => INHERITABLE_ATTR_NAMES.some((name) => name === src))
     .map(([src, hx]) => [`${src}Inherited`, `${hx}:inherited`] as const),
   ["boostInherited", "hx-boost:inherited"] as const,
 ];
@@ -188,6 +186,26 @@ const HSX_BUS_ATTRS = [
   ["sseResume", "data-hsx-sse-resume"],
 ] as const;
 
+type Alias = {
+  readonly name: string;
+  readonly output: string;
+  readonly kind: "verb" | "htmx" | "status" | "bus";
+  /** The place of the output among the HSX attributes of one element. */
+  readonly order: number;
+};
+
+const ALIASES: ReadonlyMap<string, Alias> = new Map(
+  [
+    ...HTTP_VERBS.map((verb) => [verb, `hx-${verb}`, "verb"] as const),
+    ...HSX_HX_ATTRS.map(([name, output]) => [name, output, "htmx"] as const),
+    ["statusSwap", "hx-status", "status"] as const,
+    ...HSX_BUS_ATTRS.map(([name, output]) => [name, output, "bus"] as const),
+  ].map(([name, output, kind], order) => [
+    name,
+    { name: name, output: output, kind: kind, order: order },
+  ]),
+);
+
 /**
  * The name of each HSX attribute, before it becomes `hx-*` or `data-hsx-*`.
  * needsHsxNormalization scans an element's own keys against this Set, keeping
@@ -196,10 +214,7 @@ const HSX_BUS_ATTRS = [
 export const HSX_ATTRIBUTES: ReadonlySet<string> = new Set<string>([
   "behavior",
   "params",
-  "statusSwap",
-  ...HTTP_VERBS,
-  ...HSX_HX_ATTRS.map(([src]) => src),
-  ...HSX_BUS_ATTRS.map(([src]) => src),
+  ...ALIASES.keys(),
 ]);
 
 function isBoundRoute(x: unknown): x is BoundRoute {
@@ -248,35 +263,17 @@ function needsHsxNormalization(props: Props): boolean {
   return false;
 }
 
-function normalizeVerbs(
-  next: Props,
-  ctx: RenderContext,
-): void {
-  for (const verb of HTTP_VERBS) {
-    const value = next[verb] as Urlish | undefined;
-    if (value !== undefined) {
-      const url = asUrl(value);
-      const hxName = `hx-${verb}`;
-      markHtmx(ctx);
-      if (next[hxName] == null) {
-        next[hxName] = url;
-      }
-      delete next[verb];
-    }
-  }
-}
-
 /**
  * `statusSwap={{ "422": "target:#errors" }}` becomes
  * `hx-status:422="target:#errors"`. The key lands inside an attribute name, so
  * an unrecognized key is a hard error rather than something to escape and emit.
  * See STATUS_KEY for why the `4xx`/`5xx` class keys need a custom `noSwap`.
  */
-function normalizeStatus(next: Props, ctx: RenderContext): void {
-  const value = next.statusSwap;
-  delete next.statusSwap;
-  if (value === undefined) return;
-
+function normalizeStatus(
+  value: unknown,
+  next: Props,
+  ctx: RenderContext,
+): void {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new Error(
       `statusSwap must be an object keyed by response code, e.g. statusSwap={{ "422": "target:#errors" }}.`,
@@ -297,32 +294,6 @@ function normalizeStatus(next: Props, ctx: RenderContext): void {
 
 /** Browsing-context keywords: a native `target`, never a CSS selector. */
 const NATIVE_TARGET_RE = /^_(?:blank|self|parent|top)$/i;
-
-function normalizeNonVerb(next: Props, ctx: RenderContext): void {
-  for (const [srcAttr, hxAttr] of HSX_HX_ATTRS) {
-    const value = next[srcAttr];
-    if (
-      srcAttr === "target" && typeof value === "string" &&
-      NATIVE_TARGET_RE.test(value)
-    ) continue;
-    if (value !== undefined) {
-      markHtmx(ctx);
-      if (next[hxAttr] == null) {
-        // These attributes need the literal string "true" - a bare, valueless
-        // attribute is falsy to HTMX. For the tri-state ones "false" is a real
-        // value that turns the behaviour off, so it has to be emitted too. The
-        // rest are presence-keyed, where boolean false must drop the attribute
-        // entirely: emitting "false" would mark a swap-oob element as
-        // out-of-band, because HTMX keys those on presence alone.
-        next[hxAttr] = typeof value === "boolean" &&
-            (value || TRISTATE_HX_ATTRS.has(hxAttr))
-          ? String(value)
-          : value;
-      }
-      delete next[srcAttr];
-    }
-  }
-}
 
 /**
  * Swap styles that replace or remove the element they are applied to. On an SSE
@@ -351,25 +322,21 @@ function assertSseSwapIsAdditive(props: Props): void {
   }
 }
 
-function normalizeBus(next: Props, ctx: RenderContext): void {
-  for (const [srcAttr, dataAttr] of HSX_BUS_ATTRS) {
-    const value = next[srcAttr];
-    if (value !== undefined) {
-      markBus(ctx);
-      if (next[dataAttr] == null) {
-        // Objects (emitDetail) flow through propsToAttrs' JSON fallback;
-        // strings pass through verbatim.
-        next[dataAttr] = value;
-      }
-      delete next[srcAttr];
-    }
-  }
-}
-
 /**
- * Base normalization: lazily copies props only if HSX attributes are present.
- * Returns [props (possibly copied), params] tuple.
+ * The attribute value for an HTMX alias.
+ *
+ * HTMX needs the literal string "true": a bare, valueless attribute is falsy to
+ * it. For the tri-state attributes "false" is a real value that turns the
+ * behaviour off, so it is emitted too. The rest are presence-keyed, where a
+ * boolean false must drop the attribute entirely: emitting "false" would mark a
+ * swap-oob element as out-of-band.
  */
+const htmxValue = (output: string, value: unknown): unknown =>
+  typeof value === "boolean" && (value || TRISTATE_HX_ATTRS.has(output))
+    ? String(value)
+    : value;
+
+/** Base normalization: copies props only if HSX attributes are present. */
 function baseNormalize(
   props: Props,
   ctx: RenderContext,
@@ -379,18 +346,42 @@ function baseNormalize(
     return props;
   }
 
-  // Slow path: copy and mutate
-  const next: Props = { ...props };
-  if (next.params !== undefined) {
+  if (props.params !== undefined) {
     throw new TypeError(
       "The JSX params prop was removed. Bind route parameters with route.bind(params).",
     );
   }
-  assertSseSwapIsAdditive(next);
-  normalizeVerbs(next, ctx);
-  normalizeNonVerb(next, ctx);
-  normalizeStatus(next, ctx);
-  normalizeBus(next, ctx);
+  assertSseSwapIsAdditive(props);
+
+  // Slow path: copy the plain props, then add the output of each alias. This
+  // visits only the keys that the element has, not each entry of the tables.
+  const next: Props = {};
+  const aliases: Alias[] = [];
+  for (const key of Object.keys(props)) {
+    const value = props[key];
+    const alias = value === undefined ? undefined : ALIASES.get(key);
+    const isNativeTarget = key === "target" && typeof value === "string" &&
+      NATIVE_TARGET_RE.test(value);
+    if (alias && !isNativeTarget) aliases.push(alias);
+    else next[key] = value;
+  }
+  aliases.sort((a, b) => a.order - b.order);
+
+  for (const { name, output, kind } of aliases) {
+    const value = props[name];
+    if (kind === "status") {
+      normalizeStatus(value, next, ctx);
+      continue;
+    }
+    if (kind === "bus") markBus(ctx);
+    else markHtmx(ctx);
+    const converted = kind === "verb"
+      ? asUrl(value)
+      : kind === "htmx"
+      ? htmxValue(output, value)
+      : value;
+    if (next[output] == null) next[output] = converted;
+  }
 
   return next;
 }

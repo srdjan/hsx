@@ -148,15 +148,15 @@
   },
   "packages/hsx/hsx-normalize.ts": {
     "light-fp/ambient-names": 11,
-    "light-fp/no-discarded-values": 6,
+    "light-fp/no-discarded-values": 4,
     "light-fp/no-throw": 7,
-    "light-fp/no-unsafe-cast": 5,
-    "light-fp/operator-forms": 27,
+    "light-fp/no-unsafe-cast": 4,
+    "light-fp/operator-forms": 22,
     "light-fp/prefer-type-for-data": 1,
     "light-fp/pure-module": 5,
     "light-fp/readonly-data": 10,
     "light-fp/statement-forms": 1,
-    "light-fp/type-forms": 11
+    "light-fp/type-forms": 8
   },
   "packages/hsx/hsx-page.ts": {
     "light-fp/ambient-names": 12,
