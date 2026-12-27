@@ -113,8 +113,7 @@ export const report = (
   reporter: GenUIErrorReporter,
   cause: unknown,
 ): void => {
-  const run = async () => await reporter(cause);
-  void run().catch(() => {});
+  void Promise.try(() => reporter(cause)).catch(() => {});
 };
 
 export function buildGenUIHandler(

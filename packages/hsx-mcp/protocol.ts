@@ -223,8 +223,7 @@ export function reportFailure(
   reporter: AgentErrorReporter,
   cause: unknown,
 ): void {
-  const run = async () => await reporter(cause);
-  void run().catch(() => {});
+  void Promise.try(() => reporter(cause)).catch(() => {});
 }
 
 function listResources(ctx: ProtocolContext): Array<Record<string, unknown>> {

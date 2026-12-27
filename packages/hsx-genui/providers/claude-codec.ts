@@ -68,7 +68,7 @@ export type ClaudeCodecState = {
   readonly content: readonly (readonly [number, Record<string, unknown>])[];
   readonly stop: "truncated" | "refused" | undefined;
   /** Why the arguments of a stopped tool call are not usable. */
-  readonly invalidCall: string | undefined;
+  readonly invalidCall: Fail<ClaudeProtocolFailure> | undefined;
 };
 
 export type ClaudeCodecResult = {
@@ -131,11 +131,14 @@ const readIndex = (value: unknown): Decoded<number> =>
     ? decoded(value)
     : invalidEvent("index must be a non-negative integer.");
 
-const parseJson = (text: string, invalid: string): Decoded<unknown> => {
+const parseJson = (
+  text: string,
+  invalid: Fail<ClaudeProtocolFailure>,
+): Decoded<unknown> => {
   try {
     return decoded(JSON.parse(text));
   } catch {
-    return failure("malformed_sse", invalid);
+    return invalid;
   }
 };
 
@@ -150,19 +153,27 @@ const replaceBlock = (
   return next;
 };
 
-/** The call, or why its arguments are not usable. */
-const parseToolCall = (block: ToolBlock): ToolCall | string => {
-  const json = block.jsonChunks.join("");
-  if (json === "") {
-    return { id: block.id, name: block.name, arguments: block.initialInput };
-  }
+/** Store the block that an event opens or extends. */
+const putBlock = (
+  state: ClaudeCodecState,
+  index: number,
+  block: ContentBlock,
+  events: readonly StreamEvent[],
+): Ok<ClaudeCodecResult> =>
+  step({ ...state, blocks: replaceBlock(state.blocks, index, block) }, events);
 
-  const parsed = parseJson(json, "Tool arguments are not valid JSON.");
-  if (!parsed.ok) return parsed.error.message;
-  if (!isRecord(parsed.value)) {
-    return "Tool arguments must be an object.";
-  }
-  return { id: block.id, name: block.name, arguments: parsed.value };
+const invalidArguments = (message: string): Fail<ClaudeProtocolFailure> =>
+  failure("invalid_tool_arguments", message);
+
+const parseToolCall = (block: ToolBlock): Decoded<ToolCall> => {
+  const json = block.jsonChunks.join("");
+  const args = json === ""
+    ? decoded(block.initialInput)
+    : parseJson(json, invalidArguments("Tool arguments are not valid JSON."));
+  if (!args.ok) return args;
+  return isRecord(args.value)
+    ? decoded({ id: block.id, name: block.name, arguments: args.value })
+    : invalidArguments("Tool arguments must be an object.");
 };
 
 /** A content block that is not text or a tool call. */
@@ -278,18 +289,12 @@ const consumeEvent = (
       const start = content.value;
       const blockType = readString(start.type, "content_block.type");
       if (!blockType.ok) return blockType;
-      const open = (
-        block: ContentBlock,
-        events: readonly StreamEvent[],
-      ): Ok<ClaudeCodecResult> =>
-        step(
-          { ...state, blocks: replaceBlock(state.blocks, index, block) },
-          events,
-        );
       if (blockType.value === "text") {
         const text = readString(start.text, "content_block.text");
         if (!text.ok) return text;
-        return open(
+        return putBlock(
+          state,
+          index,
           { tag: "text", start: start, text: text.value },
           text.value === "" ? [] : [{ tag: "text", content: text.value }],
         );
@@ -301,7 +306,7 @@ const consumeEvent = (
         if (!name.ok) return name;
         const input = readRecord(start.input, "content_block.input");
         if (!input.ok) return input;
-        return open({
+        return putBlock(state, index, {
           tag: "tool",
           start: start,
           id: id.value,
@@ -311,7 +316,7 @@ const consumeEvent = (
         }, []);
       }
       const block = openBlock(blockType.value, start);
-      return block.ok ? open(block.value, []) : block;
+      return block.ok ? putBlock(state, index, block.value, []) : block;
     }
 
     case "content_block_delta": {
@@ -331,25 +336,22 @@ const consumeEvent = (
       if (!typed.ok) return typed;
       const deltaType = typed.value;
       if (block.tag === "unknown") return step(state, []);
-      const grow = (
-        next: ContentBlock,
-        events: readonly StreamEvent[],
-      ): Ok<ClaudeCodecResult> =>
-        step(
-          { ...state, blocks: replaceBlock(state.blocks, index, next) },
-          events,
-        );
       if (block.tag === "text" && deltaType === "text_delta") {
         const text = readString(delta.value.text, "delta.text");
         if (!text.ok) return text;
-        return grow({ ...block, text: block.text + text.value }, [
-          { tag: "text", content: text.value },
-        ]);
+        return putBlock(
+          state,
+          index,
+          { ...block, text: block.text + text.value },
+          [{ tag: "text", content: text.value }],
+        );
       }
       if (block.tag === "tool" && deltaType === "input_json_delta") {
         const json = readString(delta.value.partial_json, "delta.partial_json");
         if (!json.ok) return json;
-        return grow(
+        return putBlock(
+          state,
+          index,
           { ...block, jsonChunks: [...block.jsonChunks, json.value] },
           [],
         );
@@ -357,7 +359,9 @@ const consumeEvent = (
       if (block.tag === "thinking" && deltaType === "thinking_delta") {
         const thinking = readString(delta.value.thinking, "delta.thinking");
         if (!thinking.ok) return thinking;
-        return grow(
+        return putBlock(
+          state,
+          index,
           { ...block, thinking: block.thinking + thinking.value },
           [],
         );
@@ -365,7 +369,9 @@ const consumeEvent = (
       if (block.tag === "thinking" && deltaType === "signature_delta") {
         const signature = readString(delta.value.signature, "delta.signature");
         if (!signature.ok) return signature;
-        return grow(
+        return putBlock(
+          state,
+          index,
           { ...block, signature: block.signature + signature.value },
           [],
         );
@@ -388,7 +394,7 @@ const consumeEvent = (
         return invalidTransition(`Content block ${index} was not started.`);
       }
       const call = block.tag === "tool" ? parseToolCall(block) : undefined;
-      if (typeof call === "string") {
+      if (call && !call.ok) {
         // The API can cut a reply inside the arguments. The stop reason, which
         // comes later, tells whether it did.
         return step({
@@ -397,12 +403,12 @@ const consumeEvent = (
           invalidCall: call,
         }, []);
       }
-      const sent = sentBlock(block, call);
+      const sent = sentBlock(block, call?.value);
       return step({
         ...state,
         blocks: replaceBlock(state.blocks, index),
         content: sent ? [...state.content, [index, sent]] : state.content,
-      }, call ? [{ tag: "tool_call", call: call }] : []);
+      }, call ? [{ tag: "tool_call", call: call.value }] : []);
     }
 
     case "message_delta": {
@@ -425,9 +431,7 @@ const consumeEvent = (
       if (state.blocks.size > 0) {
         return invalidTransition("message_stop preceded content_block_stop.");
       }
-      if (state.invalidCall && !state.stop) {
-        return failure("invalid_tool_arguments", state.invalidCall);
-      }
+      if (state.invalidCall && !state.stop) return state.invalidCall;
       const content = state.content.toSorted((a, b) => a[0] - b[0])
         .map((entry) => entry[1]);
       // The API accepts a reply with thinking only as it sent it.
@@ -454,7 +458,6 @@ const consumeLine = (
   line: string,
 ): Decoded<ClaudeCodecResult> => {
   if (line !== "") {
-    if (line.startsWith(":")) return step(state, []);
     if (!line.startsWith("data:")) return step(state, []);
     const value = line.slice(5).replace(/^ /, "");
     return step({ ...state, dataLines: [...state.dataLines, value] }, []);
@@ -462,7 +465,7 @@ const consumeLine = (
   if (state.dataLines.length === 0) return step(state, []);
   const parsed = parseJson(
     state.dataLines.join("\n"),
-    "SSE data is not valid JSON.",
+    failure("malformed_sse", "SSE data is not valid JSON."),
   );
   if (!parsed.ok) return parsed;
   const event = readRecord(parsed.value, "event");
