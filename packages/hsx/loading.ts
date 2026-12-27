@@ -43,7 +43,8 @@ export const LOADING_STYLES = `@keyframes hsx-loading-pulse {
   animation: hsx-loading-pulse 1.5s ease-in-out infinite;
 }
 .hsx-loading-dot:nth-child(2) { animation-delay: 0.2s; }
-.hsx-loading-dot:nth-child(3) { animation-delay: 0.4s; }`;
+.hsx-loading-dot:nth-child(3) { animation-delay: 0.4s; }
+@media (prefers-reduced-motion: reduce) { .hsx-loading, .hsx-loading-dot { animation: none; } }`;
 
 /**
  * A loading placeholder. Designed to be swapped out by HTMX when real content arrives.
@@ -62,9 +63,9 @@ export function Loading({ message, id }: LoadingProps): Renderable {
       jsx("div", {
         class: "hsx-loading",
         children: [
-          jsx("span", { class: "hsx-loading-dot" }),
-          jsx("span", { class: "hsx-loading-dot" }),
-          jsx("span", { class: "hsx-loading-dot" }),
+          jsx("span", { class: "hsx-loading-dot", "aria-hidden": "true" }),
+          jsx("span", { class: "hsx-loading-dot", "aria-hidden": "true" }),
+          jsx("span", { class: "hsx-loading-dot", "aria-hidden": "true" }),
           jsx("span", { children: message ?? "Loading..." }),
         ],
       }),

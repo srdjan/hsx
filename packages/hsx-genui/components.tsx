@@ -459,6 +459,7 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
             class="genui-input"
             type="text"
             name="message"
+            aria-label="Message"
             placeholder="Ask something..."
             autocomplete="off"
           />

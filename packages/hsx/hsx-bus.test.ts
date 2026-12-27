@@ -179,3 +179,17 @@ Deno.test("Loading renders default and explicit accessible placeholders", () => 
   assertStringIncludes(explicit, "Preparing");
   assertStringIncludes(explicit, "@keyframes hsx-loading-pulse");
 });
+
+Deno.test("Loading respects prefers-reduced-motion and hides decorative dots", () => {
+  const html = renderHtml(Loading({}));
+  assertStringIncludes(html, "@media (prefers-reduced-motion: reduce)");
+  assertStringIncludes(
+    html,
+    ".hsx-loading, .hsx-loading-dot { animation: none; }",
+  );
+  const hiddenDots = html.match(
+    /<span class="hsx-loading-dot" aria-hidden="true"><\/span>/g,
+  );
+  assertEquals(hiddenDots?.length, 3);
+  assertEquals(html.includes('role="status"'), false);
+});

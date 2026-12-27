@@ -537,6 +537,7 @@ Deno.test("accepts noscript, custom elements, and Loading", () => {
   assertStringIncludes(html, "<noscript>Turn on JavaScript.</noscript>");
   assertStringIncludes(html, '<x-chart class="wide">chart</x-chart>');
   assertStringIncludes(html, 'class="hsx-loading"');
+  assertStringIncludes(html, "@media (prefers-reduced-motion: reduce)");
 });
 
 Deno.test("allows a style anywhere inside head", () => {

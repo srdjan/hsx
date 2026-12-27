@@ -1404,3 +1404,22 @@ Deno.test("throwing owner callback reports privately and returns generic 500 on 
 
   assertEquals(reported, [secret, secret]);
 });
+
+Deno.test("chat page input has accessible name and messages omits role=log", async () => {
+  const routes = createGenUIRoutes({
+    handler: completeHandler(),
+    repository: createRepository(),
+  });
+
+  const response = await routes.page.handle(
+    new Request("http://localhost/genui", { method: "GET" }),
+  );
+  const html = await response.text();
+
+  assertEquals(response.status, 200);
+  assertStringIncludes(html, 'aria-label="Message"');
+  assertEquals(html.includes('role="log"'), false);
+  const inputMatch = html.match(/<input\b[^>]*name="message"[^>]*>/);
+  assertExists(inputMatch);
+  assertEquals(/\brequired\b/.test(inputMatch[0]), false);
+});
