@@ -466,13 +466,11 @@ function collectUnresolvedRouteWarnings(
 // Public API
 // =============================================================================
 
-/**
- * Build a static HSX hypermedia manifest from explicit samples.
- *
- * Page samples are rendered so HSX Lens can inspect author-time HSX attributes.
- * Component handlers are not called.
- */
-export function createHsxManifest(options: HsxManifestOptions): HsxManifest {
+/** Build the manifest. The caller supplies the time as an ISO 8601 string. */
+export function buildHsxManifest(
+  options: HsxManifestOptions,
+  generatedAt: string,
+): HsxManifest {
   const pages = options.pages ?? [];
   const components = options.components ?? [];
   const widgets = options.widgets ?? [];
@@ -492,7 +490,7 @@ export function createHsxManifest(options: HsxManifestOptions): HsxManifest {
   return {
     version: 1,
     appName: options.appName,
-    generatedAt: new Date().toISOString(),
+    generatedAt: generatedAt,
     pages: pages.map((page) => ({
       name: page.name,
       path: page.path,

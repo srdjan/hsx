@@ -22,8 +22,22 @@
  * @module
  */
 
+import {
+  buildHsxManifest,
+  type HsxManifest,
+  type HsxManifestOptions,
+} from "./manifest.ts";
+
+/**
+ * Build a static HSX hypermedia manifest from explicit samples.
+ *
+ * Page samples are rendered so HSX Lens can inspect author-time HSX attributes.
+ * Component handlers are not called.
+ */
+export const createHsxManifest = (options: HsxManifestOptions): HsxManifest =>
+  buildHsxManifest(options, new Date().toISOString());
+
 export {
-  createHsxManifest,
   type HsxInteraction,
   type HsxLensComponent,
   type HsxLensWidget,

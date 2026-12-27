@@ -69,7 +69,12 @@ function makeContext(
   components: Parameters<typeof createProtocolContext>[0]["components"],
   overrides: Partial<Parameters<typeof createProtocolContext>[0]> = {},
 ) {
-  return createProtocolContext({ components, invokeTool, ...overrides });
+  return createProtocolContext({
+    components,
+    invokeTool,
+    reportError: () => {},
+    ...overrides,
+  });
 }
 
 const invokeTool: AgentToolInvoker = ({ args, component, sourceRequest }) =>

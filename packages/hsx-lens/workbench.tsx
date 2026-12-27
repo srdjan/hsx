@@ -12,7 +12,7 @@ import type {
   HsxManifest,
   HsxManifestOptions,
 } from "./manifest.ts";
-import { createHsxManifest } from "./manifest.ts";
+import { buildHsxManifest } from "./manifest.ts";
 
 // =============================================================================
 // Public types
@@ -476,7 +476,7 @@ function renderManifestJson(manifest: HsxManifest): Response {
  */
 export function createHsxLens(options: HsxLensOptions): HsxLens {
   const basePath = normalizeBasePath(options.basePath ?? "/__hsx");
-  const manifest = createHsxManifest(options);
+  const manifest = buildHsxManifest(options, new Date().toISOString());
 
   return {
     manifest,

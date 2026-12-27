@@ -6,7 +6,6 @@ import {
 } from "@std/assert";
 import { runAgentLoop } from "../agent-loop.ts";
 import type { Message, StreamEvent } from "../provider.ts";
-import { createClaudeCodecState, decodeClaudeStream } from "./claude-codec.ts";
 import {
   ClaudeProtocolError,
   claudeProvider,
@@ -247,7 +246,7 @@ Deno.test("Claude codec rejects malformed fields and every illegal lifecycle tra
   }
 });
 
-Deno.test("Claude codec accepts comments, metadata, pings, and initial tool input", () => {
+Deno.test("Claude codec accepts comments, metadata, pings, and initial tool input", async () => {
   const source = [
     ": keepalive\n",
     "event: message\n",
@@ -269,9 +268,7 @@ Deno.test("Claude codec accepts comments, metadata, pings, and initial tool inpu
     frame({ type: "message_stop" }),
   ].join("");
 
-  const result = decodeClaudeStream(createClaudeCodecState(), source, true);
-
-  assertEquals(result.events, [
+  assertEquals(await collect([encode(source)]), [
     {
       tag: "tool_call",
       call: {
@@ -284,16 +281,15 @@ Deno.test("Claude codec accepts comments, metadata, pings, and initial tool inpu
   ]);
 });
 
-Deno.test("Claude codec carries a trailing CR into the next chunk", () => {
-  const first = decodeClaudeStream(createClaudeCodecState(), "data: {\r");
-  assertEquals(first.state.lineBuffer, "data: {\r");
-  try {
-    decodeClaudeStream(first.state, "\n", true);
-    throw new Error("Expected malformed SSE.");
-  } catch (error) {
-    assertInstanceOf(error, ClaudeProtocolError);
-    assertEquals(error.code, "malformed_sse");
-  }
+Deno.test("Claude codec carries a trailing CR into the next chunk", async () => {
+  // Without the carry, the split CRLF counts as an empty line, which ends the
+  // event in the middle of its JSON.
+  const events = await collect([
+    encode('data: {"type":"message_start",\r'),
+    encode('\ndata: "message":{}}\r\n\r\n'),
+    encode(frame({ type: "message_stop" })),
+  ]);
+  assertEquals(events, [{ tag: "done" }]);
 });
 
 Deno.test("claudeProvider rejects malformed tool arguments and truncated EOF", async () => {

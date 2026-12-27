@@ -121,14 +121,16 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
   if (!Number.isSafeInteger(maxBodyBytes) || maxBodyBytes < 1) {
     throw new TypeError("maxBodyBytes must be a positive safe integer.");
   }
-  const ctx = createProtocolContext(options);
+  const reportError = options.reportError ??
+    ((cause: unknown) => console.error(cause));
+  const ctx = createProtocolContext({ ...options, reportError });
 
   async function respond(req: Request): Promise<Response> {
     let authorized: boolean;
     try {
       authorized = await authorize(req);
     } catch (cause) {
-      reportFailure(options.reportError, cause);
+      reportFailure(reportError, cause);
       return json(
         rpcError(null, JSONRPC_INTERNAL_ERROR, "Internal error"),
         500,

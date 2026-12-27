@@ -11,14 +11,15 @@ import {
   asConversationId,
   asTurnId,
   type ConversationRepository,
+  createGenUIHandler,
   createInMemoryConversationRepository,
-} from "./conversation.ts";
+} from "./mod.ts";
 import {
   createGenUIRoutes,
   type GenUIChatOptions,
   GenUIConversationField,
 } from "./components.tsx";
-import { createGenUIHandler, type GenUIHandler } from "./handler.ts";
+import type { GenUIHandler } from "./handler.ts";
 import type { AIProvider, Message } from "./provider.ts";
 import { renderHtml } from "@srdjan/hsx/core";
 

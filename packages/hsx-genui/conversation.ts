@@ -289,26 +289,17 @@ const snapshotConversation = (entry: ConversationEntry): Conversation => {
   });
 };
 
-const messageIndexOf = (
-  conversation: ConversationEntry,
-  target: TurnEntry,
-): number => {
-  let index = 0;
-  for (const turn of conversation.turns.values()) {
-    if (turn === target) return index;
-    index += turn.messages.length;
-  }
-  throw new TypeError("Conversation turn not found.");
-};
-
 const lookupSnapshot = (
   conversation: ConversationEntry,
   turn: TurnEntry,
-): TurnLookup =>
-  Object.freeze({
-    conversation: snapshotConversation(conversation),
-    turn: snapshotTurn(turn, messageIndexOf(conversation, turn)),
+): TurnLookup => {
+  const snapshot = snapshotConversation(conversation);
+  const index = [...conversation.turns.values()].indexOf(turn);
+  return Object.freeze({
+    conversation: snapshot,
+    turn: snapshot.turns[index],
   });
+};
 
 const terminal = (state: TurnState): boolean =>
   state.tag === "completed" || state.tag === "failed";
@@ -334,14 +325,14 @@ const integerAtLeast = (
   return value;
 };
 
-export function createInMemoryConversationRepository(
-  options: InMemoryConversationRepositoryOptions = {},
+export function buildInMemoryConversationRepository(
+  options: InMemoryConversationRepositoryOptions & {
+    readonly clock: () => number;
+    readonly ids: ConversationIdCapabilities;
+  },
 ): ConversationRepository {
-  const clock = options.clock ?? Date.now;
-  const ids = options.ids ?? {
-    conversation: () => crypto.randomUUID(),
-    turn: () => crypto.randomUUID(),
-  };
+  const clock = options.clock;
+  const ids = options.ids;
   const replayMaxBytes = integerAtLeast(
     options.replayMaxBytes ?? DEFAULT_REPLAY_MAX_BYTES,
     MIN_REPLAY_MAX_BYTES,

@@ -1,10 +1,28 @@
 // @light-fp adapter -- calls the Claude API
 /** Claude Messages API adapter with explicit fetch and environment capabilities. */
 
-import { createClaudeCodecState, decodeClaudeStream } from "./claude-codec.ts";
+import {
+  type ClaudeCodecResult,
+  type ClaudeCodecState,
+  type ClaudeProtocolFailureCode,
+  createClaudeCodecState,
+  decodeClaudeStream,
+} from "./claude-codec.ts";
 import type { AIProvider, Message, StreamEvent } from "../provider.ts";
 
-export { ClaudeProtocolError } from "./claude-codec.ts";
+export class ClaudeProtocolError extends Error {
+  readonly tag = "claude_protocol_error";
+  override readonly name = "ClaudeProtocolError";
+
+  constructor(
+    readonly code: ClaudeProtocolFailureCode,
+    message: string,
+    /** Error type that the API reports, for the code `api_error`. */
+    readonly errorType: string | undefined,
+  ) {
+    super(message);
+  }
+}
 
 export type ClaudeProviderFailureCode =
   | "missing_api_key"
@@ -148,6 +166,18 @@ const pause = (ms: number, signal: AbortSignal | undefined): Promise<void> =>
     }, { once: true });
   });
 
+/** A stream reports a failure to its reader as an exception. */
+const decodeOrThrow = (
+  state: ClaudeCodecState,
+  text: string,
+  eof: boolean,
+): ClaudeCodecResult => {
+  const result = decodeClaudeStream(state, text, eof);
+  if (result.ok) return result.value;
+  const { code, message, errorType } = result.error;
+  throw new ClaudeProtocolError(code, message, errorType);
+};
+
 export function claudeProvider(
   options: ClaudeProviderOptions = {},
 ): AIProvider {
@@ -236,9 +266,10 @@ export function claudeProvider(
             exhausted = true;
             break;
           }
-          const result = decodeClaudeStream(
+          const result = decodeOrThrow(
             codec,
             decoder.decode(chunk.value, { stream: true }),
+            false,
           );
           codec = result.state;
           for (const event of result.events) yield event;
@@ -251,7 +282,7 @@ export function claudeProvider(
         }
         reader.releaseLock();
       }
-      const result = decodeClaudeStream(codec, decoder.decode(), true);
+      const result = decodeOrThrow(codec, decoder.decode(), true);
       for (const event of result.events) yield event;
     },
   };

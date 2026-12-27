@@ -26,9 +26,18 @@
  * @module
  */
 
-export {
+import {
   type AppAgent,
   type AppAgentOptions,
-  createAppAgent,
+  buildAppAgent,
 } from "./app-agent.ts";
+
+/** Create an agent that operates the application through its components. */
+export const createAppAgent = (options: AppAgentOptions): AppAgent =>
+  buildAppAgent({
+    ...options,
+    reportError: options.reportError ?? ((cause) => console.error(cause)),
+  });
+
+export type { AppAgent, AppAgentOptions };
 export * from "./registry-entry.ts";

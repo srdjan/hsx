@@ -45,7 +45,7 @@ import {
 export type ProtocolOptions = {
   readonly components: ReadonlyArray<AgentComponent>;
   readonly invokeTool: AgentToolInvoker;
-  readonly reportError?: AgentErrorReporter;
+  readonly reportError: AgentErrorReporter;
   readonly observationCap?: number;
   readonly serverName?: string;
   readonly serverVersion?: string;
@@ -58,7 +58,7 @@ export type ProtocolContext = {
   readonly tools: ReadonlyArray<ToolDefinition>;
   readonly registry: AgentRegistry;
   readonly invokeTool: AgentToolInvoker;
-  readonly reportError?: AgentErrorReporter;
+  readonly reportError: AgentErrorReporter;
   readonly observationCap: number;
   readonly serverName: string;
   readonly serverVersion: string;
@@ -218,13 +218,13 @@ async function callTool(
   }
 }
 
+/** A reporter that throws or rejects cannot change the public behavior. */
 export function reportFailure(
-  reporter: AgentErrorReporter | undefined,
+  reporter: AgentErrorReporter,
   cause: unknown,
 ): void {
-  try {
-    void Promise.resolve((reporter ?? console.error)(cause)).catch(() => {});
-  } catch { /* reporters cannot change public behavior */ }
+  const run = async () => await reporter(cause);
+  void run().catch(() => {});
 }
 
 function listResources(ctx: ProtocolContext): Array<Record<string, unknown>> {

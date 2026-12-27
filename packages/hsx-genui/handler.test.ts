@@ -11,10 +11,9 @@ import type { AIProvider, Message } from "./provider.ts";
 import {
   assistantPlaceholderId,
   assistantTextId,
-  createGenUIHandler,
   type RenderedTurnEvent,
 } from "./handler.ts";
-import { asTurnId } from "./conversation.ts";
+import { asTurnId, createGenUIHandler } from "./mod.ts";
 
 Deno.test("each text frame appends its delta to the text target and preserves tool output", async () => {
   let providerTurn = 0;

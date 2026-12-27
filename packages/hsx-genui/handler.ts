@@ -108,16 +108,18 @@ const renderWidgetHtml = (html: string): string =>
 const renderErrorChunk = (message: string): string =>
   `<div class="genui-error"><p>Error: ${escapeHtml(message)}</p></div>`;
 
+/** A reporter that throws or rejects cannot change the public behavior. */
 export const report = (
-  reporter: GenUIErrorReporter | undefined,
+  reporter: GenUIErrorReporter,
   cause: unknown,
 ): void => {
-  try {
-    void Promise.resolve((reporter ?? console.error)(cause)).catch(() => {});
-  } catch { /* reporting cannot change turn behavior */ }
+  const run = async () => await reporter(cause);
+  void run().catch(() => {});
 };
 
-export function createGenUIHandler(options: GenUIHandlerOptions): GenUIHandler {
+export function buildGenUIHandler(
+  options: GenUIHandlerOptions & { readonly reportError: GenUIErrorReporter },
+): GenUIHandler {
   const { catalog, provider } = options;
   const maxTurns = options.maxTurns ?? 10;
   const systemParts = options.systemPrompt ? [options.systemPrompt] : [];

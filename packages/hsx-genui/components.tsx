@@ -144,7 +144,7 @@ const executeTurn = async (
   userMessageIndex: number,
   messages: ReadonlyArray<Message>,
   sourceRequest: Request,
-  reporter: GenUIErrorReporter | undefined,
+  reporter: GenUIErrorReporter,
   turnTimeoutMs: number,
 ): Promise<void> => {
   const userMessage = messages[userMessageIndex];
@@ -263,7 +263,7 @@ const executeTurn = async (
 
 const responseFromFrames = (
   frames: AsyncIterable<StoredFrame>,
-  reporter?: GenUIErrorReporter,
+  reporter: GenUIErrorReporter,
 ): Response => {
   const iterator = frames[Symbol.asyncIterator]();
   const finalize = (): void => {
@@ -350,6 +350,8 @@ const parseCursor = (request: Request, turnId: TurnId): number | undefined => {
 
 export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
   const { handler, repository } = options;
+  const reportError = options.reportError ??
+    ((cause: unknown) => console.error(cause));
   const basePath = options.basePath ?? "/genui";
   const fieldId = options.conversationFieldId ?? DEFAULT_CONVERSATION_FIELD_ID;
   const allowedOrigins = new Set(options.allowedOrigins ?? []);
@@ -400,7 +402,7 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
             claim.turn.userMessageIndex,
             claim.conversation.messages,
             sourceRequest,
-            options.reportError,
+            reportError,
             turnTimeoutMs,
           );
           return;
@@ -411,12 +413,12 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
         throw new Error("Pending turn was not claimed.");
       } catch (cause) {
         uncertainClaim = true;
-        report(options.reportError, cause);
+        report(reportError, cause);
         if (attempt === maxClaimAttempts) break;
         try {
           await waitForClaimRetry(attempt);
         } catch (waitCause) {
-          report(options.reportError, waitCause);
+          report(reportError, waitCause);
         }
       }
     }
@@ -429,11 +431,11 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
         "Agent turn failed.",
       );
     } catch (cause) {
-      report(options.reportError, cause);
+      report(reportError, cause);
       try {
         await repository.failTurn(conversationId, turnId);
       } catch (terminalCause) {
-        report(options.reportError, terminalCause);
+        report(reportError, terminalCause);
       }
     }
   };
@@ -555,7 +557,7 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
       try {
         caller = await options.owner?.(request);
       } catch (cause) {
-        report(options.reportError, cause);
+        report(reportError, cause);
         return new Response("Internal Server Error", {
           status: 500,
           headers: { "content-type": "text/plain; charset=utf-8" },
@@ -588,7 +590,7 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
           turnId,
           cursor,
         );
-        return responseFromFrames(subscription, options.reportError);
+        return responseFromFrames(subscription, reportError);
       } catch (cause) {
         if (cause instanceof FutureReplayCursorError) {
           return new Response("Invalid Last-Event-ID", { status: 400 });

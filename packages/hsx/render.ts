@@ -244,25 +244,20 @@ function renderComponent(
   ctx: RenderContext,
 ): string {
   ctx.depth++;
-  try {
-    if (component === Fragment) {
-      return renderNode(props.children, ctx);
-    }
-    const rendered = component(props);
+  const rendered = component(props);
 
-    if (rendered instanceof Promise) {
-      const name = component.name || "(anonymous component)";
-      throw new Error(
-        `Async components are not supported in SSR rendering. ` +
-          `Component "${name}" returned a Promise. ` +
-          `Use synchronous components or fetch data before rendering.`,
-      );
-    }
-
-    return renderNode(rendered, ctx);
-  } finally {
-    ctx.depth--;
+  if (component !== Fragment && rendered instanceof Promise) {
+    const name = component.name || "(anonymous component)";
+    throw new Error(
+      `Async components are not supported in SSR rendering. ` +
+        `Component "${name}" returned a Promise. ` +
+        `Use synchronous components or fetch data before rendering.`,
+    );
   }
+
+  const html = renderNode(rendered, ctx);
+  ctx.depth--;
+  return html;
 }
 
 /**
@@ -328,26 +323,23 @@ function renderElement(
   // Render children with incremented depth, tracking ancestors
   ctx.depth++;
   ctx.ancestors.push(tag);
-  try {
-    const inner = renderNode(children, ctx);
+  const inner = renderNode(children, ctx);
+  ctx.ancestors.pop();
+  ctx.depth--;
 
-    // Special handling for <body>: inject HTMX and/or client-bus scripts if needed.
-    // Ordering between the two is irrelevant - they have no load-time coupling.
-    if (tag === "body") {
-      const htmxScript = (ctx.injectHtmxOverride ?? ctx.usesHtmx)
-        ? `<script src="/static/htmx.js"></script>`
-        : "";
-      const busScript = (ctx.injectBusOverride ?? ctx.usesBus)
-        ? `<script src="/static/hsx-bus.js"></script>`
-        : "";
-      return `<body${attrs}>${inner}${htmxScript}${busScript}</body>`;
-    }
-
-    return `<${tag}${attrs}>${inner}</${tag}>`;
-  } finally {
-    ctx.ancestors.pop();
-    ctx.depth--;
+  // Special handling for <body>: inject HTMX and/or client-bus scripts if needed.
+  // Ordering between the two is irrelevant - they have no load-time coupling.
+  if (tag === "body") {
+    const htmxScript = (ctx.injectHtmxOverride ?? ctx.usesHtmx)
+      ? `<script src="/static/htmx.js"></script>`
+      : "";
+    const busScript = (ctx.injectBusOverride ?? ctx.usesBus)
+      ? `<script src="/static/hsx-bus.js"></script>`
+      : "";
+    return `<body${attrs}>${inner}${htmxScript}${busScript}</body>`;
   }
+
+  return `<${tag}${attrs}>${inner}</${tag}>`;
 }
 
 function renderPage(page: PageRenderable, ctx: RenderContext): string {
@@ -371,16 +363,13 @@ function renderPage(page: PageRenderable, ctx: RenderContext): string {
   }
   if (page.injectBus !== undefined) ctx.injectBusOverride = page.injectBus;
 
-  try {
-    const html = renderNode(page.tree, ctx);
-    page.onRendered?.();
-    // Without a doctype the browser lays the page out in quirks mode.
-    return `<!DOCTYPE html>${html}`;
-  } finally {
-    ctx.onElement = previous.onElement;
-    ctx.injectHtmxOverride = previous.injectHtmx;
-    ctx.injectBusOverride = previous.injectBus;
-  }
+  const html = renderNode(page.tree, ctx);
+  page.onRendered?.();
+  ctx.onElement = previous.onElement;
+  ctx.injectHtmxOverride = previous.injectHtmx;
+  ctx.injectBusOverride = previous.injectBus;
+  // Without a doctype the browser lays the page out in quirks mode.
+  return `<!DOCTYPE html>${html}`;
 }
 
 /**

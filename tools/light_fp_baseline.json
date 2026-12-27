@@ -1,11 +1,9 @@
 {
   "packages/hsx-agent/app-agent.ts": {
-    "light-fp/ambient-names": 1,
     "light-fp/declaration-forms": 1,
     "light-fp/function-forms": 1,
-    "light-fp/no-ambient-effects": 1,
     "light-fp/no-discarded-values": 3,
-    "light-fp/no-throw": 2,
+    "light-fp/no-throw": 1,
     "light-fp/operator-forms": 2,
     "light-fp/record-forms": 6,
     "light-fp/statement-forms": 2,
@@ -33,13 +31,12 @@
     "light-fp/type-forms": 4
   },
   "packages/hsx-genui/conversation.ts": {
-    "light-fp/ambient-names": 27,
-    "light-fp/function-forms": 4,
-    "light-fp/no-ambient-effects": 3,
+    "light-fp/ambient-names": 24,
+    "light-fp/function-forms": 3,
     "light-fp/no-discarded-values": 34,
     "light-fp/no-oo": 18,
-    "light-fp/no-throw": 17,
-    "light-fp/operator-forms": 37,
+    "light-fp/no-throw": 16,
+    "light-fp/operator-forms": 35,
     "light-fp/pure-module": 1,
     "light-fp/readonly-data": 16,
     "light-fp/record-forms": 36,
@@ -47,12 +44,10 @@
     "light-fp/type-forms": 18
   },
   "packages/hsx-genui/handler.ts": {
-    "light-fp/ambient-names": 1,
     "light-fp/declaration-forms": 1,
     "light-fp/function-forms": 1,
-    "light-fp/no-ambient-effects": 1,
     "light-fp/no-discarded-values": 5,
-    "light-fp/no-throw": 2,
+    "light-fp/no-throw": 1,
     "light-fp/operator-forms": 2,
     "light-fp/record-forms": 7,
     "light-fp/statement-forms": 2,
@@ -62,13 +57,12 @@
     "light-fp/type-forms": 3
   },
   "packages/hsx-genui/providers/claude-codec.ts": {
-    "light-fp/ambient-names": 5,
-    "light-fp/function-forms": 2,
-    "light-fp/no-discarded-values": 4,
-    "light-fp/no-oo": 3,
-    "light-fp/no-throw": 9,
-    "light-fp/operator-forms": 12,
-    "light-fp/record-forms": 8,
+    "light-fp/ambient-names": 3,
+    "light-fp/function-forms": 1,
+    "light-fp/no-discarded-values": 3,
+    "light-fp/no-throw": 1,
+    "light-fp/operator-forms": 5,
+    "light-fp/record-forms": 2,
     "light-fp/statement-forms": 1,
     "light-fp/type-forms": 5
   },
@@ -77,10 +71,9 @@
   },
   "packages/hsx-lens/manifest.ts": {
     "light-fp/ambient-names": 4,
-    "light-fp/no-ambient-effects": 1,
     "light-fp/no-discarded-values": 9,
     "light-fp/no-throw": 1,
-    "light-fp/operator-forms": 9,
+    "light-fp/operator-forms": 8,
     "light-fp/readonly-data": 3,
     "light-fp/record-forms": 27,
     "light-fp/type-forms": 11
@@ -90,10 +83,8 @@
     "light-fp/record-forms": 10
   },
   "packages/hsx-mcp/protocol.ts": {
-    "light-fp/ambient-names": 1,
-    "light-fp/no-ambient-effects": 1,
     "light-fp/no-discarded-values": 1,
-    "light-fp/no-throw": 2,
+    "light-fp/no-throw": 1,
     "light-fp/operator-forms": 1,
     "light-fp/record-forms": 5,
     "light-fp/type-forms": 4
@@ -206,7 +197,7 @@
     "light-fp/declaration-forms": 1,
     "light-fp/function-forms": 2,
     "light-fp/no-discarded-values": 8,
-    "light-fp/no-throw": 11,
+    "light-fp/no-throw": 8,
     "light-fp/operator-forms": 40,
     "light-fp/prefer-type-for-data": 1,
     "light-fp/pure-module": 3,

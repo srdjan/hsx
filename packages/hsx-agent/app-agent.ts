@@ -100,16 +100,18 @@ const projectObservation = (
   return `HTTP ${status}\n${trimmed}`;
 };
 
+/** A reporter that throws or rejects cannot change the public behavior. */
 const reportFailure = (
-  reporter: AgentErrorReporter | undefined,
+  reporter: AgentErrorReporter,
   cause: unknown,
 ): void => {
-  try {
-    void Promise.resolve((reporter ?? console.error)(cause)).catch(() => {});
-  } catch { /* reporters cannot change public behavior */ }
+  const run = async () => await reporter(cause);
+  void run().catch(() => {});
 };
 
-export function createAppAgent(options: AppAgentOptions): AppAgent {
+export function buildAppAgent(
+  options: AppAgentOptions & { readonly reportError: AgentErrorReporter },
+): AppAgent {
   const { components, invokeTool, provider } = options;
   const maxTurns = options.maxTurns ?? 10;
   const observationCap = options.observationCap ?? 4096;

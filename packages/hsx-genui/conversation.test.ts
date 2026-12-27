@@ -12,7 +12,7 @@ import {
   ReplayCapacityError,
   ReplayGapError,
   SlowSubscriberError,
-} from "./conversation.ts";
+} from "./mod.ts";
 
 const capabilities = () => {
   let now = 1_000;

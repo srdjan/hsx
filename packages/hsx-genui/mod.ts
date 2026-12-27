@@ -31,6 +31,17 @@
  * @module
  */
 
+import {
+  buildInMemoryConversationRepository,
+  type ConversationRepository,
+  type InMemoryConversationRepositoryOptions,
+} from "./conversation.ts";
+import {
+  buildGenUIHandler,
+  type GenUIHandler,
+  type GenUIHandlerOptions,
+} from "./handler.ts";
+
 // AI Provider port
 export type {
   AIProvider,
@@ -41,10 +52,17 @@ export type {
 } from "./provider.ts";
 
 // GenUI handler
+/** Create a handler that renders each turn of a provider with catalog widgets. */
+export const createGenUIHandler = (
+  options: GenUIHandlerOptions,
+): GenUIHandler =>
+  buildGenUIHandler({
+    ...options,
+    reportError: options.reportError ?? ((cause) => console.error(cause)),
+  });
 export {
   assistantPlaceholderId,
   assistantTextId,
-  createGenUIHandler,
   type GenUIErrorReporter,
   type GenUIHandler,
   type GenUIHandlerOptions,
@@ -55,6 +73,18 @@ export {
 } from "./handler.ts";
 
 // Conversation state
+/** Create a repository that keeps conversations in the memory of this process. */
+export const createInMemoryConversationRepository = (
+  options: InMemoryConversationRepositoryOptions = {},
+): ConversationRepository =>
+  buildInMemoryConversationRepository({
+    ...options,
+    clock: options.clock ?? Date.now,
+    ids: options.ids ?? {
+      conversation: () => crypto.randomUUID(),
+      turn: () => crypto.randomUUID(),
+    },
+  });
 export {
   asConversationId,
   asTurnId,
@@ -62,7 +92,6 @@ export {
   type ConversationId,
   type ConversationIdCapabilities,
   type ConversationRepository,
-  createInMemoryConversationRepository,
   type FrameDraft,
   FutureReplayCursorError,
   type InMemoryConversationRepositoryOptions,
