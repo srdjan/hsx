@@ -61,8 +61,9 @@ HSX is a monorepo with seven packages:
 - `@srdjan/hsx-styles` (packages/hsx-styles/) - `hsxStyles`, `HSX_STYLES_PATH`
   (Semantik kit, vendored from a release tag of `../semantik`, + its dark theme)
 - `@srdjan/hsx-widgets` (packages/hsx-widgets/) - Widget protocol,
-  `widgetToHsxComponent()`, `collectWidgetStyles()`, Declarative Shadow DOM SSR,
-  `GenUIWidget`, `createCatalog()`, `formatForAI()`
+  `widgetToHsxComponent()`, `collectWidgetStyles()`, `collectLightDomStyles()`,
+  `LightDomStyleable`, Declarative Shadow DOM SSR, `GenUIWidget`,
+  `createCatalog()`, `formatForAI()`
 - `@srdjan/hsx-genui` (packages/hsx-genui/) - Generative UI server:
   `createGenUIHandler()`, `createGenUIRoutes()`, `AIProvider` port, Claude
   adapter
@@ -72,9 +73,10 @@ HSX is a monorepo with seven packages:
   application-owned invocation boundary
 - `@srdjan/hsx-lens` (packages/hsx-lens/) - Development workbench:
   `createHsxManifest()`, `createHsxLens()`, `findShadowedBindings()`,
+  `findShadowedRoutes()`, `findSuppressedStatusSwaps()`, `traceHsxEvent()`,
   `findAgentSchemaMismatches()`. Maps explicit page samples, components,
   widgets, targets, and agent tools into a hypermedia manifest and static
-  contract checks
+  contract checks (opt-in via `HsxLensOptions.diagnostics`)
 - `@srdjan/hsx-mcp` (packages/hsx-mcp/) - MCP server adapter:
   `createMcpHandler()`. Mounts a Model Context Protocol endpoint (Streamable
   HTTP, stateless, POST-only) into the app's `Deno.serve`, exposing
@@ -152,8 +154,9 @@ import { createMcpHandler } from "@srdjan/hsx-mcp";
 - `@srdjan/hsx/core` - render, renderSSE, escapeHtml, route, id, Fragment
   (smaller bundle)
 - `@srdjan/hsx/components` - hsxComponent, hsxPage only
-- `@srdjan/hsx/assets` - serveAssets, the HTMX and client-bus files for the
-  browser
+- `@srdjan/hsx/assets` - `serveAssets`, `createAssetHandler`, the HTMX and
+  client-bus files for the browser (isolated per-handler ETag caching for fixed
+  `extra` files)
 
 **GenUI (packages/hsx-genui/):**
 
@@ -200,13 +203,18 @@ are invisible to the agent (opt-in by declaration).
 - `registry.ts` - `createAgentRegistry()` compiles schemas with Ajv's JSON
   Schema 2020-12 validator, rejects invalid schemas at construction, and
   validates each tool call before effects
-- `request-build.ts` - `toRequest()` splits tool-call args into path params vs
-  body and uses the originating request only for its URL origin
+- `request-build.ts` - `toRequest(component, args, sourceRequest, options?)`
+  splits tool-call args into path params vs body and uses the originating
+  request only for its URL origin; optional `ToRequestOptions.signal` forwards
+  an `AbortSignal` (never derive GenUI turn signals from `sourceRequest.signal`)
 - `app-agent.ts` - `createAppAgent()` adapts the shared loop to real components.
   It requires `invokeTool`, the application's authorization and execution
-  boundary, and exposes `handleTurn()` for `createGenUIRoutes`
+  boundary, accepts optional
+  `observe?: (status: number, html: string) => string`, and exposes
+  `handleTurn()` for `createGenUIRoutes`
 - `types.ts` - `AgentComponent`, the structural subset of `HsxComponent` the
-  runner needs, plus `AgentToolInvoker` and private error-reporting types
+  runner needs, `AgentToolInvocation` (with optional `signal?: AbortSignal`),
+  `AgentToolInvoker`, and private error-reporting types
 
 The `examples/todos-copilot/` example wires this end to end: the same mutating
 components serve the human form and the agent, and render the list with
@@ -216,16 +224,21 @@ path. It also mounts `/mcp` so external MCP clients drive the same components.
 **MCP Server (packages/hsx-mcp/):**
 
 `createMcpHandler({ components, invokeTool, basePath?, serverName?,
-serverVersion?, instructions?, observationCap?, reportError?, authorize?,
-bearerToken?, allowedOrigins?, maxBodyBytes?, manifest? })`
+serverVersion?, instructions?, observationCap?, observe?, toolAnnotations?,
+reportError?, authorize?, bearerToken?, allowedOrigins?, maxBodyBytes?,
+manifest? })`
 returns `{ tools, handle(req) }`; `handle` returns `null` when the path does not
 match. The shared Ajv registry validates every call before the required
-application-owned `invokeTool` boundary. Passing a lens manifest exposes it as
-MCP resource `hsx://manifest`. The HTTP boundary accepts exactly `2025-11-25`,
-`2025-06-18`, and `2025-03-26`; a missing `MCP-Protocol-Version` defaults to
-`2025-03-26`, while invalid or unsupported values return HTTP 400 before
-dispatch. Tools mutate real app state - never mount publicly without `authorize`
-or `bearerToken`. Connect with
+application-owned `invokeTool` boundary, and `tools/call` forwards
+`signal: sourceRequest.signal` on `AgentToolInvocation`. `toolAnnotations` is
+off by default (`McpToolAnnotationContext` → `McpToolAnnotations | undefined`);
+MCP clients may auto-retry or parallelize tools marked `idempotentHint` or
+`readOnlyHint`. Passing a lens manifest exposes it as MCP resource
+`hsx://manifest`. The HTTP boundary accepts exactly `2025-11-25`, `2025-06-18`,
+and `2025-03-26`; a missing `MCP-Protocol-Version` defaults to `2025-03-26`,
+while invalid or unsupported values return HTTP 400 before dispatch. Tools
+mutate real app state - never mount publicly without `authorize` or
+`bearerToken`. Connect with
 `claude mcp add --transport http <name> http://localhost:8000/mcp`.
 
 ## Key Patterns

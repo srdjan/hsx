@@ -105,6 +105,25 @@ path:
 serveAssets(req, { "/static/app.css": appCss });
 ```
 
+For extra files that stay fixed across requests, `createAssetHandler()`
+snapshots `extra` and caches each extra file's ETag per handler:
+
+```ts
+import { createAssetHandler } from "@srdjan/hsx/assets";
+
+const assets = createAssetHandler({ "/static/app.css": appCss });
+
+Deno.serve(
+  { automaticCompression: true },
+  (req) => assets(req) ?? Page.render(),
+);
+```
+
+`createAssetHandler(extra?: AssetFiles)` returns a handler that shallow-copies
+and freezes `extra` (so later mutations have no effect), isolates extra-file
+ETag caching per handler, and returns `null` synchronously when a request does
+not match an asset.
+
 The package has the minified HTMX 4.0.2. To use another path or version, turn
 off the automatic script with `injectHtmx: false`, and add your own tag.
 
@@ -473,6 +492,10 @@ function Card(props: {
 </Card>;
 ```
 
+**Runnable examples:** `deno task example:hsx-components` and
+`deno task example:todos` show the `hsxComponent()` pattern end to end. For the
+manual `route()` style, see `deno task example:low-level-api`.
+
 ## Pages
 
 `hsxPage()` wraps a render function that returns a **full HTML document** and
@@ -530,6 +553,9 @@ have inline style").
 and script rules as `Page.render()`. `hsxPage` accepts `injectHtmx`,
 `injectBus`, `injectHtmxConfig`, and `validateOnce` as options. With
 `validateOnce: true`, the checks stop after the first successful render.
+
+**Runnable examples:** `deno task example:hsx-page` and `deno task example:ats`
+demonstrate `hsxPage()` with semantic layout validation.
 
 ## Rendering
 
@@ -676,6 +702,8 @@ The bus publishes on `<body>`, so an HTMX element can react with
 `trigger="todo:changed from:body"`. `<HsxBus root="#app" debug />` in `<head>`
 changes the root element and logs each event.
 
+**Runnable example:** `deno task example:event-bus`.
+
 ## Styles
 
 `@srdjan/hsx-styles` is an optional stylesheet: the
@@ -746,6 +774,11 @@ new markup and new token names.
 
 The names `--primary`, `--text-muted`, `--border`, and `--color-error` stay
 readable, because the other HSX packages use them.
+
+**Runnable examples:** `deno task example:hsx-page` and
+`deno task example:todos` serve `hsxStyles` at `HSX_STYLES_PATH` (use
+`createAssetHandler({ [HSX_STYLES_PATH]: hsxStyles })` to cache its ETag across
+requests).
 
 ## Widgets
 
@@ -835,7 +868,11 @@ if (GreetingRoute.match(url.pathname)) return GreetingRoute.handle(req);
 If the widget has `load()`, the route calls it with the path parameters.
 Otherwise it validates the path and query parameters. Invalid props give a `400`
 response. A failure in the loader or the render function gives a generic `500`
-response.
+response while preserving the underlying `load_error` (or `validation_error`) as
+`cause` for private logging.
+
+Pass `reportError?: HsxErrorReporter` in `WidgetToHsxOptions` to forward that
+private cause to your own logger instead of `console.error`.
 
 ### Hoist the styles
 
@@ -862,7 +899,13 @@ const page = (
 );
 ```
 
-`collectWidgetStyles(widgets)` returns the same CSS as a string.
+`collectWidgetStyles(widgets)` returns the same CSS as a string. When mixing
+light-DOM and shadow-DOM widgets in the same page, use
+`collectLightDomStyles(widgets)` (which accepts `readonly LightDomStyleable[]`)
+so CSS for `shadow: "open"` and `shadow: "closed"` widgets stays inside their
+declarative shadow roots instead of being duplicated in `<head>`.
+
+**Runnable example:** `deno task example:hsx-widget`.
 
 ### Shadow DOM
 
@@ -1173,8 +1216,9 @@ import { createAppAgent, toRequest } from "@srdjan/hsx-agent";
 import type { AgentToolInvoker } from "@srdjan/hsx-agent";
 import { claudeProvider } from "@srdjan/hsx-genui/claude";
 
-const invokeTool: AgentToolInvoker = ({ args, component, sourceRequest }) =>
-  component.handle(toRequest(component, args, sourceRequest));
+const invokeTool: AgentToolInvoker = (
+  { args, component, sourceRequest, signal },
+) => component.handle(toRequest(component, args, sourceRequest, { signal }));
 
 const agent = createAppAgent({
   components: [AddTodo, ToggleTodo, ClearDone],
@@ -1184,15 +1228,25 @@ const agent = createAppAgent({
 ```
 
 `invokeTool` is required. It is the application-owned authorization and
-execution boundary and receives validated arguments, the selected component, and
-the originating request. The adapter above constructs the component request
-without copying credentials or cookies. A production application can reject the
-call based on its own session, tenant, or capability rules before invoking the
-component.
+execution boundary and receives an `AgentToolInvocation`: validated `args`, the
+selected `component`, the originating `sourceRequest`, and an optional
+`signal?: AbortSignal`. The adapter above constructs the component request
+without copying credentials, cookies, or `sourceRequest.signal`. A production
+application can reject the call based on its own session, tenant, or capability
+rules before invoking the component.
 
-Other options are `systemPrompt`, `maxTurns` (default `10`), `observationCap`
-(default `4096`), and a private `reportError` sink (default `console.error`).
-Raw failures do not enter the model-visible or HTTP-visible error text.
+`toRequest(component, args, sourceRequest, options?: ToRequestOptions)` forwards
+`options.signal` to the synthesized `Request` when provided. Never derive a
+GenUI turn signal from `sourceRequest.signal`: the initiating HTTP request is
+for the turn setup, and forwarding its signal would prematurely abort in-flight
+tool calls when the request closes or changes lifecycle.
+
+Other options on `AppAgentOptions` are `systemPrompt`, `maxTurns` (default
+`10`), `observationCap` (default `4096`),
+`observe?: (status: number, html: string) => string` (to customize how tool
+results are formatted for the model), and a private `reportError` sink (default
+`console.error`). Raw failures do not enter the model-visible or HTTP-visible
+error text.
 
 `AppAgent` is structurally a `GenUIHandler`, so it drops into
 `createGenUIRoutes()` unchanged. The `todos-copilot` example serves the agent
@@ -1202,7 +1256,10 @@ the agent.
 
 For custom integrations, `createAgentRegistry(components)` provides the same
 tool discovery and JSON Schema validation, while
-`toRequest(component, args, sourceRequest)` builds the component request.
+`toRequest(component, args, sourceRequest, options?)` builds the component
+request.
+
+**Runnable example:** `deno task example:todos-copilot`.
 
 ## MCP server
 
@@ -1228,8 +1285,9 @@ import { createMcpHandler } from "@srdjan/hsx-mcp";
 import { toRequest } from "@srdjan/hsx-agent/registry";
 import type { AgentToolInvoker } from "@srdjan/hsx-agent/registry";
 
-const invokeTool: AgentToolInvoker = ({ args, component, sourceRequest }) =>
-  component.handle(toRequest(component, args, sourceRequest));
+const invokeTool: AgentToolInvoker = (
+  { args, component, sourceRequest, signal },
+) => component.handle(toRequest(component, args, sourceRequest, { signal }));
 
 const mcp = createMcpHandler({
   components: todoComponents,
@@ -1247,7 +1305,9 @@ Deno.serve((req) => {
 ```
 
 `handle()` returns `null` for requests outside `basePath` (default `/mcp`), the
-same mount contract as HSX Lens. Connect from Claude Code:
+same mount contract as HSX Lens. For each `tools/call`, the MCP handler forwards
+`signal: sourceRequest.signal` on `AgentToolInvocation` so disconnecting clients
+can cancel work via `toRequest(..., { signal })`. Connect from Claude Code:
 
 ```bash
 claude mcp add --transport http todos http://localhost:8000/mcp
@@ -1255,10 +1315,36 @@ claude mcp add --transport http todos http://localhost:8000/mcp
 
 Tool results carry `HTTP <status>` plus the component's rendered HTML, capped at
 `observationCap` characters, so the connecting agent observes the same
-hypermedia a human sees.
+hypermedia a human sees. Set
+`observe?: (status: number, html: string) => string` to customize that formatted
+`tools/call` text result.
 
 If a tool call fails, the client receives a generic error, and the server logs
 the cause with `console.error`. The option `reportError` replaces that log.
+
+### Tool annotations
+
+`McpHandlerOptions.toolAnnotations` attaches optional MCP behavior hints
+(`McpToolAnnotations`) to each entry returned by `tools/list`. It is off by
+default (zero annotations are emitted across all HTTP methods):
+
+```tsx
+const mcp = createMcpHandler({
+  components: todoComponents,
+  invokeTool,
+  toolAnnotations: ({ name, method, path }) =>
+    method === "GET" ? { readOnlyHint: true, idempotentHint: true } : undefined,
+});
+```
+
+The callback receives `McpToolAnnotationContext` (`{ name, method, path }`).
+
+> **Security:** MCP clients (such as Claude Code) may auto-retry or parallelize
+> tools marked `idempotentHint` or `readOnlyHint`. Only set hints that your
+> handler genuinely upholds for every valid input.
+
+**Runnable examples:** `deno task example:mcp-todos` (standalone MCP server) and
+`deno task example:todos-copilot` (shared app agent + `/mcp` endpoint).
 
 ### Authorization
 
@@ -1378,14 +1464,18 @@ want inspected.
 
 ### Static contract analysis
 
-Two opt-in helpers check live component contracts without executing handlers or
-changing `HsxManifest` v1:
+Opt-in helpers check live component contracts without executing handlers or
+changing `HsxManifest` v1. Pass `diagnostics: true` in `HsxLensOptions` to run
+the static route, binding, and schema checks inside the workbench:
 
 ```tsx
 import {
   createHsxManifest,
   findAgentSchemaMismatches,
   findShadowedBindings,
+  findShadowedRoutes,
+  findSuppressedStatusSwaps,
+  traceHsxEvent,
 } from "@srdjan/hsx-lens";
 
 const manifest = createHsxManifest({
@@ -1395,18 +1485,35 @@ const manifest = createHsxManifest({
 });
 
 // Pass components in the same order passed to serveComponents().
+const shadowedRoutes = findShadowedRoutes(components);
 const shadowed = findShadowedBindings(manifest, components);
 
 // Verify every route :param is required and scalar in each agent tool schema.
 const schemaIssues = findAgentSchemaMismatches(components);
+
+// Check statusSwap keys masked by noSwap (defaults to DEFAULT_NO_SWAP).
+const suppressedSwaps = findSuppressedStatusSwaps(manifest);
+
+// Trace a client-bus event across emitters, listeners, and HTMX triggers.
+const trace = traceHsxEvent("todo:changed", manifest, components);
 ```
 
-`findShadowedBindings()` flags bound interactions whose concrete URL is
-intercepted by an earlier component with an overlapping HTTP method (such as
-`/items/:id` registered ahead of `/items/new`). `findAgentSchemaMismatches()`
-flags agent-callable components whose JSON Schema omits a path `:param` from
-`required` or declares a non-scalar type outside `string`, `number`, or
-`integer`.
+- `findShadowedRoutes()` statically detects routes shadowed (`kind: "full"`) or
+  partially overlapped (`kind: "partial"`) by earlier components sharing an HTTP
+  method in registration order (percent-encoding static non-ASCII segments so
+  raw Unicode paths and their encoded equivalents match).
+- `findShadowedBindings()` flags bound interactions whose concrete URL is
+  intercepted by an earlier component with an overlapping HTTP method (such as
+  `/items/:id` registered ahead of `/items/new`).
+- `findAgentSchemaMismatches()` flags agent-callable components whose JSON
+  Schema omits a path `:param` from `required` or declares a non-scalar type
+  outside `string`, `number`, or `integer`.
+- `findSuppressedStatusSwaps()` finds `statusSwap` entries whose exact key is
+  listed in `noSwap` (defaulting to `DEFAULT_NO_SWAP`), since HTMX tests
+  `noSwap` before `hx-status:*` at each pattern level.
+- `traceHsxEvent()` traces a client-bus event across manifest interactions
+  (`emitters`, `listeners`, `htmxTriggers`, `unanalysedTriggers`) and optional
+  component `.events` descriptors (`declaredEmitters`, `declaredConsumers`).
 
 ## Security
 
