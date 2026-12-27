@@ -352,7 +352,7 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
   const { handler, repository } = options;
   const reportError = options.reportError ??
     ((cause: unknown) => console.error(cause));
-  const basePath = options.basePath ?? "/genui";
+  const basePath = (options.basePath ?? "/genui").replace(/\/+$/, "");
   const fieldId = options.conversationFieldId ?? DEFAULT_CONVERSATION_FIELD_ID;
   const allowedOrigins = new Set(options.allowedOrigins ?? []);
   const maxClaimAttempts = options.claimRetry?.maxAttempts ?? 3;
@@ -440,7 +440,7 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
     }
   };
 
-  const page = hsxComponent(basePath, {
+  const page = hsxComponent(basePath || "/", {
     methods: ["GET"],
     reportError: options.reportError,
     handler: () => ({}),
@@ -553,38 +553,29 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
       if (request.method !== "GET") {
         return new Response("Method Not Allowed", { status: 405 });
       }
-      let caller: string | undefined;
       try {
-        caller = await options.owner?.(request);
-      } catch (cause) {
-        report(reportError, cause);
-        return new Response("Internal Server Error", {
-          status: 500,
-          headers: { "content-type": "text/plain; charset=utf-8" },
-        });
-      }
-      if (options.owner && caller === undefined) {
-        return new Response("Authentication is required.", { status: 401 });
-      }
-      const params = streamRoute.match(new URL(request.url).pathname);
-      if (!params) return new Response("Not Found", { status: 404 });
-      const conversationId = parseConversationId(params.conversationId);
-      const turnId = parseTurnId(params.turnId);
-      if (!conversationId || !turnId) {
-        return new Response("Invalid conversation turn", { status: 400 });
-      }
-      const cursor = parseCursor(request, turnId);
-      if (cursor === undefined) {
-        return new Response("Invalid Last-Event-ID", { status: 400 });
-      }
+        const caller = await options.owner?.(request);
+        if (options.owner && caller === undefined) {
+          return new Response("Authentication is required.", { status: 401 });
+        }
+        const params = streamRoute.match(new URL(request.url).pathname);
+        if (!params) return new Response("Not Found", { status: 404 });
+        const conversationId = parseConversationId(params.conversationId);
+        const turnId = parseTurnId(params.turnId);
+        if (!conversationId || !turnId) {
+          return new Response("Invalid conversation turn", { status: 400 });
+        }
+        const cursor = parseCursor(request, turnId);
+        if (cursor === undefined) {
+          return new Response("Invalid Last-Event-ID", { status: 400 });
+        }
 
-      const lookup = await repository.getTurn(conversationId, turnId);
-      if (
-        !lookup || (options.owner && lookup.conversation.owner !== caller)
-      ) {
-        return new Response("Conversation turn not found", { status: 404 });
-      }
-      try {
+        const lookup = await repository.getTurn(conversationId, turnId);
+        if (
+          !lookup || (options.owner && lookup.conversation.owner !== caller)
+        ) {
+          return new Response("Conversation turn not found", { status: 404 });
+        }
         const subscription = await repository.subscribe(
           conversationId,
           turnId,
@@ -601,11 +592,15 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
             headers: {
               "cache-control": "no-store",
               "x-hsx-oldest-event-id":
-                `${turnId}:${cause.oldestAvailableSequence}`,
+                `${cause.turnId}:${cause.oldestAvailableSequence}`,
             },
           });
         }
-        throw cause;
+        report(reportError, cause);
+        return new Response("Internal Server Error", {
+          status: 500,
+          headers: { "content-type": "text/plain; charset=utf-8" },
+        });
       }
     },
   };

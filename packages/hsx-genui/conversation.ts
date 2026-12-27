@@ -480,11 +480,12 @@ export function buildInMemoryConversationRepository(
         return snapshotConversation(entry);
       }),
 
-    getConversation(id): Promise<Conversation | undefined> {
-      cleanup(clock());
-      const entry = entries.get(id);
-      return Promise.resolve(entry ? snapshotConversation(entry) : undefined);
-    },
+    getConversation: (id) =>
+      Promise.try((): Conversation | undefined => {
+        cleanup(clock());
+        const entry = entries.get(id);
+        return entry ? snapshotConversation(entry) : undefined;
+      }),
 
     createTurn: (conversationId, userMessage) =>
       Promise.try((): TurnLookup => {
@@ -513,14 +514,15 @@ export function buildInMemoryConversationRepository(
         return lookupSnapshot(conversation, turn);
       }),
 
-    getTurn(conversationId, turnId): Promise<TurnLookup | undefined> {
-      cleanup(clock());
-      const conversation = entries.get(conversationId);
-      const turn = conversation?.turns.get(turnId);
-      return Promise.resolve(
-        conversation && turn ? lookupSnapshot(conversation, turn) : undefined,
-      );
-    },
+    getTurn: (conversationId, turnId) =>
+      Promise.try((): TurnLookup | undefined => {
+        cleanup(clock());
+        const conversation = entries.get(conversationId);
+        const turn = conversation?.turns.get(turnId);
+        return conversation && turn
+          ? lookupSnapshot(conversation, turn)
+          : undefined;
+      }),
 
     async claimTurn(conversationId, turnId): Promise<TurnClaim> {
       while (true) {

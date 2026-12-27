@@ -579,6 +579,64 @@ Deno.test("overlapping streams execute in conversation order with complete histo
   );
 });
 
+Deno.test("the routes accept a basePath that is the root or ends with a slash", async () => {
+  for (
+    const [basePath, prefix] of [
+      ["/genui", "/genui"],
+      ["/genui/", "/genui"],
+      ["/", ""],
+    ]
+  ) {
+    const { page, send, stream } = createGenUIRoutes({
+      handler: completeHandler(),
+      repository: createRepository(),
+      basePath,
+    });
+    const pagePath = prefix || "/";
+    assertExists(page.match(pagePath), basePath);
+    const html = await page.handle(new Request(`http://localhost${pagePath}`))
+      .then((response) => response.text());
+    assertStringIncludes(html, `hx-post="${prefix}/send"`);
+
+    const body = new FormData();
+    body.set("message", "hello");
+    const sent = await send.handle(
+      new Request(`http://localhost${prefix}/send`, { method: "POST", body }),
+    ).then((response) => response.text());
+    const streamPath = `${prefix}/stream/conversation-1/turn-1`;
+    assertStringIncludes(sent, `"${streamPath}"`);
+    const streamed = await stream.handle(
+      new Request(`http://localhost${streamPath}`),
+    );
+    assertEquals(streamed.status, 200);
+    await streamed.text();
+  }
+});
+
+Deno.test("a repository failure on the stream route answers a generic 500", async () => {
+  const outage = new Error("private database address");
+  for (const method of ["getTurn", "subscribe"] as const) {
+    const reported: unknown[] = [];
+    const routes = createGenUIRoutes({
+      handler: completeHandler(),
+      repository: {
+        ...createRepository(),
+        [method]: () => Promise.reject(outage),
+      },
+      reportError: (cause) => {
+        reported.push(cause);
+      },
+    });
+    const ids = streamIds((await send(routes.send, "run")).html);
+    const response = await routes.stream.handle(
+      streamRequest(ids.conversationId, ids.turnId),
+    );
+    assertEquals(response.status, 500, method);
+    assertEquals(await response.text(), "Internal Server Error");
+    assertEquals(reported, [outage]);
+  }
+});
+
 Deno.test("a subscription failure cannot strand a claimed turn", async () => {
   let calls = 0;
   let rejectSubscription = true;
@@ -600,14 +658,17 @@ Deno.test("a subscription failure cannot strand a claimed turn", async () => {
       yield { tag: "completed" };
     },
   };
-  const routes = createGenUIRoutes({ handler, repository });
+  const routes = createGenUIRoutes({
+    handler,
+    repository,
+    reportError: () => {},
+  });
   const ids = streamIds((await send(routes.send, "run")).html);
 
-  await assertRejects(
-    () => routes.stream.handle(streamRequest(ids.conversationId, ids.turnId)),
-    Error,
-    "temporary subscribe outage",
+  const failed = await routes.stream.handle(
+    streamRequest(ids.conversationId, ids.turnId),
   );
+  assertEquals(failed.status, 500);
   const replay = await routes.stream.handle(
     streamRequest(ids.conversationId, ids.turnId),
   ).then((response) => response.text());

@@ -1027,12 +1027,12 @@ const routes = createGenUIRoutes({
 ```
 
 A conversation then stays with the user who started it. `send` and `stream`
-return HTTP 401 when `owner` returns `undefined`, and return a generic HTTP 500
-while reporting the cause to `reportError` if `owner` throws. For a conversation
-of another user, `send` starts a new conversation and `stream` returns HTTP 404.
-A custom repository must store the `owner` argument of `createConversation` and
-return it as `Conversation.owner`. Without the `owner` option, the conversation
-ID alone gives access.
+return HTTP 401 when `owner` returns `undefined`. If `owner` or the repository
+fails, they return a generic HTTP 500 and send the cause to `reportError`. For a
+conversation of another user, `send` starts a new conversation and `stream`
+returns HTTP 404. A custom repository must store the `owner` argument of
+`createConversation` and return it as `Conversation.owner`. Without the `owner`
+option, the conversation ID alone gives access.
 
 The repository can delete an old conversation: the in-memory adapter keeps one
 for 30 minutes after its last change. The next message then starts a new

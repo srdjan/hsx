@@ -74,6 +74,30 @@ Deno.test("repository uses injected IDs and clock and returns immutable snapshot
   assertEquals(again?.messages[0], { role: "user", content: "hello" });
 });
 
+Deno.test("each read rejects when the clock fails", async () => {
+  let broken = false;
+  const repository = createInMemoryConversationRepository({
+    clock: () => {
+      if (broken) throw new Error("clock failure");
+      return 1;
+    },
+  });
+  const conversation = await repository.createConversation();
+  const { turn } = await repository.createTurn(conversation.id, "hello");
+  broken = true;
+
+  await assertRejects(
+    () => repository.getConversation(conversation.id),
+    Error,
+    "clock failure",
+  );
+  await assertRejects(
+    () => repository.getTurn(conversation.id, turn.id),
+    Error,
+    "clock failure",
+  );
+});
+
 Deno.test("claimTurn is atomic and has one claimant", async () => {
   const repository = createInMemoryConversationRepository(
     capabilities().options,
