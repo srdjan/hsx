@@ -97,7 +97,7 @@ if (url.pathname === "/static/htmx.js") {
 }
 ```
 
-HSX is made for the vendored HTMX 4.0.0. To use another path or version, turn
+HSX is made for the vendored HTMX 4.0.2. To use another path or version, turn
 off the automatic script with `injectHtmx: false`, and add your own tag.
 
 ## Attributes
