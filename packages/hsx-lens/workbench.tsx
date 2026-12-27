@@ -185,6 +185,10 @@ const LENS_CSS = `
   background: oklch(98% 0.008 250);
 }
 
+[data-lens-node]:only-child {
+  grid-column: 1 / -1;
+}
+
 [data-lens-node="route"] {
   background: color-mix(in oklch, var(--lens-accent) 13%, white);
 }
@@ -289,6 +293,16 @@ function targetLabel(interaction: HsxInteraction): string {
   return interaction.target ?? interaction.select ?? "(self/default)";
 }
 
+function attrLabel([name, value]: readonly [string, unknown]): string {
+  return `${name}=${typeof value === "string" ? value : JSON.stringify(value)}`;
+}
+
+/** A bus or inheritance attribute alone has no route and no target. */
+function changesPage(interaction: HsxInteraction): boolean {
+  return [interaction.method, interaction.sseConnect, interaction.swapOob]
+    .some((value) => value !== undefined);
+}
+
 function WorkbenchPage(
   { manifest, basePath }: { manifest: HsxManifest; basePath: string },
 ) {
@@ -348,21 +362,32 @@ function WorkbenchPage(
                           <span data-lens-label>{interaction.page}</span>
                           <strong>{sourceLabel(interaction)}</strong>
                           <code>{interaction.elementPath}</code>
+                          {Object.entries(interaction.attrs ?? {}).map(
+                            (attr) => (
+                              <code key={attr[0]}>{attrLabel(attr)}</code>
+                            ),
+                          )}
                         </div>
-                        <span data-lens-arrow>{"->"}</span>
-                        <div data-lens-node="route">
-                          <span data-lens-label>
-                            {interaction.sourceAttr ?? "swap"}
-                          </span>
-                          <code>{routeLabel(interaction)}</code>
-                        </div>
-                        <span data-lens-arrow>{"->"}</span>
-                        <div data-lens-node="target">
-                          <span data-lens-label>
-                            {interaction.swap ?? "default swap"}
-                          </span>
-                          <code>{targetLabel(interaction)}</code>
-                        </div>
+                        {changesPage(interaction)
+                          ? (
+                            <>
+                              <span data-lens-arrow>{"->"}</span>
+                              <div data-lens-node="route">
+                                <span data-lens-label>
+                                  {interaction.sourceAttr ?? "swap"}
+                                </span>
+                                <code>{routeLabel(interaction)}</code>
+                              </div>
+                              <span data-lens-arrow>{"->"}</span>
+                              <div data-lens-node="target">
+                                <span data-lens-label>
+                                  {interaction.swap ?? "default swap"}
+                                </span>
+                                <code>{targetLabel(interaction)}</code>
+                              </div>
+                            </>
+                          )
+                          : null}
                       </li>
                     ))}
                   </ol>

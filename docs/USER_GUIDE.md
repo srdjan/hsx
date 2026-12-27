@@ -1246,6 +1246,19 @@ Deno.serve((req) => {
 ```
 
 Open `/__hsx` for the HTML workbench or `/__hsx/manifest.json` for the manifest.
+Each interaction has fields for the common attributes. `attrs` holds each other
+HSX attribute, such as `emit` or `targetInherited`.
+
+The manifest lists these warnings:
+
+| Warning                     | Cause                                              |
+| --------------------------- | -------------------------------------------------- |
+| `page_render_error`         | A page sample throws                               |
+| `missing_target`            | No element has the ID in `target` or `indicator`   |
+| `unresolved_route`          | No component in `components` handles a bound route |
+| `duplicate_component_route` | Two components have the same method and path       |
+| `duplicate_agent_tool`      | Two components have the same agent tool name       |
+
 Lens does not call component handlers; pass one page sample for each state you
 want inspected.
 

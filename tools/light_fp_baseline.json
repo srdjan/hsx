@@ -80,7 +80,7 @@
     "light-fp/no-throw": 1,
     "light-fp/operator-forms": 9,
     "light-fp/readonly-data": 3,
-    "light-fp/record-forms": 28,
+    "light-fp/record-forms": 27,
     "light-fp/type-forms": 11
   },
   "packages/hsx-mcp/jsonrpc.ts": {

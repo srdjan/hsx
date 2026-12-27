@@ -29,6 +29,9 @@
  * @module
  */
 
+// Attribute names, for tools that read props through onElement
+export { HSX_ATTRIBUTES } from "./hsx-normalize.ts";
+
 // Core rendering
 export {
   escapeHtml,

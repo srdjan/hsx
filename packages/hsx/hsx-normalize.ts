@@ -189,10 +189,12 @@ const HSX_BUS_ATTRS = [
 ] as const;
 
 /**
- * All HSX source prop keys. needsHsxNormalization scans an element's own keys
- * against this Set, keeping detection O(props) not O(table) as the table grows.
+ * The name of each HSX attribute, before it becomes `hx-*` or `data-hsx-*`.
+ * needsHsxNormalization scans an element's own keys against this Set, keeping
+ * detection O(props) not O(table) as the table grows.
  */
-const HSX_SOURCE_KEYS: ReadonlySet<string> = new Set<string>([
+export const HSX_ATTRIBUTES: ReadonlySet<string> = new Set<string>([
+  "behavior",
   "params",
   "statusSwap",
   ...HTTP_VERBS,
@@ -241,7 +243,7 @@ function markBus(ctx: RenderContext): void {
  */
 function needsHsxNormalization(props: Props): boolean {
   for (const key in props) {
-    if (HSX_SOURCE_KEYS.has(key) && props[key] !== undefined) return true;
+    if (HSX_ATTRIBUTES.has(key) && props[key] !== undefined) return true;
   }
   return false;
 }

@@ -277,6 +277,91 @@ Deno.test("createHsxManifest records a query interaction", () => {
   assertEquals(found.url, "/search");
 });
 
+Deno.test("manifest records bus, inherited, and other HSX attributes", () => {
+  const manifest = createHsxManifest({
+    appName: "Attributes",
+    pages: [{
+      name: "Home",
+      path: "/",
+      render: () =>
+        jsx("div", {
+          targetInherited: "#list",
+          children: [
+            jsx("button", { emit: "saved", emitDetail: { id: 7 } }),
+            jsx("p", { on: "saved", act: "set-text $detail.id" }),
+            jsx("a", { href: "/next", behavior: "boost", class: "nav" }),
+            jsx("form", {
+              post: "/save",
+              target: "#list",
+              statusSwap: { "422": "target:#errors" },
+            }),
+            jsx("p", { class: "plain" }),
+          ],
+        }),
+    }],
+  });
+
+  assertEquals(
+    manifest.interactions.map(({ tag, target, attrs }) => ({
+      tag,
+      target,
+      attrs,
+    })),
+    [
+      { tag: "div", target: undefined, attrs: { targetInherited: "#list" } },
+      {
+        tag: "button",
+        target: undefined,
+        attrs: { emit: "saved", emitDetail: { id: 7 } },
+      },
+      {
+        tag: "p",
+        target: undefined,
+        attrs: { on: "saved", act: "set-text $detail.id" },
+      },
+      { tag: "a", target: undefined, attrs: { behavior: "boost" } },
+      {
+        tag: "form",
+        target: "#list",
+        attrs: { statusSwap: { "422": "target:#errors" } },
+      },
+    ],
+  );
+});
+
+Deno.test("manifest warns when no listed component handles a bound route", () => {
+  const page = {
+    name: "Home",
+    path: "/",
+    render: () =>
+      jsx("main", {
+        children: [
+          jsx("button", { get: route("/items/:id").bind({ id: "7" }) }),
+          jsx("button", { delete: route("/items/:id").bind({ id: "7" }) }),
+          jsx("button", { get: "/elsewhere" }),
+        ],
+      }),
+  };
+  const manifest = createHsxManifest({
+    appName: "Routes",
+    pages: [page],
+    components: [{ path: "/items/:id", methods: ["GET"] }],
+  });
+
+  assertEquals(manifest.warnings, [{
+    tag: "unresolved_route",
+    page: "Home",
+    pagePath: "/",
+    elementPath: "main > button",
+    routePath: "/items/:id",
+    message: "No listed component handles DELETE /items/:id.",
+  }]);
+  assertEquals(
+    createHsxManifest({ appName: "Routes", pages: [page] }).warnings,
+    [],
+  );
+});
+
 Deno.test("manifest contains safe render warnings and optional metadata", () => {
   const manifest = createHsxManifest({
     appName: "Boundary cases",
@@ -352,6 +437,20 @@ Deno.test("workbench covers empty, agent, warning, and normalized base paths", a
   assertStringIncludes(html, "post_save");
   assertStringIncludes(html, "missing_target");
   assertStringIncludes(html, "/inspect/manifest.json");
+
+  const bus = createHsxLens({
+    appName: "Bus",
+    pages: [{
+      name: "Home",
+      path: "/",
+      render: () => jsx("button", { emit: "saved", emitDetail: { id: 7 } }),
+    }],
+  }).handle(new Request("http://localhost/__hsx"));
+  assertExists(bus);
+  const busHtml = await bus.text();
+  assertStringIncludes(busHtml, "emit=saved");
+  assertStringIncludes(busHtml, "emitDetail={&quot;id&quot;:7}");
+  assertEquals(busHtml.includes("(no route)"), false);
 
   const empty = createHsxLens({ appName: "Empty" });
   const emptyPage = empty.handle(new Request("http://localhost/__hsx/"));

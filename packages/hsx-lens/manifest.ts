@@ -9,7 +9,7 @@
  */
 
 import type { AgentDescriptor, HttpMethod } from "@srdjan/hsx";
-import { type Renderable, renderHtml } from "@srdjan/hsx/core";
+import { HSX_ATTRIBUTES, type Renderable, renderHtml } from "@srdjan/hsx/core";
 
 // =============================================================================
 // Public types
@@ -95,6 +95,8 @@ export type HsxInteraction = {
   readonly swapOob?: string;
   readonly vals?: Record<string, unknown>;
   readonly headers?: Record<string, unknown>;
+  /** Each other HSX attribute of the element, such as `emit` or `targetInherited`. */
+  readonly attrs?: Record<string, unknown>;
 };
 
 export type HsxWarning =
@@ -172,7 +174,8 @@ const VERB_ATTRS = [
   ["query", "QUERY"],
 ] as const satisfies ReadonlyArray<readonly [string, HttpMethod]>;
 
-const INTERACTION_ATTRS = [
+/** The attributes that have their own field in HsxInteraction. */
+const FIELD_ATTRS: readonly string[] = [
   "target",
   "swap",
   "trigger",
@@ -186,7 +189,7 @@ const INTERACTION_ATTRS = [
   "swapOob",
   "vals",
   "headers",
-] as const;
+];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -240,12 +243,10 @@ function firstVerb(
   return null;
 }
 
-function hasInteractionProps(props: Props): boolean {
-  if (firstVerb(props)) return true;
-  for (const attr of INTERACTION_ATTRS) {
-    if (props[attr] !== undefined) return true;
-  }
-  return false;
+function hsxAttrs(props: Props): readonly [string, unknown][] {
+  return Object.entries(props).filter(([name, value]) =>
+    value !== undefined && HSX_ATTRIBUTES.has(name)
+  );
 }
 
 function collectTarget(
@@ -266,15 +267,9 @@ function collectTarget(
   };
 }
 
-function resolveVerbUrl(args: {
-  readonly page: HsxPageSample;
-  readonly elementPath: string;
-  readonly sourceAttr: string;
-  readonly value: unknown;
-  readonly warnings: HsxWarning[];
-}): Pick<HsxInteraction, "url" | "routePath"> {
-  const { value } = args;
-
+function resolveVerbUrl(
+  value: unknown,
+): Pick<HsxInteraction, "url" | "routePath"> {
   if (isBoundRoute(value)) {
     return { routePath: value.template, url: value.path };
   }
@@ -288,20 +283,16 @@ function collectInteraction(
   props: Props,
   elementPath: string,
   index: number,
-  warnings: HsxWarning[],
 ): HsxInteraction | null {
-  if (!hasInteractionProps(props)) return null;
+  const attrs = hsxAttrs(props);
+  if (attrs.length === 0) return null;
 
   const verb = firstVerb(props);
-  const resolved = verb
-    ? resolveVerbUrl({
-      page,
-      elementPath,
-      sourceAttr: verb[0],
-      value: verb[2],
-      warnings,
-    })
-    : {};
+  const sourceAttr = verb?.[0];
+  const resolved = verb ? resolveVerbUrl(verb[2]) : {};
+  const others = attrs.filter(([name]) =>
+    name !== sourceAttr && !FIELD_ATTRS.includes(name)
+  );
 
   return {
     id: `${page.path || "/"}:${index}`,
@@ -310,7 +301,7 @@ function collectInteraction(
     tag,
     elementPath,
     method: verb?.[1],
-    sourceAttr: verb?.[0],
+    sourceAttr,
     ...resolved,
     target: asString(props.target),
     swap: asString(props.swap),
@@ -325,6 +316,7 @@ function collectInteraction(
     swapOob: asString(props.swapOob),
     vals: asRecord(props.vals),
     headers: asRecord(props.headers),
+    attrs: others.length > 0 ? Object.fromEntries(others) : undefined,
   };
 }
 
@@ -348,7 +340,6 @@ function collectPage(page: HsxPageSample): PageCollection {
           props,
           elementPath,
           index,
-          warnings,
         );
         if (interaction) interactions.push(interaction);
       },
@@ -446,6 +437,31 @@ function collectMissingTargetWarnings(
   return warnings;
 }
 
+/** An empty component list means that the app did not list its routes. */
+function collectUnresolvedRouteWarnings(
+  interactions: readonly HsxInteraction[],
+  components: readonly HsxLensComponent[],
+): readonly HsxWarning[] {
+  if (components.length === 0) return [];
+  return interactions.flatMap((interaction): readonly HsxWarning[] => {
+    const routePath = interaction.routePath;
+    const handled = components.some((component) =>
+      component.path === routePath &&
+      component.methods.some((method) => method === interaction.method)
+    );
+    if (routePath === undefined || handled) return [];
+    return [{
+      tag: "unresolved_route",
+      page: interaction.page,
+      pagePath: interaction.pagePath,
+      elementPath: interaction.elementPath,
+      routePath,
+      message:
+        `No listed component handles ${interaction.method} ${routePath}.`,
+    }];
+  });
+}
+
 // =============================================================================
 // Public API
 // =============================================================================
@@ -468,6 +484,7 @@ export function createHsxManifest(options: HsxManifestOptions): HsxManifest {
     ...pageCollections.flatMap((entry) => [
       ...entry.warnings,
       ...collectMissingTargetWarnings(entry.interactions, entry.targets),
+      ...collectUnresolvedRouteWarnings(entry.interactions, components),
     ]),
     ...collectComponentWarnings(components),
   ];
