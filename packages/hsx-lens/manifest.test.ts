@@ -480,3 +480,166 @@ Deno.test("workbench mounted at root basePath serves / and /manifest.json withou
 
   assertEquals(lens.handle(new Request("http://localhost/other")), null);
 });
+
+Deno.test("createHsxLens keeps default workbench HTML unchanged when diagnostics is omitted", async () => {
+  const options = {
+    appName: "Default Lens",
+    pages: [{ name: "Home", path: "/", render: samplePage }],
+  };
+  const omittedLens = createHsxLens(options);
+  const falseLens = createHsxLens({ ...options, diagnostics: false });
+
+  const omittedRes = omittedLens.handle(new Request("http://localhost/__hsx"));
+  const falseRes = falseLens.handle(new Request("http://localhost/__hsx"));
+  assertExists(omittedRes);
+  assertExists(falseRes);
+
+  const omittedHtml = await omittedRes.text();
+  const falseHtml = await falseRes.text();
+  assertEquals(omittedHtml.includes("Static Checks"), false);
+  assertEquals(omittedHtml.includes("No agent-callable components."), false);
+  assertEquals(falseHtml, omittedHtml);
+
+  const jsonRes = omittedLens.handle(
+    new Request("http://localhost/__hsx/manifest.json"),
+  );
+  assertExists(jsonRes);
+  const manifestJson = await jsonRes.json();
+  assertEquals(manifestJson.version, 1);
+  assertEquals("diagnostics" in manifestJson, false);
+});
+
+Deno.test("createHsxLens with diagnostics true renders shadowed routes, schema mismatches, Agent Tools empty state, and unavailable notice for metadata-only components", async () => {
+  const ItemByIdRoute = route("/items/:id");
+  const NewItemRoute = route("/items/new");
+  const dynamicFirst = hsxComponent("/items/:id", {
+    methods: ["GET"],
+    handler: () => ({}),
+    render: () => jsx("div", {}),
+  });
+  const staticSecond = hsxComponent("/items/new", {
+    methods: ["GET"],
+    agentName: "new_item",
+    describe: "Open new item form.",
+    input: { schema: { type: "object", properties: {} } },
+    handler: () => ({}),
+    render: () => jsx("div", {}),
+  });
+  const mismatchedAgent = hsxComponent("/orders/:orderId", {
+    methods: ["POST"],
+    agentName: "update_order",
+    describe: "Update an order.",
+    input: { schema: { type: "object", properties: {} } },
+    handler: () => ({}),
+    render: () => jsx("div", {}),
+  });
+  const partialFirst = hsxComponent("/docs/:section/edit", {
+    methods: ["GET"],
+    handler: () => ({}),
+    render: () => jsx("div", {}),
+  });
+  const partialSecond = hsxComponent("/docs/intro/:tab", {
+    methods: ["GET"],
+    handler: () => ({}),
+    render: () => jsx("div", {}),
+  });
+
+  const realLens = createHsxLens({
+    appName: "Diagnostics Real",
+    diagnostics: true,
+    pages: [{
+      name: "Home",
+      path: "/",
+      render: () =>
+        jsx("main", {
+          children: [
+            jsx("a", { get: NewItemRoute.bind(), children: "New" }),
+            jsx("a", { get: ItemByIdRoute.bind({ id: "42" }), children: "42" }),
+          ],
+        }),
+    }],
+    components: [
+      dynamicFirst,
+      staticSecond,
+      mismatchedAgent,
+      partialFirst,
+      partialSecond,
+    ],
+  });
+
+  const realRes = realLens.handle(new Request("http://localhost/__hsx"));
+  assertExists(realRes);
+  const realHtml = await realRes.text();
+  assertStringIncludes(realHtml, "Static Checks");
+  assertStringIncludes(realHtml, "shadowed_route");
+  assertStringIncludes(realHtml, "partially_shadowed_route");
+  assertStringIncludes(realHtml, "/items/new");
+  assertStringIncludes(realHtml, "/items/:id");
+  assertStringIncludes(realHtml, "new_item");
+  assertStringIncludes(realHtml, "shadowed_binding");
+  assertStringIncludes(realHtml, "missing_required_path_param");
+  assertStringIncludes(realHtml, "orderId");
+  assertEquals(realHtml.includes("No agent-callable components."), false);
+  assertEquals(realHtml.includes("<script"), false);
+  assertEquals(realLens.manifest.version, 1);
+
+  const metaLens = createHsxLens({
+    appName: "Diagnostics Meta",
+    diagnostics: true,
+    components: [{ path: "/items/:id", methods: ["GET"] }],
+  });
+
+  const metaRes = metaLens.handle(new Request("http://localhost/__hsx"));
+  assertExists(metaRes);
+  const metaHtml = await metaRes.text();
+  assertStringIncludes(metaHtml, "Static Checks");
+  assertStringIncludes(
+    metaHtml,
+    "Bound interaction check unavailable (metadata-only components)",
+  );
+  assertEquals(metaHtml.includes("No static check issues."), false);
+  assertStringIncludes(metaHtml, "No agent-callable components.");
+  assertEquals(metaHtml.includes("<script"), false);
+});
+
+Deno.test("createHsxLens with diagnostics true renders clean state and empty component list cleanly", async () => {
+  const cleanAgent = hsxComponent("/health/:zone", {
+    methods: ["GET"],
+    agentName: "check_health",
+    describe: "Check zone health.",
+    input: {
+      schema: {
+        type: "object",
+        required: ["zone"],
+        properties: { zone: { type: "string" } },
+      },
+    },
+    handler: () => ({}),
+    render: () => jsx("div", {}),
+  });
+
+  const cleanLens = createHsxLens({
+    appName: "Diagnostics Clean",
+    diagnostics: true,
+    components: [cleanAgent],
+  });
+  const cleanRes = cleanLens.handle(new Request("http://localhost/__hsx"));
+  assertExists(cleanRes);
+  const cleanHtml = await cleanRes.text();
+  assertStringIncludes(cleanHtml, "Static Checks");
+  assertStringIncludes(cleanHtml, "No static check issues.");
+  assertStringIncludes(cleanHtml, "check_health");
+  assertEquals(cleanHtml.includes("<script"), false);
+
+  const emptyLens = createHsxLens({
+    appName: "Diagnostics Empty",
+    diagnostics: true,
+  });
+  const emptyRes = emptyLens.handle(new Request("http://localhost/__hsx"));
+  assertExists(emptyRes);
+  const emptyHtml = await emptyRes.text();
+  assertStringIncludes(emptyHtml, "Static Checks");
+  assertStringIncludes(emptyHtml, "No static check issues.");
+  assertStringIncludes(emptyHtml, "No agent-callable components.");
+  assertEquals(emptyHtml.includes("<script"), false);
+});

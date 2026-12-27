@@ -9,10 +9,20 @@ import { render } from "@srdjan/hsx/core";
 import { hsxStyles } from "@srdjan/hsx-styles";
 import type {
   HsxInteraction,
+  HsxLensComponent,
   HsxManifest,
   HsxManifestOptions,
 } from "./manifest.ts";
 import { buildHsxManifest } from "./manifest.ts";
+import {
+  findAgentSchemaMismatches,
+  findShadowedBindings,
+  findShadowedRoutes,
+  type HsxAgentSchemaMismatch,
+  type HsxRoutableComponent,
+  type HsxShadowedBinding,
+  type HsxShadowedRoute,
+} from "./analysis.ts";
 
 // =============================================================================
 // Public types
@@ -20,6 +30,8 @@ import { buildHsxManifest } from "./manifest.ts";
 
 export type HsxLensOptions = HsxManifestOptions & {
   readonly basePath?: string;
+  /** Run opt-in static route, binding, and schema checks in the workbench. */
+  readonly diagnostics?: boolean;
 };
 
 export type HsxLens = {
@@ -304,9 +316,114 @@ function changesPage(interaction: HsxInteraction): boolean {
     .some((value) => value !== undefined);
 }
 
-function WorkbenchPage(
-  { manifest, basePath }: { manifest: HsxManifest; basePath: string },
+type BindingDiagnostics =
+  | { readonly status: "ok"; readonly findings: readonly HsxShadowedBinding[] }
+  | { readonly status: "unavailable" };
+
+type StaticDiagnostics = {
+  readonly shadowedRoutes: readonly HsxShadowedRoute[];
+  readonly bindings: BindingDiagnostics;
+  readonly schemaMismatches: readonly HsxAgentSchemaMismatch[];
+};
+
+const isRoutable = (
+  component: HsxLensComponent,
+): component is HsxLensComponent & HsxRoutableComponent =>
+  "match" in component && typeof component.match === "function";
+
+function computeStaticDiagnostics(
+  manifest: HsxManifest,
+  components: ReadonlyArray<HsxLensComponent>,
+): StaticDiagnostics {
+  const routable = components.filter(isRoutable);
+  const bindings: BindingDiagnostics = routable.length === components.length
+    ? { status: "ok", findings: findShadowedBindings(manifest, routable) }
+    : { status: "unavailable" };
+
+  return {
+    shadowedRoutes: findShadowedRoutes(components),
+    bindings,
+    schemaMismatches: findAgentSchemaMismatches(components),
+  };
+}
+
+function StaticChecksPanel(
+  { diagnostics }: { diagnostics: StaticDiagnostics },
 ) {
+  const isClean = diagnostics.shadowedRoutes.length === 0 &&
+    diagnostics.schemaMismatches.length === 0 &&
+    diagnostics.bindings.status === "ok" &&
+    diagnostics.bindings.findings.length === 0;
+
+  return (
+    <section data-lens-panel>
+      <header>
+        <span data-lens-label>Static Checks</span>
+        <h2>Route and schema analysis</h2>
+      </header>
+      {isClean
+        ? <p data-lens-empty>No static check issues.</p>
+        : (
+          <ol data-lens-list>
+            {diagnostics.shadowedRoutes.map((route) => (
+              <li data-lens-warning>
+                <strong>
+                  {route.kind === "full"
+                    ? "shadowed_route"
+                    : "partially_shadowed_route"}
+                </strong>
+                <p>
+                  <code>{route.method} {route.intendedRoute}</code> shadowed by
+                  {" "}
+                  <code>{route.winningRoute}</code>
+                  {route.tool ? ` (tool: ${route.tool})` : ""}
+                </p>
+              </li>
+            ))}
+            {diagnostics.bindings.status === "unavailable"
+              ? (
+                <li data-lens-warning>
+                  <strong>bound_interaction_check_unavailable</strong>
+                  <p>
+                    {"Bound interaction check unavailable (metadata-only components)"}
+                  </p>
+                </li>
+              )
+              : diagnostics.bindings.findings.map((binding) => (
+                <li data-lens-warning>
+                  <strong>shadowed_binding</strong>
+                  <p>
+                    {binding.page} (<code>{binding.elementPath}</code>):{" "}
+                    <code>{binding.method} {binding.url}</code> intended for
+                    {" "}
+                    <code>{binding.intendedRoute}</code> hits{" "}
+                    <code>{binding.winningRoute}</code>
+                  </p>
+                </li>
+              ))}
+            {diagnostics.schemaMismatches.map((mismatch) => (
+              <li data-lens-warning>
+                <strong>{mismatch.tag}</strong>
+                <p>{mismatch.message}</p>
+              </li>
+            ))}
+          </ol>
+        )}
+    </section>
+  );
+}
+
+function WorkbenchPage(
+  { manifest, basePath, diagnostics }: {
+    manifest: HsxManifest;
+    basePath: string;
+    diagnostics?: StaticDiagnostics;
+  },
+) {
+  const agentComponents = manifest.components.filter((component) =>
+    component.agent
+  );
+
   return (
     <html lang="en">
       <head>
@@ -401,29 +518,32 @@ function WorkbenchPage(
                   <span data-lens-label>Agent Tools</span>
                   <h2>Callable components</h2>
                 </header>
-                <table data-lens-table>
-                  <thead>
-                    <tr>
-                      <th>Tool</th>
-                      <th>Route</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {manifest.components.filter((component) => component.agent)
-                      .map((component) => (
+                {diagnostics !== undefined && agentComponents.length === 0
+                  ? <p data-lens-empty>No agent-callable components.</p>
+                  : (
+                    <table data-lens-table>
+                      <thead>
                         <tr>
-                          <td>
-                            <code>{component.agent?.name}</code>
-                          </td>
-                          <td>
-                            <code>
-                              {component.agent?.method} {component.path}
-                            </code>
-                          </td>
+                          <th>Tool</th>
+                          <th>Route</th>
                         </tr>
-                      ))}
-                  </tbody>
-                </table>
+                      </thead>
+                      <tbody>
+                        {agentComponents.map((component) => (
+                          <tr>
+                            <td>
+                              <code>{component.agent?.name}</code>
+                            </td>
+                            <td>
+                              <code>
+                                {component.agent?.method} {component.path}
+                              </code>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
               </section>
 
               <section data-lens-panel>
@@ -444,6 +564,10 @@ function WorkbenchPage(
                     </ol>
                   )}
               </section>
+
+              {diagnostics !== undefined
+                ? <StaticChecksPanel diagnostics={diagnostics} />
+                : null}
             </div>
           </div>
         </main>
@@ -452,8 +576,18 @@ function WorkbenchPage(
   );
 }
 
-function renderWorkbench(manifest: HsxManifest, basePath: string): Response {
-  return render(<WorkbenchPage manifest={manifest} basePath={basePath} />);
+function renderWorkbench(
+  manifest: HsxManifest,
+  basePath: string,
+  diagnostics?: StaticDiagnostics,
+): Response {
+  return render(
+    <WorkbenchPage
+      manifest={manifest}
+      basePath={basePath}
+      diagnostics={diagnostics}
+    />,
+  );
 }
 
 function renderManifestJson(manifest: HsxManifest): Response {
@@ -472,6 +606,9 @@ function renderManifestJson(manifest: HsxManifest): Response {
 export function createHsxLens(options: HsxLensOptions): HsxLens {
   const basePath = normalizeBasePath(options.basePath ?? "/__hsx");
   const manifest = buildHsxManifest(options, new Date().toISOString());
+  const diagnostics = options.diagnostics === true
+    ? computeStaticDiagnostics(manifest, options.components ?? [])
+    : undefined;
 
   return {
     manifest,
@@ -479,7 +616,7 @@ export function createHsxLens(options: HsxLensOptions): HsxLens {
     handle(req: Request): Response | null {
       const { pathname } = new URL(req.url);
       if (pathname === basePath || pathname === `${basePath}/`) {
-        return renderWorkbench(manifest, basePath);
+        return renderWorkbench(manifest, basePath, diagnostics);
       }
       if (pathname === `${basePath}/manifest.json`) {
         return renderManifestJson(manifest);
