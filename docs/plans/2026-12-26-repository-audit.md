@@ -1,8 +1,8 @@
 # Repository Audit
 
-Status: 50 of 56 findings fixed: 40 in code, 6 in documentation, 3 by removal of
-the embed path, and 1 in the JSR settings. A14, W10, and D6 are partly fixed.
-Releases `v3.1.0` and `v3.1.1` are on JSR. Date: 2026-12-26. Commit: `ff4487e`
+Status: 51 of 56 findings fixed: 41 in code, 6 in documentation, 3 by removal of
+the embed path, and 1 in the JSR settings. W10 and D6 are partly fixed. Releases
+`v3.1.0` and `v3.1.1` are on JSR. Date: 2026-12-26. Commit: `ff4487e`
 (`v2.0.0`). Scope: all seven packages, 14 examples, tools, CI, and
 documentation.
 
@@ -40,7 +40,7 @@ The open finding K21 has a documentation part that is fixed in `1263ad6` (the
 
 Release `v3.1.0` contains the fixes for W1 to W6, W9, a part of W10, and the 16
 fixes from foundation step 3 (`511eb8a` to `3a7224b`). The fixes for K18 and K19
-came with `v3.1.1`. The fixes from `7765c21` to `f5c7d28` came after `v3.1.1`.
+came with `v3.1.1`. The fixes from `7765c21` to `4e342cf` came after `v3.1.1`.
 Commits `bb0368c` and `a208e0c` deleted the mini-book and five guides, so older
 paths in this ledger can be absent.
 
@@ -270,12 +270,12 @@ risk LOW. `hsx-agent/app-agent.ts:69-71`, `hsx-mcp/protocol.ts:154-156`.
 **A13. An expired conversation restarts without notice.** Read. Effort S, risk
 LOW. `hsx-genui/components.tsx:381-384`.
 
-**A14 (partly fixed in `b0522bb`, `70e920a`, and `f5c7d28`). Smaller items.**
-Scout. Effort S each. There is no retry for 429 or 529. `toRequest()` sends an
-array as one JSON string. A JSON body to the send route returns 500. The error
-reporter helper exists in seven copies. Open part: the retry for 429 and 529.
-Five copies of the reporter helper remain: two in `hsx`, and one each in
-`hsx-genui`, `hsx-agent`, and `hsx-mcp`.
+**A14 (fixed in `b0522bb`, `70e920a`, `f5c7d28`, and `4e342cf`). Smaller
+items.** Scout. Effort S each. There is no retry for 429 or 529. `toRequest()`
+sends an array as one JSON string. A JSON body to the send route returns 500.
+The error reporter helper exists in seven copies. Five copies of the reporter
+helper remain: two in `hsx`, and one each in `hsx-genui`, `hsx-agent`, and
+`hsx-mcp`.
 
 ## Widgets, lens, and examples
 
