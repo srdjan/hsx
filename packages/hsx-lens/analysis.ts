@@ -32,6 +32,23 @@ export type HsxAgentInspectableComponent = {
   readonly agent?: AgentDescriptor;
 };
 
+/** Narrow structural view of a component checked for static route shadowing. */
+export type HsxRouteInspectableComponent = {
+  readonly path: string;
+  readonly methods: readonly HttpMethod[];
+  readonly agent?: AgentDescriptor;
+};
+
+/** A static route shadow or overlap between two registered components. */
+export type HsxShadowedRoute = {
+  readonly kind: "full" | "partial";
+  readonly method: HttpMethod;
+  readonly intendedRoute: string;
+  readonly winningRoute: string;
+  readonly agentCallable: boolean;
+  readonly tool?: string;
+};
+
 /** A bound interaction whose concrete URL is intercepted by an earlier route. */
 export type HsxShadowedBinding = {
   readonly page: string;
@@ -74,6 +91,90 @@ const VALID_PARAM_TYPES: readonly string[] = [
 const pathnameOf = (url: string): string => {
   const withoutHash = url.split("#")[0];
   return withoutHash.split("?")[0];
+};
+
+const percentByte = (byte: number): string =>
+  `%${byte.toString(16).toUpperCase().padStart(2, "0")}`;
+
+/** Pure UTF-8 percent-encoder for non-ASCII characters (mirrors `encodeStatic` in `hsx-types.ts`). */
+const encodeStaticChar = (char: string): string => {
+  const codePoint = char.codePointAt(0);
+  if (codePoint === undefined || codePoint <= 0x7f) return char;
+  if (codePoint <= 0x7ff) {
+    return `${percentByte(0xc0 + Math.floor(codePoint / 0x40))}${
+      percentByte(0x80 + (codePoint % 0x40))
+    }`;
+  }
+  if (codePoint <= 0xffff) {
+    return `${percentByte(0xe0 + Math.floor(codePoint / 0x1000))}${
+      percentByte(0x80 + (Math.floor(codePoint / 0x40) % 0x40))
+    }${percentByte(0x80 + (codePoint % 0x40))}`;
+  }
+  return `${percentByte(0xf0 + Math.floor(codePoint / 0x40000))}${
+    percentByte(0x80 + (Math.floor(codePoint / 0x1000) % 0x40))
+  }${percentByte(0x80 + (Math.floor(codePoint / 0x40) % 0x40))}${
+    percentByte(0x80 + (codePoint % 0x40))
+  }`;
+};
+
+const encodeStatic = (segment: string): string =>
+  Array.from(segment).map(encodeStaticChar).join("");
+
+const compareRouteOverlap = (
+  earlierPath: string,
+  laterPath: string,
+): "full" | "partial" | undefined => {
+  const earlierSegments = earlierPath.split("/");
+  const laterSegments = laterPath.split("/");
+  if (earlierSegments.length !== laterSegments.length) return undefined;
+
+  const hasDisjointStatic = earlierSegments.some((earlierSeg, index) => {
+    const laterSeg = laterSegments[index];
+    return !earlierSeg.startsWith(":") &&
+      !laterSeg.startsWith(":") &&
+      encodeStatic(earlierSeg) !== encodeStatic(laterSeg);
+  });
+  if (hasDisjointStatic) return undefined;
+
+  const isFull = earlierSegments.every((earlierSeg, index) => {
+    const laterSeg = laterSegments[index];
+    return earlierSeg.startsWith(":") || !laterSeg.startsWith(":");
+  });
+  return isFull ? "full" : "partial";
+};
+
+const checkRouteMethodShadow = (
+  later: HsxRouteInspectableComponent,
+  earlierComponents: readonly HsxRouteInspectableComponent[],
+  method: HttpMethod,
+): readonly HsxShadowedRoute[] => {
+  const matches = earlierComponents.flatMap((earlier) => {
+    if (!earlier.methods.includes(method)) return [];
+    const kind = compareRouteOverlap(earlier.path, later.path);
+    return kind === undefined ? [] : [{ path: earlier.path, kind: kind }];
+  });
+  const winner = matches.find((entry) => entry.kind === "full") ??
+    matches.find((entry) => entry.kind === "partial");
+  if (winner === undefined) return [];
+
+  const agent = later.agent;
+  if (agent !== undefined && agent.method === method) {
+    return [{
+      kind: winner.kind,
+      method: method,
+      intendedRoute: later.path,
+      winningRoute: winner.path,
+      agentCallable: true,
+      tool: agent.name,
+    }];
+  }
+  return [{
+    kind: winner.kind,
+    method: method,
+    intendedRoute: later.path,
+    winningRoute: winner.path,
+    agentCallable: false,
+  }];
 };
 
 const pathParamsOf = (path: string): readonly string[] =>
@@ -208,5 +309,22 @@ export const findAgentSchemaMismatches = (
     if (agent === undefined) return [];
     return pathParamsOf(component.path).flatMap((param) =>
       checkParamSchema(component.path, agent.name, agent.schema, param)
+    );
+  });
+
+/**
+ * Statically detect routes shadowed or partially overlapped by earlier
+ * components sharing an HTTP method in registration order.
+ *
+ * Static non-ASCII segments are UTF-8 percent-encoded so raw Unicode paths and
+ * their percent-encoded equivalents match.
+ */
+export const findShadowedRoutes = (
+  components: readonly HsxRouteInspectableComponent[],
+): readonly HsxShadowedRoute[] =>
+  components.flatMap((later, laterIndex) => {
+    const earlier = components.slice(0, laterIndex);
+    return later.methods.flatMap((method) =>
+      checkRouteMethodShadow(later, earlier, method)
     );
   });

@@ -60,8 +60,11 @@ export {
 export {
   findAgentSchemaMismatches,
   findShadowedBindings,
+  findShadowedRoutes,
   type HsxAgentInspectableComponent,
   type HsxAgentSchemaMismatch,
   type HsxRoutableComponent,
+  type HsxRouteInspectableComponent,
   type HsxShadowedBinding,
+  type HsxShadowedRoute,
 } from "./analysis.ts";

@@ -6,6 +6,7 @@ import {
   createHsxManifest,
   findAgentSchemaMismatches,
   findShadowedBindings,
+  findShadowedRoutes,
 } from "./mod.ts";
 
 Deno.test("findShadowedBindings detects both conflicting binding directions without altering manifest v1", () => {
@@ -334,4 +335,196 @@ Deno.test("findAgentSchemaMismatches flags missing required path params and inva
       },
     ],
   );
+});
+
+Deno.test("findShadowedRoutes reports full shadow when parameterized route precedes static route on shared method", () => {
+  const Item = hsxComponent("/items/:id", {
+    methods: ["GET"],
+    handler: (_req, params) => ({ id: params.id }),
+    render: ({ id }) => jsx("p", { children: id }),
+  });
+  const NewItem = hsxComponent("/items/new", {
+    methods: ["GET"],
+    agentName: "new_item",
+    describe: "Open the new item form.",
+    input: { schema: { type: "object", properties: {} } },
+    handler: () => ({}),
+    render: () => jsx("form", {}),
+  });
+
+  assertEquals(findShadowedRoutes([Item, NewItem]), [{
+    kind: "full",
+    method: "GET",
+    intendedRoute: "/items/new",
+    winningRoute: "/items/:id",
+    agentCallable: true,
+    tool: "new_item",
+  }]);
+});
+
+Deno.test("findShadowedRoutes distinguishes partial overlap when static route precedes parameterized route", () => {
+  const NewItem = hsxComponent("/items/new", {
+    methods: ["GET"],
+    handler: () => ({}),
+    render: () => jsx("form", {}),
+  });
+  const Item = hsxComponent("/items/:id", {
+    methods: ["GET"],
+    agentName: "get_item",
+    describe: "Fetch an item by id.",
+    input: {
+      schema: {
+        type: "object",
+        properties: { id: { type: "string" } },
+        required: ["id"],
+      },
+    },
+    handler: (_req, params) => ({ id: params.id }),
+    render: ({ id }) => jsx("p", { children: id }),
+  });
+
+  const findings = findShadowedRoutes([NewItem, Item]);
+  assertEquals(findings, [{
+    kind: "partial",
+    method: "GET",
+    intendedRoute: "/items/:id",
+    winningRoute: "/items/new",
+    agentCallable: true,
+    tool: "get_item",
+  }]);
+  assertEquals(findings.filter((entry) => entry.kind === "full"), []);
+});
+
+Deno.test("findShadowedRoutes detects duplicate distinct components and percent-encoded static equivalence", () => {
+  const CafeRaw = hsxComponent("/café", {
+    methods: ["GET"],
+    handler: () => ({}),
+    render: () => jsx("div", {}),
+  });
+  const CafeEncoded = hsxComponent("/caf%C3%A9", {
+    methods: ["GET"],
+    handler: () => ({}),
+    render: () => jsx("div", {}),
+  });
+
+  assertEquals(findShadowedRoutes([CafeRaw, CafeEncoded]), [{
+    kind: "full",
+    method: "GET",
+    intendedRoute: "/caf%C3%A9",
+    winningRoute: "/café",
+    agentCallable: false,
+  }]);
+
+  const MultiByteRaw = hsxComponent("/€😀", {
+    methods: ["GET"],
+    handler: () => ({}),
+    render: () => jsx("div", {}),
+  });
+  const MultiByteEncoded = hsxComponent("/%E2%82%AC%F0%9F%98%80", {
+    methods: ["GET"],
+    handler: () => ({}),
+    render: () => jsx("div", {}),
+  });
+  assertEquals(findShadowedRoutes([MultiByteRaw, MultiByteEncoded]), [{
+    kind: "full",
+    method: "GET",
+    intendedRoute: "/%E2%82%AC%F0%9F%98%80",
+    winningRoute: "/€😀",
+    agentCallable: false,
+  }]);
+
+  const PostItem = hsxComponent("/items/:id", {
+    methods: ["POST"],
+    handler: () => ({}),
+    render: () => jsx("div", {}),
+  });
+  const GetNew = hsxComponent("/items/new", {
+    methods: ["GET"],
+    handler: () => ({}),
+    render: () => jsx("div", {}),
+  });
+  assertEquals(findShadowedRoutes([PostItem, GetNew]), []);
+
+  const ShortRoute = hsxComponent("/items/:id", {
+    methods: ["GET"],
+    handler: () => ({}),
+    render: () => jsx("div", {}),
+  });
+  const LongRoute = hsxComponent("/items/new/details", {
+    methods: ["GET"],
+    handler: () => ({}),
+    render: () => jsx("div", {}),
+  });
+  assertEquals(findShadowedRoutes([ShortRoute, LongRoute]), []);
+});
+
+Deno.test("findShadowedRoutes flags non-agent dead HTTP routes with agentCallable false", () => {
+  const DocSlug = hsxComponent("/docs/:slug", {
+    methods: ["GET"],
+    handler: (_req, params) => ({ slug: params.slug }),
+    render: ({ slug }) => jsx("p", { children: slug }),
+  });
+  const DocAbout = hsxComponent("/docs/about", {
+    methods: ["GET"],
+    handler: () => ({}),
+    render: () => jsx("p", {}),
+  });
+
+  const findings = findShadowedRoutes([DocSlug, DocAbout]);
+  assertEquals(findings.length, 1);
+  assertEquals(findings[0].agentCallable, false);
+  assertEquals(findings[0].tool, undefined);
+  assertEquals(findings, [{
+    kind: "full",
+    method: "GET",
+    intendedRoute: "/docs/about",
+    winningRoute: "/docs/:slug",
+    agentCallable: false,
+  }]);
+});
+
+Deno.test("findShadowedRoutes prefers the first full winner over partials and checks agent.method", () => {
+  const StaticItem = hsxComponent("/items/new", {
+    methods: ["GET"],
+    handler: () => ({}),
+    render: () => jsx("div", {}),
+  });
+  const FirstParam = hsxComponent("/items/:first", {
+    methods: ["GET"],
+    handler: (_req, params) => ({ first: params.first }),
+    render: () => jsx("div", {}),
+  });
+  const SecondParam = hsxComponent("/items/:second", {
+    methods: ["GET", "POST"],
+    agentName: "create_item",
+    describe: "Create item.",
+    input: {
+      schema: {
+        type: "object",
+        properties: { second: { type: "string" } },
+        required: ["second"],
+      },
+    },
+    handler: (_req, params) => ({ second: params.second }),
+    render: () => jsx("div", {}),
+  });
+
+  // On GET, agent.method is POST so agentCallable is false and FirstParam wins over StaticItem (partial)
+  const findings = findShadowedRoutes([StaticItem, FirstParam, SecondParam]);
+  assertEquals(findings, [
+    {
+      kind: "partial",
+      method: "GET",
+      intendedRoute: "/items/:first",
+      winningRoute: "/items/new",
+      agentCallable: false,
+    },
+    {
+      kind: "full",
+      method: "GET",
+      intendedRoute: "/items/:second",
+      winningRoute: "/items/:first",
+      agentCallable: false,
+    },
+  ]);
 });
