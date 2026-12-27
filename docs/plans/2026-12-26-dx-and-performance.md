@@ -1,6 +1,6 @@
 # Developer Experience and Performance Proposal
 
-Status: all six units are committed on local `main`. None is released.
+Status: all six units are complete. They are part of `hsx` 4.0.0.
 
 | Unit | Commit    | Result                                                            |
 | ---- | --------- | ----------------------------------------------------------------- |
@@ -15,10 +15,9 @@ Two parts of the proposal were wrong or incomplete:
 
 - **U6.** Many element types did not declare the HSX attributes, although the
   renderer accepts them on each element. The types now declare them everywhere.
-- **U1.** `hsx-genui`, `hsx-agent`, and `hsx-mcp` still write nothing without
-  `reportError`. The Light FP baseline does not permit a `console` call in
-  `handler.ts`, `app-agent.ts`, and `protocol.ts`. A higher count needs
-  approval.
+- **U1.** `hsx-genui`, `hsx-agent`, and `hsx-mcp` had the same problem. Commit
+  `ac24e7b` gives them the same default. The owner approved six more findings in
+  the Light FP baseline for it.
 
 The rest of this file is the proposal as it was written.
 
