@@ -191,7 +191,7 @@ const FIELD_ATTRS: readonly string[] = [
   "headers",
 ];
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -437,6 +437,17 @@ function collectMissingTargetWarnings(
   return warnings;
 }
 
+export function handlesRoute(
+  components: readonly HsxLensComponent[],
+  routePath: string | undefined,
+  method: HttpMethod | undefined,
+): boolean {
+  return components.some((component) =>
+    component.path === routePath &&
+    component.methods.some((candidate) => candidate === method)
+  );
+}
+
 /** An empty component list means that the app did not list its routes. */
 function collectUnresolvedRouteWarnings(
   interactions: readonly HsxInteraction[],
@@ -445,11 +456,10 @@ function collectUnresolvedRouteWarnings(
   if (components.length === 0) return [];
   return interactions.flatMap((interaction): readonly HsxWarning[] => {
     const routePath = interaction.routePath;
-    const handled = components.some((component) =>
-      component.path === routePath &&
-      component.methods.some((method) => method === interaction.method)
-    );
-    if (routePath === undefined || handled) return [];
+    if (
+      routePath === undefined ||
+      handlesRoute(components, routePath, interaction.method)
+    ) return [];
     return [{
       tag: "unresolved_route",
       page: interaction.page,

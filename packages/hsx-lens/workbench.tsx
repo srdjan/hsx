@@ -273,13 +273,10 @@ const LENS_CSS = `
 // Rendering helpers
 // =============================================================================
 
+/** The root path becomes "", so that a suffix never starts with two slashes. */
 function normalizeBasePath(basePath: string): string {
   const rooted = basePath.startsWith("/") ? basePath : `/${basePath}`;
-  return rooted.length > 1 ? rooted.replace(/\/+$/, "") : rooted;
-}
-
-function joinBasePath(basePath: string, suffix: string): string {
-  return basePath === "/" ? suffix : `${basePath}${suffix}`;
+  return rooted.replace(/\/+$/, "");
 }
 
 function routeLabel(interaction: HsxInteraction): string {
@@ -327,9 +324,7 @@ function WorkbenchPage(
               <h1>{manifest.appName}</h1>
             </div>
             <div data-lens-actions>
-              <a href={joinBasePath(basePath, "/manifest.json")}>
-                Manifest JSON
-              </a>
+              <a href={`${basePath}/manifest.json`}>Manifest JSON</a>
             </div>
           </section>
 
@@ -483,12 +478,10 @@ export function createHsxLens(options: HsxLensOptions): HsxLens {
 
     handle(req: Request): Response | null {
       const { pathname } = new URL(req.url);
-      if (
-        pathname === basePath || pathname === joinBasePath(basePath, "/")
-      ) {
+      if (pathname === basePath || pathname === `${basePath}/`) {
         return renderWorkbench(manifest, basePath);
       }
-      if (pathname === joinBasePath(basePath, "/manifest.json")) {
+      if (pathname === `${basePath}/manifest.json`) {
         return renderManifestJson(manifest);
       }
       return null;

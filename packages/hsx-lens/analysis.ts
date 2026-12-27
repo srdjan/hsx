@@ -8,7 +8,12 @@
  */
 
 import type { AgentDescriptor, HttpMethod } from "@srdjan/hsx";
-import type { HsxInteraction, HsxManifest } from "./manifest.ts";
+import {
+  handlesRoute,
+  type HsxInteraction,
+  type HsxManifest,
+  isRecord,
+} from "./manifest.ts";
 
 // =============================================================================
 // Public types
@@ -66,11 +71,6 @@ const VALID_PARAM_TYPES: readonly string[] = [
   "integer",
 ];
 
-const isRecord = (
-  value: unknown,
-): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 const pathnameOf = (url: string): string => {
   const withoutHash = url.split("#")[0];
   return withoutHash.split("?")[0];
@@ -81,24 +81,13 @@ const pathParamsOf = (path: string): readonly string[] =>
     segment.startsWith(":") && segment.length > 1 ? [segment.slice(1)] : []
   );
 
-const handlesRoute = (
-  components: readonly HsxRoutableComponent[],
-  routePath: string,
-  method: HttpMethod,
-): boolean =>
-  components.some((component) =>
-    component.path === routePath &&
-    component.methods.some((candidate) => candidate === method)
-  );
-
 const firstMatchingComponent = (
   components: readonly HsxRoutableComponent[],
   pathname: string,
   method: HttpMethod,
 ): HsxRoutableComponent | undefined =>
   components.find((component) =>
-    component.methods.some((candidate) => candidate === method) &&
-    component.match(pathname) !== null
+    component.methods.includes(method) && component.match(pathname) !== null
   );
 
 const checkInteractionShadow = (
