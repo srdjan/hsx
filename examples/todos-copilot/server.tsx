@@ -15,21 +15,18 @@
  */
 
 import { hsxPage, serveComponents } from "@srdjan/hsx";
+import type { Renderable } from "@srdjan/hsx";
 import { serveAssets } from "@srdjan/hsx/assets";
 import { createAppAgent, toRequest } from "@srdjan/hsx-agent";
 import type { AgentToolInvoker } from "@srdjan/hsx-agent";
 import {
   createGenUIRoutes,
   createInMemoryConversationRepository,
+  GenUIConversationField,
 } from "@srdjan/hsx-genui";
 import { claudeProvider } from "@srdjan/hsx-genui/claude";
 import { createMcpHandler } from "@srdjan/hsx-mcp";
-import {
-  AddTodo,
-  CopilotPanel,
-  todoComponents,
-  TodoListView,
-} from "./components.tsx";
+import { AddTodo, todoComponents, TodoListView } from "./components.tsx";
 
 // =============================================================================
 // Styles
@@ -131,6 +128,36 @@ const Page = hsxPage(() => (
   // so auto-detection cannot see it. Force the bus runtime in up front.
   injectBus: true,
 });
+
+// =============================================================================
+// Chat panel (embedded in the page; backend wired by createGenUIRoutes)
+// =============================================================================
+
+function CopilotPanel(): Renderable {
+  return (
+    <div class="copilot">
+      <h2>Copilot</h2>
+      <p>Try: "add milk and eggs, then mark the first one done"</p>
+      <div id="genui-messages" class="messages"></div>
+      <form
+        class="copilot-form"
+        post="/copilot/send"
+        target="#genui-messages"
+        swap="beforeend"
+      >
+        <GenUIConversationField />
+        <input
+          class="copilot-input"
+          type="text"
+          name="message"
+          placeholder="Ask the copilot..."
+          autocomplete="off"
+        />
+        <button class="copilot-send" type="submit">Send</button>
+      </form>
+    </div>
+  );
+}
 
 // =============================================================================
 // Agent + chat plumbing

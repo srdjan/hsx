@@ -14,7 +14,6 @@
 
 import { hsxComponent } from "@srdjan/hsx";
 import type { Renderable } from "@srdjan/hsx";
-import { GenUIConversationField } from "@srdjan/hsx-genui";
 
 // =============================================================================
 // In-memory domain (module state, like the todos example)
@@ -127,33 +126,3 @@ export const ClearDone = hsxComponent("/todos/clear", {
 });
 
 export const todoComponents = [AddTodo, ToggleTodo, ClearDone];
-
-// =============================================================================
-// Chat panel (embedded in the page; backend wired by createGenUIRoutes)
-// =============================================================================
-
-export function CopilotPanel(): Renderable {
-  return (
-    <div class="copilot">
-      <h2>Copilot</h2>
-      <p>Try: "add milk and eggs, then mark the first one done"</p>
-      <div id="genui-messages" class="messages"></div>
-      <form
-        class="copilot-form"
-        post="/copilot/send"
-        target="#genui-messages"
-        swap="beforeend"
-      >
-        <GenUIConversationField />
-        <input
-          class="copilot-input"
-          type="text"
-          name="message"
-          placeholder="Ask the copilot..."
-          autocomplete="off"
-        />
-        <button class="copilot-send" type="submit">Send</button>
-      </form>
-    </div>
-  );
-}
