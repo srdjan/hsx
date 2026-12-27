@@ -12,6 +12,7 @@ import {
   type Renderable,
   renderHtml,
   renderSSE,
+  SSE_CLOSE_EVENT,
 } from "@srdjan/hsx";
 import { withPage } from "./test_support.ts";
 
@@ -273,3 +274,83 @@ Deno.test("htmx: behavior link loads a new document inside a boosted container",
       assertEquals(await marked(), false);
     },
   ));
+
+Deno.test("client bus: native EventSource resumes with Last-Event-ID and stops on close", () => {
+  const seenIds: (string | null)[] = [];
+  let requests = 0;
+  const document = "<!DOCTYPE html>" + renderHtml(
+    jsx("html", {
+      children: [
+        jsx("head", { children: jsx("title", { children: "Client bus" }) }),
+        jsx("body", {
+          children: jsx("div", {
+            id: "feed",
+            sseConnect: "/resume",
+            sseSwap: "message",
+            sseResume: true,
+            swap: "beforeend",
+          }),
+        }),
+      ],
+    }),
+  );
+
+  return withPage(
+    (request) => {
+      if (new URL(request.url).pathname !== "/resume") {
+        return new Response(document, {
+          headers: { "content-type": "text/html; charset=utf-8" },
+        });
+      }
+      requests += 1;
+      if (requests === 1) {
+        seenIds.push(request.headers.get("last-event-id"));
+        return createSSEResponse(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(
+                encodeSSEFrame({
+                  id: "t:1",
+                  retry: 50,
+                  event: "message",
+                  data: "<p>one</p>",
+                }),
+              );
+              controller.close();
+            },
+          }),
+        );
+      }
+      if (requests === 2) {
+        seenIds.push(request.headers.get("last-event-id"));
+        return createSSEResponse(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(
+                encodeSSEFrame({
+                  id: "t:2",
+                  event: "message",
+                  data: "<p>two</p>",
+                }),
+              );
+              controller.enqueue(
+                encodeSSEFrame({ event: SSE_CLOSE_EVENT, data: "" }),
+              );
+              controller.close();
+            },
+          }),
+        );
+      }
+      return new Response(null, { status: 204 });
+    },
+    async (page) => {
+      await expect(page.locator("#feed p")).toHaveText(["one", "two"]);
+      assertEquals(seenIds, [null, "t:1"]);
+      await page.evaluate(() => {
+        globalThis.document.dispatchEvent(new Event("htmx:after:settle"));
+      });
+      await page.waitForTimeout(150);
+      assertEquals(requests, 2);
+    },
+  );
+});
