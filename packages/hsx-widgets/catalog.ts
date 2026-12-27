@@ -99,12 +99,12 @@ function renderWidget(
   widget: ErasedGenUIWidget,
   rawProps: unknown,
 ): Result<string, GenUIError> {
-  const validated = widget.props.validate(rawProps);
-  if (!validated.ok) {
-    return fail(toValidationError(validated.error));
-  }
-
   try {
+    const validated = widget.props.validate(rawProps);
+    if (!validated.ok) {
+      return fail(toValidationError(validated.error));
+    }
+
     const content = widget.render(validated.value);
     const wrapped = wrapWidgetContent(widget.tag, content, widget.styles, {
       shadow: widget.shadow,

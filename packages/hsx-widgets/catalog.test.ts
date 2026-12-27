@@ -149,6 +149,23 @@ Deno.test("catalog.render returns error for invalid props", () => {
   }
 });
 
+Deno.test("catalog.render returns error when a validator throws", () => {
+  const throwing: GenUIWidget<GreetingProps> = {
+    ...greetingWidget,
+    props: {
+      validate: () => {
+        throw new Error("validator broke");
+      },
+    },
+  };
+  const result = createCatalog([throwing]).render("hsx-greeting", {});
+
+  assertEquals(result, {
+    ok: false,
+    error: { tag: "render_error", message: "validator broke" },
+  });
+});
+
 Deno.test("catalog.guidelines includes widget descriptions", () => {
   const catalog = createCatalog([greetingWidget], {
     designSystem: "Use indigo accent colors.",
