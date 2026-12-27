@@ -46,7 +46,7 @@ server supplies the file. Download it once:
 
 ```bash
 mkdir -p vendor/htmx
-curl -fo vendor/htmx/htmx.js https://raw.githubusercontent.com/srdjan/hsx/v3.2.0/vendor/htmx/htmx.js
+curl -fo vendor/htmx/htmx.js https://raw.githubusercontent.com/srdjan/hsx/v3.3.0/vendor/htmx/htmx.js
 ```
 
 ## Quick Start
