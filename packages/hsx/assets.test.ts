@@ -1,5 +1,10 @@
-import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
-import { serveAssets } from "./assets.ts";
+import {
+  assertEquals,
+  assertNotEquals,
+  assertRejects,
+  assertStringIncludes,
+} from "@std/assert";
+import { createAssetHandler, serveAssets } from "./assets.ts";
 
 const get = (path: string, init?: RequestInit) =>
   new Request(`http://localhost${path}`, init);
@@ -132,6 +137,179 @@ Deno.test("serveAssets() does not pin a rejected bundled ETag promise", async ()
     const recovered = await fresh.serveAssets(get("/static/htmx.js"));
     assertEquals(recovered?.status, 200);
     assertEquals((await recovered?.text() ?? "").length > 1000, true);
+  } finally {
+    crypto.subtle.digest = originalDigest;
+  }
+});
+
+Deno.test("createAssetHandler() isolates per-handler ETag caches across distinct contents", async () => {
+  const firstHandler = createAssetHandler({ "/a.css": "a { color: red; }" });
+  const secondHandler = createAssetHandler({ "/a.css": "a { color: blue; }" });
+
+  const first = await firstHandler(get("/a.css"));
+  const second = await secondHandler(get("/a.css"));
+  const firstEtag = first?.headers.get("etag") ?? "";
+  const secondEtag = second?.headers.get("etag") ?? "";
+
+  assertEquals([first?.status, await first?.text()], [
+    200,
+    "a { color: red; }",
+  ]);
+  assertEquals(
+    [second?.status, await second?.text()],
+    [200, "a { color: blue; }"],
+  );
+  assertEquals(first?.headers.get("content-type"), "text/css; charset=utf-8");
+  assertStringIncludes(first?.headers.get("cache-control") ?? "", "no-cache");
+  assertNotEquals(firstEtag, secondEtag);
+
+  const originalDigest = crypto.subtle.digest.bind(crypto.subtle);
+  let digestCalls = 0;
+  crypto.subtle.digest = (
+    algorithm: AlgorithmIdentifier,
+    data: BufferSource,
+  ) => {
+    digestCalls++;
+    return originalDigest(algorithm, data);
+  };
+
+  try {
+    // Matching weak/strong ETags return 304 and reuse the cached digest.
+    for (
+      const sent of [firstEtag, `W/${firstEtag}`, `"other", W/${firstEtag}`]
+    ) {
+      const hit = await firstHandler(
+        get("/a.css", { headers: { "if-none-match": sent } }),
+      );
+      assertEquals([hit?.status, await hit?.text()], [304, ""]);
+
+      // The other handler's /a.css must not collide with firstHandler's ETag.
+      const miss = await secondHandler(
+        get("/a.css", { headers: { "if-none-match": sent } }),
+      );
+      assertEquals([miss?.status, await miss?.text()], [
+        200,
+        "a { color: blue; }",
+      ]);
+    }
+
+    const secondHit = await secondHandler(
+      get("/a.css", {
+        method: "HEAD",
+        headers: { "if-none-match": secondEtag },
+      }),
+    );
+    assertEquals([secondHit?.status, await secondHit?.text()], [304, ""]);
+    assertEquals(digestCalls, 0);
+  } finally {
+    crypto.subtle.digest = originalDigest;
+  }
+});
+
+Deno.test("createAssetHandler() snapshots extra so later mutations have no effect", async () => {
+  const extra: Record<string, string> = {
+    "/app.css": "body { color: black; }",
+    "/removed.css": "p { margin: 0; }",
+  };
+  const handler = createAssetHandler(extra);
+
+  extra["/app.css"] = "body { color: green; }";
+  delete extra["/removed.css"];
+  extra["/added.css"] = "div { display: flex; }";
+
+  const app = await handler(get("/app.css"));
+  assertEquals([app?.status, await app?.text()], [
+    200,
+    "body { color: black; }",
+  ]);
+
+  const removed = await handler(get("/removed.css"));
+  assertEquals([removed?.status, await removed?.text()], [
+    200,
+    "p { margin: 0; }",
+  ]);
+
+  assertEquals(handler(get("/added.css")), null);
+});
+
+Deno.test("createAssetHandler() synchronously returns null for unmatched paths and non-GET/HEAD", () => {
+  const handler = createAssetHandler({ "/a.css": "a {}" });
+
+  assertEquals(handler(get("/todos")), null);
+  assertEquals(handler(get("/a.css", { method: "POST" })), null);
+  assertEquals(handler(get("/static/htmx.js", { method: "PUT" })), null);
+  assertEquals(handler(get("/static/hsx-bus.js", { method: "DELETE" })), null);
+});
+
+Deno.test("createAssetHandler() serves bundled scripts and supports extra overrides", async () => {
+  const defaultHandler = createAssetHandler();
+  for (const path of ["/static/htmx.js", "/static/hsx-bus.js"]) {
+    const res = await defaultHandler(get(path));
+    assertEquals(res?.status, 200);
+    assertEquals(
+      res?.headers.get("content-type"),
+      "text/javascript; charset=utf-8",
+    );
+    assertEquals((await res?.text() ?? "").length > 1000, true);
+  }
+
+  const htmxDefault = await defaultHandler(get("/static/htmx.js"));
+  const htmxDefaultEtag = htmxDefault?.headers.get("etag") ?? "";
+  await htmxDefault?.text();
+
+  const overrideHandler = createAssetHandler({
+    "/static/htmx.js": "console.log('custom htmx');",
+  });
+  const overridden = await overrideHandler(
+    get("/static/htmx.js", { headers: { "if-none-match": htmxDefaultEtag } }),
+  );
+  assertEquals(
+    [overridden?.status, await overridden?.text()],
+    [200, "console.log('custom htmx');"],
+  );
+  assertEquals(
+    overridden?.headers.get("content-type"),
+    "text/javascript; charset=utf-8",
+  );
+
+  // Unoverridden bundled script still serves from the bundled cache.
+  const bus = await overrideHandler(get("/static/hsx-bus.js"));
+  assertEquals(bus?.status, 200);
+  assertEquals((await bus?.text() ?? "").length > 1000, true);
+
+  // Default handler is unaffected by overrideHandler.
+  const stillBundled = await defaultHandler(
+    get("/static/htmx.js", { headers: { "if-none-match": htmxDefaultEtag } }),
+  );
+  assertEquals([stillBundled?.status, await stillBundled?.text()], [304, ""]);
+});
+
+Deno.test("createAssetHandler() does not pin a rejected extra ETag promise", async () => {
+  const handler = createAssetHandler({ "/retry.css": "a { display: block; }" });
+  const originalDigest = crypto.subtle.digest.bind(crypto.subtle);
+  let shouldFail = true;
+  crypto.subtle.digest = (
+    algorithm: AlgorithmIdentifier,
+    data: BufferSource,
+  ) => {
+    if (shouldFail) {
+      shouldFail = false;
+      return Promise.reject(new Error("transient extra digest failure"));
+    }
+    return originalDigest(algorithm, data);
+  };
+
+  try {
+    await assertRejects(
+      () => handler(get("/retry.css"))!,
+      Error,
+      "transient extra digest failure",
+    );
+    const recovered = await handler(get("/retry.css"));
+    assertEquals(
+      [recovered?.status, await recovered?.text()],
+      [200, "a { display: block; }"],
+    );
   } finally {
     crypto.subtle.digest = originalDigest;
   }
