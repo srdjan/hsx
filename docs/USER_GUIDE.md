@@ -66,9 +66,12 @@ Set the JSX runtime in `deno.json`:
 You can also set it in one file, with `/** @jsxImportSource jsr:@srdjan/hsx */`.
 The types for all HTML elements come with the runtime.
 
-Two smaller entry points exist: `@srdjan/hsx/core` has rendering, routes, and
-IDs, and `@srdjan/hsx/components` has `hsxComponent` and `hsxPage`. A third one,
-`@srdjan/hsx/assets`, has the files for the browser.
+Smaller entry points exist for tree-shaking and clean layering:
+`@srdjan/hsx/routes` has pure, renderer-free `route()`, `id()`, and `idName()`
+with zero SSR imports; `@srdjan/hsx/core` adds rendering (`render()`,
+`renderHtml()`, `renderSSE()`, `unsafeHtml()`); `@srdjan/hsx/components` has
+`hsxComponent` and `hsxPage`; and `@srdjan/hsx/assets` serves the files for the
+browser.
 
 ### Serve the browser files
 
@@ -156,7 +159,10 @@ The browser sees:
 ```
 
 HSX attributes work on every element except `<base>`. TypeScript checks the
-names and the values, so `tagret={ids.list}` is an error.
+names and the values, so `tagret={ids.list}` is an error. For progressive
+enhancement without JavaScript, `<form post={url}>` / `<form get={url}>` fill in
+`action` and `method`, and `<a get={url}>` fills in `href` whenever `href` is
+omitted (an explicit `href` is always preserved).
 
 ### Attribute types
 
@@ -550,9 +556,33 @@ Violations throw descriptive errors (e.g., "Semantic element <section> cannot
 have inline style").
 
 `<Page.Component />` inside `render()` or `renderHtml()` applies the same checks
-and script rules as `Page.render()`. `hsxPage` accepts `injectHtmx`,
-`injectBus`, `injectHtmxConfig`, and `validateOnce` as options. With
-`validateOnce: true`, the checks stop after the first successful render.
+and script rules as `Page.render()`. `hsxPage` also accepts typed props for
+reusable layouts, and `Page.render()` forwards optional HTTP `status` and
+`headers` (such as CSP headers):
+
+```tsx
+const Layout = hsxPage(
+  (props: { readonly title: string; readonly children?: Renderable }) => (
+    <html lang="en">
+      <head>
+        <title>{props.title}</title>
+      </head>
+      <body>{props.children}</body>
+    </html>
+  ),
+  { injectHtmx: false, injectHtmxConfig: false },
+);
+
+Layout.render(
+  { title: "Admin", children: <main>Dashboard</main> },
+  { status: 200, headers: { "content-security-policy": "default-src 'self'" } },
+);
+```
+
+`hsxPage` accepts `injectHtmx`, `injectBus`, `injectHtmxConfig`, and
+`validateOnce` as options. With `validateOnce: true`, the checks stop after the
+first successful render (leave it `false` when parameterized pages need dynamic
+children validated on every request).
 
 **Runnable examples:** `deno task example:hsx-page` and `deno task example:ats`
 demonstrate `hsxPage()` with semantic layout validation.
@@ -567,6 +597,7 @@ Returns an HTTP `Response`:
 render(<Page />, {
   status: 200, // HTTP status code
   headers: { "x-custom": "value" }, // additional response headers
+  doctype: true, // prepend <!DOCTYPE html> once (default false)
   maxDepth: 100, // maximum nesting depth
   maxNodes: 50000, // maximum number of nodes
   injectHtmx: undefined, // true or false forces the choice
@@ -576,15 +607,22 @@ render(<Page />, {
 
 ### `renderHtml(node, options?)`
 
-Returns an HTML string. It accepts the last four options of `render()`. Use it
-for a fragment, or to look at the output in a test. Its `onElement` option is a
-function that receives the tag, the props, and the ancestors of each element.
+Returns an HTML string. It accepts all rendering options of `render()`
+(`doctype`, `maxDepth`, `maxNodes`, `injectHtmx`, `injectBus`, `onElement`). Use
+it for a fragment, or to look at the output in a test. Its `onElement` option is
+a function that receives the tag, the props, and the ancestors of each element.
 
 `Fragment`, or `<>...</>`, groups elements without a wrapper element.
 
-`render()` and `renderHtml()` do not add a doctype, and they do not add the
-[response status](#response-status) config. `hsxPage` adds both. The example
-`examples/low-level-api/` uses these functions directly.
+`unsafeHtml(html)` wraps pre-sanitized HTML (such as DOMPurify-cleaned Markdown)
+in a branded `VNode` so the renderer emits it verbatim while still escaping all
+sibling text and attributes. Plain JSON objects cannot forge it, non-string
+values throw a `TypeError`, and `<script>` / `<style>` ignore it.
+
+By default `render()` and `renderHtml()` do not add a doctype (pass
+`doctype: true` to prepend one without doubling `hsxPage` output), and they do
+not add the [response status](#response-status) config. `hsxPage` adds both. The
+example `examples/low-level-api/` uses these functions directly.
 
 ### `renderSSE(chunks, options?)`
 
@@ -1521,8 +1559,13 @@ const trace = traceHsxEvent("todo:changed", manifest, components);
 
 - **Escaping.** HSX escapes text and attribute values, and it rejects inline
   `on*` attributes.
-- **Raw elements.** HSX does not escape the content of `<script>` and `<style>`.
-  Never put user input there.
+- **Trusted HTML.** `unsafeHtml(html)` bypasses escaping intentionally. Only
+  pass output from a real HTML sanitizer (e.g., DOMPurify) or trusted static
+  markup—never raw user input.
+- **Raw elements.** HSX does not HTML-escape the content of `<script>` and
+  `<style>`, but it escapes `</script` (and `<!--` as `\u003c!--`) inside
+  `<script>` and `</style` inside `<style>` to prevent closing-tag breakout
+  (including in JSON-LD). Still, never place untrusted executable code there.
 - **Style objects.** HSX leaves out a declaration that can load a file, such as
   `url()` or `image-set()`, and one with a backslash. Put these in a stylesheet.
   HSX does not check a `style` string.

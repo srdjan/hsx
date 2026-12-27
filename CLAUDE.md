@@ -55,9 +55,9 @@ HSX is a monorepo with seven packages:
 **Packages:**
 
 - `@srdjan/hsx` (packages/hsx/) - Core JSX renderer, `render()`, `renderHtml()`,
-  `renderSSE()`, object-form `encodeSSEFrame()`, `route()`, `id()`, `idName()`,
-  `event()`, `emitProps()`, `Fragment`, `hsxComponent()`, `serveComponents()`,
-  `hsxPage()`, `Loading`
+  `unsafeHtml()`, `isUnsafeHtml()`, `renderSSE()`, object-form
+  `encodeSSEFrame()`, `route()`, `id()`, `idName()`, `event()`, `emitProps()`,
+  `Fragment`, `hsxComponent()`, `serveComponents()`, `hsxPage()`, `Loading`
 - `@srdjan/hsx-styles` (packages/hsx-styles/) - `hsxStyles`, `HSX_STYLES_PATH`
   (Semantik kit, vendored from a release tag of `../semantik`, + its dark theme)
 - `@srdjan/hsx-widgets` (packages/hsx-widgets/) - Widget protocol,
@@ -108,16 +108,21 @@ present. Always use HSX aliases (`get/post/put/patch/delete`, `target`, `swap`,
 `trigger`, `vals`, `headers`, `behavior="boost"`).
 
 **Render options:** `render` / `renderHtml` accept `injectHtmx?: boolean` to
-force or suppress the injected HTMX script; default is auto based on HSX usage.
-Also accepts `onElement?: (tag, props, ancestors) => void` callback for
-per-element validation during rendering (used by `hsxPage` to validate without
-double-rendering components).
+force or suppress the injected HTMX script (default auto based on HSX usage),
+`doctype?: boolean` to prepend `<!DOCTYPE html>` once without doubling `hsxPage`
+output, and `onElement?: (tag, props, ancestors) => void` for per-element
+validation during rendering (used by `hsxPage` to validate without
+double-rendering components). `hsxPage` supports both zero-arg pages and
+parameterized `hsxPage<P>((props) => ...)` layouts with `status`/`headers` on
+`Page.render()`. `<a get={url}>` synthesizes `href` when `href` is omitted.
 
 **Styling:** Style objects are supported; they render to inline CSS
 (`backgroundColor` → `background-color`).
 
-**Safety:** `script`/`style` children are emitted verbatim (no escaping); never
-pass user input there.
+**Safety:** `script`/`style` children are not HTML-escaped, but `</script` (and
+`<!--` as `\u003c!--`) inside `<script>` and `</style` inside `<style>` are
+escaped to prevent closing-tag breakout. `unsafeHtml()` emits pre-sanitized HTML
+verbatim via an unforgeable sentinel `VNode`; never pass untrusted user input.
 
 **HSX Widgets Shadow DOM:** Widgets with `shadow: "open"` or `shadow: "closed"`
 render via Declarative Shadow DOM (`<template shadowrootmode="...">`). The
@@ -151,8 +156,10 @@ import { createMcpHandler } from "@srdjan/hsx-mcp";
 
 **Tree-shaking entry points:**
 
-- `@srdjan/hsx/core` - render, renderSSE, escapeHtml, route, id, Fragment
-  (smaller bundle)
+- `@srdjan/hsx/routes` - pure, renderer-free `route`, `id`, `idName`, and
+  route/ID types (zero SSR/HTTP imports for hexagonal domain/core layers)
+- `@srdjan/hsx/core` - render, renderHtml, unsafeHtml, renderSSE, escapeHtml,
+  route, id, Fragment (smaller bundle)
 - `@srdjan/hsx/components` - hsxComponent, hsxPage only
 - `@srdjan/hsx/assets` - `serveAssets`, `createAssetHandler`, the HTMX and
   client-bus files for the browser (isolated per-handler ETag caching for fixed
