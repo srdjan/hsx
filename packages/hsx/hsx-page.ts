@@ -60,19 +60,26 @@ export interface HsxPageOptions {
   injectHtmxConfig?: boolean;
 }
 
-export interface HsxPage {
-  /** The page component (use in JSX: `<Page.Component />`). */
-  Component: ComponentType<Record<string, never>>;
-  /** Render a full HTTP Response, optionally with custom status/headers. */
-  render(options?: HsxPageRenderOptions): Response;
-}
+export type HsxPage<P extends object = Record<never, never>> =
+  & {
+    /** The page component (use in JSX: `<Page.Component {...props} />`). */
+    readonly Component: ComponentType<P>;
+  }
+  & (
+    [keyof P] extends [never] ? {
+        /** Render a full HTTP Response, optionally with custom status/headers. */
+        render(options?: HsxPageRenderOptions): Response;
+      }
+      : {
+        /** Render a full HTTP Response with page props and optional status/headers. */
+        render(
+          props: ComponentProps<P>,
+          options?: HsxPageRenderOptions,
+        ): Response;
+      }
+  );
 
-export type ParameterizedHsxPage<P extends object> = {
-  /** The page component (use in JSX: `<Page.Component {...props} />`). */
-  readonly Component: ComponentType<P>;
-  /** Render a full HTTP Response with page props and optional status/headers. */
-  render(props: ComponentProps<P>, options?: HsxPageRenderOptions): Response;
-};
+export type ParameterizedHsxPage<P extends object> = HsxPage<P>;
 
 const RENDER_OPTION_KEYS: ReadonlySet<string> = new Set(["status", "headers"]);
 
@@ -106,18 +113,10 @@ function validateElement(
  * Validation happens during the render pass itself via an `onElement` callback,
  * so components execute exactly once - no double-rendering.
  */
-export function hsxPage(
-  renderFn: () => Renderable,
-  options?: HsxPageOptions,
-): HsxPage;
-export function hsxPage<P extends object>(
-  renderFn: (props: ComponentProps<P>) => Renderable,
-  options?: HsxPageOptions,
-): ParameterizedHsxPage<P>;
-export function hsxPage<P extends object = Record<string, never>>(
+export function hsxPage<P extends object = Record<never, never>>(
   renderFn: (props: ComponentProps<P>) => Renderable,
   options: HsxPageOptions = {},
-): HsxPage | ParameterizedHsxPage<P> {
+): HsxPage<P> {
   const {
     validateOnce = false,
     injectHtmx,
@@ -164,5 +163,5 @@ export function hsxPage<P extends object = Record<string, never>>(
           : {}) as ComponentProps<P>;
       return render(Component(resolvedProps), responseOptions);
     },
-  } as HsxPage | ParameterizedHsxPage<P>;
+  } as HsxPage<P>;
 }

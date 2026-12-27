@@ -112,6 +112,20 @@ function assertParameterizedHsxPageTypes(): void {
   void <Shell.Component />;
   // @ts-expect-error props are required when rendering a parameterized page
   void Shell.render();
+
+  // Backwards compatibility: ReturnType<typeof hsxPage> stays zero-arg renderable
+  const zeroArg: ReturnType<typeof hsxPage> = hsxPage(() => (
+    <html>
+      <head>
+        <title>Plain</title>
+      </head>
+      <body>
+        <main>Plain</main>
+      </body>
+    </html>
+  ));
+  void zeroArg.render();
+  void zeroArg.render({ status: 404 });
 }
 
 void assertParameterizedHsxPageTypes;
