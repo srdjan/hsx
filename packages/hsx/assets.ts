@@ -26,6 +26,8 @@ const SCRIPTS: AssetFiles = {
   "/static/hsx-bus.js": busScript,
 };
 
+const bundledEtags = new Map<string, Promise<string>>();
+
 async function entityTag(text: string): Promise<string> {
   const digest = await crypto.subtle.digest(
     "SHA-256",
@@ -38,12 +40,24 @@ async function entityTag(text: string): Promise<string> {
   return `"${hex.join("")}"`;
 }
 
+function bundledEntityTag(path: string, text: string): Promise<string> {
+  const existing = bundledEtags.get(path);
+  if (existing !== undefined) return existing;
+  const pending = entityTag(text).catch((cause) => {
+    bundledEtags.delete(path);
+    throw cause;
+  });
+  bundledEtags.set(path, pending);
+  return pending;
+}
+
 async function respond(
   req: Request,
   path: string,
   text: string,
+  etagPromise: Promise<string>,
 ): Promise<Response> {
-  const etag = await entityTag(text);
+  const etag = await etagPromise;
   // The browser keeps its copy, and asks on each page load if it is current.
   const headers = { "cache-control": "no-cache", etag };
   const known = (req.headers.get("if-none-match") ?? "").split(",")
@@ -71,6 +85,12 @@ export function serveAssets(
 ): Promise<Response> | null {
   if (req.method !== "GET" && req.method !== "HEAD") return null;
   const path = new URL(req.url).pathname;
-  const text = extra[path] ?? SCRIPTS[path];
-  return text === undefined ? null : respond(req, path, text);
+  const extraText = Object.hasOwn(extra, path) ? extra[path] : undefined;
+  if (extraText !== undefined) {
+    return respond(req, path, extraText, entityTag(extraText));
+  }
+  const bundledText = Object.hasOwn(SCRIPTS, path) ? SCRIPTS[path] : undefined;
+  return bundledText === undefined
+    ? null
+    : respond(req, path, bundledText, bundledEntityTag(path, bundledText));
 }
