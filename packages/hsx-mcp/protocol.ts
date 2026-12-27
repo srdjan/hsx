@@ -151,8 +151,10 @@ function initializeResult(
 
 /** The text the model sees: status line plus the (capped) rendered HTML. Mirrors app-agent. */
 function projectObservation(status: number, html: string, cap: number): string {
+  // A cut inside a surrogate pair would leave half of an emoji.
+  const end = (html.codePointAt(cap - 1) ?? 0) > 0xffff ? cap - 1 : cap;
   const trimmed = html.length > cap
-    ? `${html.slice(0, cap)}\n...[truncated]`
+    ? `${html.slice(0, end)}\n...[truncated]`
     : html;
   return `HTTP ${status}\n${trimmed}`;
 }

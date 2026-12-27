@@ -413,7 +413,7 @@ Deno.test("createAppAgent applies its custom prompt and caps private observation
     components: [makeAddTodo([])],
     provider,
     invokeTool: () =>
-      Promise.resolve(new Response("abcdefghij", { status: 201 })),
+      Promise.resolve(new Response("abc\u{1F600}defghij", { status: 201 })),
     systemPrompt: "Follow the application policy.",
     observationCap: 4,
   });
@@ -428,7 +428,8 @@ Deno.test("createAppAgent applies its custom prompt and caps private observation
   assertEquals(events.at(-1), { tag: "completed" });
   assertStringIncludes(turns[0][0].content, "Follow the application policy.");
   const result = turns[1].find((message) => message.role === "tool_result");
-  assertEquals(result?.content, "HTTP 201\nabcd\n...[truncated]");
+  // The cap falls inside the emoji, so the emoji is left out as a whole.
+  assertEquals(result?.content, "HTTP 201\nabc\n...[truncated]");
 });
 
 Deno.test("createAppAgent reports max-turn exhaustion generically without a private cause", async () => {

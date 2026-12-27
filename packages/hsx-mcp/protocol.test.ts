@@ -302,3 +302,15 @@ Deno.test("unknown methods get -32601", async () => {
   const res = await dispatch(makeContext([]), 15, "prompts/list", {});
   assertEquals(errorOf(res).code, -32601);
 });
+
+Deno.test("a truncated observation leaves out an emoji that the cap would split", async () => {
+  const ctx = makeContext([makeAddTodo([])], {
+    observationCap: 4,
+    invokeTool: () => Promise.resolve(new Response("abc\u{1F600}def")),
+  });
+  const res = await dispatch(ctx, 1, "tools/call", {
+    name: "post_todos",
+    arguments: { text: "milk" },
+  });
+  assertEquals(contentText(res), "HTTP 200\nabc\n...[truncated]");
+});
