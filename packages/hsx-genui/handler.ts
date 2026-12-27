@@ -2,7 +2,6 @@
 
 import { escapeHtml } from "@srdjan/hsx/core";
 import type { ToolDefinition, WidgetCatalog } from "@srdjan/hsx-widgets";
-import { createDesignGuidelines, formatForAI } from "@srdjan/hsx-widgets";
 import { type AgentLoopFailure, runAgentLoop } from "./agent-loop.ts";
 import type { TurnId } from "./conversation.ts";
 import type { AIProvider, Message } from "./provider.ts";
@@ -127,7 +126,7 @@ export function createGenUIHandler(options: GenUIHandlerOptions): GenUIHandler {
       "Each tool renders a specific widget. Call the tool with the required props and the widget will be displayed to the user.",
   );
   if (options.includeGuidelines ?? true) {
-    systemParts.push(formatForAI(createDesignGuidelines()));
+    systemParts.push(catalog.guidelines());
   }
   const systemPrompt = systemParts.join("\n\n");
   const tools = catalog.toTools();

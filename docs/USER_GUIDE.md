@@ -837,14 +837,14 @@ const handler = createGenUIHandler({
 });
 ```
 
-| Option              | Default  | Description                                   |
-| ------------------- | -------- | --------------------------------------------- |
-| `catalog`           | required | The widget catalog                            |
-| `provider`          | required | An `AIProvider` (see below)                   |
-| `systemPrompt`      | none     | Extra system prompt, prepended                |
-| `includeGuidelines` | `true`   | Append design guidelines to the system prompt |
-| `maxTurns`          | `10`     | Maximum tool-calling turns per message        |
-| `reportError`       | none     | Private sink for raw failures                 |
+| Option              | Default  | Description                                        |
+| ------------------- | -------- | -------------------------------------------------- |
+| `catalog`           | required | The widget catalog                                 |
+| `provider`          | required | An `AIProvider` (see below)                        |
+| `systemPrompt`      | none     | Extra system prompt, prepended                     |
+| `includeGuidelines` | `true`   | Append `catalog.guidelines()` to the system prompt |
+| `maxTurns`          | `10`     | Maximum tool-calling turns per message             |
+| `reportError`       | none     | Private sink for raw failures                      |
 
 ### Providers
 
@@ -982,22 +982,22 @@ bus marks the stream as failed and shows a generic refresh-to-recover message.
 
 ### Design guidelines
 
-Include AI-readable design constraints in the system prompt:
+The model fills in widget props. It does not write HTML or CSS. Put the rules
+that it can follow, such as tone and letter case, in `designSystem`:
 
 ```ts
-import { createDesignGuidelines, formatForAI } from "@srdjan/hsx-widgets";
-
-const guidelines = createDesignGuidelines({
-  colors: "Use indigo accent. All colors via CSS custom properties.",
-});
-
-const handler = createGenUIHandler({
-  catalog,
-  provider,
-  systemPrompt: formatForAI(guidelines),
-  includeGuidelines: false, // we provided our own
+const catalog = createCatalog(widgets, {
+  designSystem:
+    "Write labels in sentence case. Keep each label under 40 characters.",
 });
 ```
+
+The handler adds `catalog.guidelines()` to the system prompt: your
+`designSystem` text, each widget with its parameters, and three rules for tool
+calls.
+
+For a model that writes markup, `createDesignGuidelines()` and `formatForAI()`
+make a text with rules for colors, typography, spacing, and HTML.
 
 ## Agent-operable apps
 

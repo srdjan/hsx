@@ -229,3 +229,20 @@ Deno.test("GenUI handler reports provider failures and classifies max-turn exhau
     error: { tag: "turn_failure", message: "Agent turn failed." },
   });
 });
+
+Deno.test("GenUI system prompt gives the catalog guidelines and no markup rules", async () => {
+  let prompt = "";
+  const provider: AIProvider = {
+    async *stream(messages) {
+      prompt = String(messages[0].content);
+      yield { tag: "done" } as const;
+    },
+  };
+  await collectTurn(createGenUIHandler({
+    catalog: createCatalog([], { designSystem: "Write labels in lower case." }),
+    provider,
+  }));
+
+  assertStringIncludes(prompt, "Write labels in lower case.");
+  assertEquals(prompt.includes("<style>"), false);
+});
