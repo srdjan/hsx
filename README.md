@@ -54,7 +54,7 @@ curl -fo vendor/htmx/htmx.js https://raw.githubusercontent.com/srdjan/hsx/v3.3.0
 Save this as `app.tsx`:
 
 ```tsx
-import { hsxComponent, hsxPage, id } from "@srdjan/hsx";
+import { hsxComponent, hsxPage, id, serveComponents } from "@srdjan/hsx";
 
 const todos = ["Read the user guide"];
 const list = id("todo-list");
@@ -100,8 +100,7 @@ Deno.serve(async (req) => {
       headers: { "content-type": "text/javascript; charset=utf-8" },
     });
   }
-  if (TodoList.match(pathname)) return TodoList.handle(req);
-  return Page.render();
+  return serveComponents([TodoList], req) ?? Page.render();
 });
 ```
 

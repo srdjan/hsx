@@ -1,5 +1,5 @@
 // @light-fp adapter -- example app
-import { hsxComponent, hsxPage } from "@srdjan/hsx";
+import { hsxComponent, hsxPage, serveComponents } from "@srdjan/hsx";
 import { id } from "@srdjan/hsx";
 import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
 
@@ -128,12 +128,8 @@ Deno.serve(async (req) => {
     return Page.render();
   }
 
-  if (
-    pathname === TodoList.path &&
-    TodoList.methods.includes(req.method as typeof TodoList.methods[number])
-  ) {
-    return TodoList.handle(req);
-  }
+  const response = serveComponents([TodoList], req);
+  if (response) return response;
 
   return new Response("Not Found", { status: 404 });
 });

@@ -6,7 +6,7 @@
  * component are co-located in a single definition with type-safe
  * enforcement between handler output and component props.
  */
-import { hsxComponent, hsxPage } from "@srdjan/hsx";
+import { hsxComponent, hsxPage, serveComponents } from "@srdjan/hsx";
 import { id } from "@srdjan/hsx";
 import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
 
@@ -180,12 +180,8 @@ Deno.serve(async (req) => {
     return Page.render();
   }
 
-  for (const component of components) {
-    const method = req.method as "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-    if (component.match(pathname) && component.methods.includes(method)) {
-      return component.handle(req);
-    }
-  }
+  const response = serveComponents(components, req);
+  if (response) return response;
 
   return new Response("Not Found", { status: 404 });
 });

@@ -6,7 +6,11 @@
  */
 
 import { assertEquals, assertThrows } from "@std/assert";
-import { hsxComponent, HsxHttpError } from "./hsx-component.ts";
+import {
+  hsxComponent,
+  HsxHttpError,
+  serveComponents,
+} from "./hsx-component.ts";
 import { jsx } from "./jsx-runtime.ts";
 
 // =============================================================================
@@ -605,4 +609,56 @@ Deno.test("request JSON shaped like an element never becomes markup", async () =
     );
     assertEquals((await response.text()).includes("<script"), false);
   }
+});
+
+// =============================================================================
+// Dispatch Tests
+// =============================================================================
+
+const listTodos = hsxComponent("/todos", {
+  handler: () => ({}),
+  render: () => jsx("p", { children: "list" }),
+});
+const addTodo = hsxComponent("/todos", {
+  methods: ["POST"],
+  handler: () => ({}),
+  render: () => jsx("p", { children: "added" }),
+});
+const showTodo = hsxComponent("/todos/:id", {
+  handler: (_req, params) => params,
+  render: ({ id }) => jsx("p", { children: `todo ${id}` }),
+});
+const todoComponents = [listTodos, addTodo, showTodo];
+
+const dispatch = (method: string, path: string) =>
+  serveComponents(
+    todoComponents,
+    new Request(`http://localhost${path}`, { method }),
+  );
+
+Deno.test("serveComponents() selects by path and method", async () => {
+  const text = async (method: string, path: string) =>
+    await (await dispatch(method, path))?.text();
+
+  assertEquals(await text("GET", "/todos"), "<p>list</p>");
+  assertEquals(await text("POST", "/todos"), "<p>added</p>");
+  assertEquals(await text("GET", "/todos/7"), "<p>todo 7</p>");
+});
+
+Deno.test("serveComponents() returns null when no path matches", () => {
+  assertEquals(dispatch("GET", "/users"), null);
+});
+
+Deno.test("serveComponents() answers HEAD for a component that handles GET", async () => {
+  const res = await dispatch("HEAD", "/todos");
+
+  assertEquals(res?.status, 200);
+  assertEquals(await res?.text(), "");
+});
+
+Deno.test("serveComponents() names each method of the path in a 405", async () => {
+  const res = await dispatch("DELETE", "/todos");
+
+  assertEquals(res?.status, 405);
+  assertEquals(res?.headers.get("allow"), "GET, POST");
 });

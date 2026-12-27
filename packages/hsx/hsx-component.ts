@@ -279,6 +279,15 @@ function reportFailure(
   } catch { /* reporters cannot change public behavior */ }
 }
 
+const methodNotAllowed = (methods: readonly HttpMethod[]): Response =>
+  new Response("Method Not Allowed", {
+    status: 405,
+    headers: {
+      "allow": methods.join(", "),
+      "content-type": "text/plain; charset=utf-8",
+    },
+  });
+
 // =============================================================================
 // hsxComponent Factory
 // =============================================================================
@@ -345,13 +354,7 @@ export function hsxComponent<
     try {
       // Enforce allowed HTTP methods
       if (!methods.includes(req.method as HttpMethod)) {
-        return new Response("Method Not Allowed", {
-          status: 405,
-          headers: {
-            "allow": methods.join(", "),
-            "content-type": "text/plain; charset=utf-8",
-          },
-        });
+        return methodNotAllowed(methods);
       }
 
       const url = new URL(req.url);
@@ -424,4 +427,44 @@ export function hsxComponent<
   };
 
   return component;
+}
+
+// =============================================================================
+// Dispatch
+// =============================================================================
+
+/** The part of a component that {@link serveComponents} uses. */
+export type ServableComponent = {
+  readonly methods: readonly HttpMethod[];
+  match(pathname: string): unknown;
+  handle(req: Request): Promise<Response>;
+};
+
+/**
+ * Answer a request with the first component that matches its path and method.
+ *
+ * Returns `null` when no path matches, so that the server can try another
+ * route. When a path matches but no component accepts the method, the response
+ * is a 405 that names the methods of all matching components.
+ *
+ * @example
+ * ```tsx
+ * Deno.serve((req) => serveComponents([TodoList], req) ?? Page.render());
+ * ```
+ */
+export function serveComponents(
+  components: ReadonlyArray<ServableComponent>,
+  req: Request,
+): Promise<Response> | null {
+  const { pathname } = new URL(req.url);
+  const matching = components.filter((c) => c.match(pathname) !== null);
+  if (matching.length === 0) return null;
+
+  // A component that handles GET also answers HEAD.
+  const method = req.method === "HEAD" ? "GET" : req.method;
+  const component = matching.find((c) => c.methods.some((m) => m === method));
+  if (component) return component.handle(req);
+
+  const allowed = new Set(matching.flatMap((c) => c.methods));
+  return Promise.resolve(methodNotAllowed([...allowed]));
 }

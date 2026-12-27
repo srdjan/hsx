@@ -54,7 +54,7 @@ HSX is a monorepo with seven packages:
 
 - `@srdjan/hsx` (packages/hsx/) - Core JSX renderer, `render()`, `renderHtml()`,
   `renderSSE()`, object-form `encodeSSEFrame()`, `route()`, `id()`, `Fragment`,
-  `hsxComponent()`, `hsxPage()`, `Loading`
+  `hsxComponent()`, `serveComponents()`, `hsxPage()`, `Loading`
 - `@srdjan/hsx-styles` (packages/hsx-styles/) - `hsxStyles`, `HSX_STYLES_PATH`
   (Auras Elements + HSX brand layer)
 - `@srdjan/hsx-widgets` (packages/hsx-widgets/) - Widget protocol,

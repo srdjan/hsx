@@ -35,6 +35,8 @@ export {
   type HsxErrorReporter,
   HsxHttpError,
   type HttpMethod,
+  type ServableComponent,
+  serveComponents,
 } from "./hsx-component.ts";
 export { limitBody } from "./request-body.ts";
 export { type HsxPage, hsxPage, type HsxPageOptions } from "./hsx-page.ts";

@@ -10,7 +10,7 @@
  * Run: deno task example:event-bus  (then open http://localhost:8000)
  */
 
-import { HsxBus, hsxPage } from "@srdjan/hsx";
+import { HsxBus, hsxPage, serveComponents } from "@srdjan/hsx";
 import { events } from "./events.ts";
 import { ids } from "./ids.ts";
 import { Stats } from "./components.tsx";
@@ -176,7 +176,8 @@ Deno.serve(async (req) => {
   if (pathname === "/favicon.ico") return new Response(null, { status: 204 });
   if (pathname === "/") return Page.render();
 
-  if (req.method === "GET" && Stats.match(pathname)) return Stats.handle(req);
+  const response = serveComponents([Stats], req);
+  if (response) return response;
 
   if (pathname === "/static/htmx.js") {
     return serveAsset("../../vendor/htmx/htmx.js");

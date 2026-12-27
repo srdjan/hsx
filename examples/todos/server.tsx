@@ -5,7 +5,7 @@
  * Demonstrates hsxComponent pattern with hsxPage for the main layout.
  * Components are defined in components.tsx.
  */
-import { hsxPage } from "@srdjan/hsx";
+import { hsxPage, serveComponents } from "@srdjan/hsx";
 import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
 import {
   TodoApp,
@@ -60,12 +60,8 @@ Deno.serve(async (req) => {
     return Page.render();
   }
 
-  for (const component of components) {
-    const method = req.method as typeof component.methods[number];
-    if (component.match(pathname) && component.methods.includes(method)) {
-      return component.handle(req);
-    }
-  }
+  const response = serveComponents(components, req);
+  if (response) return response;
 
   if (pathname === "/static/htmx.js") {
     try {

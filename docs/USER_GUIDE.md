@@ -382,6 +382,26 @@ throw new HsxHttpError(404, "Todo not found");
 A component that declares `describe` and `input` is also an AI tool. See
 [Agent-operable apps](#agent-operable-apps).
 
+### Serve the components
+
+`serveComponents()` sends a request to the component that matches its path and
+method:
+
+```tsx
+import { serveComponents } from "@srdjan/hsx";
+
+const components = [TodoList, TodoToggle, TodoDelete];
+
+Deno.serve((req) =>
+  serveComponents(components, req) ??
+    new Response("Not found", { status: 404 })
+);
+```
+
+It returns `null` when no path matches. If the path matches but the method does
+not, it answers `405` with the permitted methods. If two components match the
+same path and method, the first one in the list answers.
+
 ### Wrapper components
 
 A normal function component can pass HSX attributes to its element:

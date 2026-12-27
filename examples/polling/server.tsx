@@ -1,5 +1,5 @@
 // @light-fp adapter -- example app
-import { hsxComponent, hsxPage } from "@srdjan/hsx";
+import { hsxComponent, hsxPage, serveComponents } from "@srdjan/hsx";
 import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
 import { Card, Subtitle } from "./components.tsx";
 
@@ -335,12 +335,8 @@ Deno.serve(async (req) => {
   if (pathname === "/") return Page.render();
 
   const components = [Stats, Feed, Status];
-  for (const component of components) {
-    const method = req.method as typeof component.methods[number];
-    if (component.match(pathname) && component.methods.includes(method)) {
-      return component.handle(req);
-    }
-  }
+  const response = serveComponents(components, req);
+  if (response) return response;
 
   if (pathname === "/static/htmx.js") {
     try {

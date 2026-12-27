@@ -10,7 +10,7 @@
  * - `vals` for passing additional data
  * - CSS indicator class for loading states
  */
-import { hsxComponent, hsxPage } from "@srdjan/hsx";
+import { hsxComponent, hsxPage, serveComponents } from "@srdjan/hsx";
 import { id } from "@srdjan/hsx";
 import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
 
@@ -262,12 +262,8 @@ Deno.serve(async (req) => {
   if (url.pathname === "/") return Page.render();
 
   const components = [Search];
-  for (const component of components) {
-    const method = req.method as typeof component.methods[number];
-    if (component.match(url.pathname) && component.methods.includes(method)) {
-      return component.handle(req);
-    }
-  }
+  const response = serveComponents(components, req);
+  if (response) return response;
 
   if (url.pathname === "/static/htmx.js") {
     try {

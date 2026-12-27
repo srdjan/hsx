@@ -14,7 +14,7 @@
  * Run: ANTHROPIC_API_KEY=... deno task example:todos-copilot
  */
 
-import { hsxPage } from "@srdjan/hsx";
+import { hsxPage, serveComponents } from "@srdjan/hsx";
 import { createAppAgent, toRequest } from "@srdjan/hsx-agent";
 import type { AgentToolInvoker } from "@srdjan/hsx-agent";
 import {
@@ -174,12 +174,8 @@ Deno.serve({ hostname: "127.0.0.1" }, (req) => {
   const mcpResponse = mcp.handle(req);
   if (mcpResponse) return mcpResponse;
 
-  for (const component of todoComponents) {
-    const method = req.method as typeof component.methods[number];
-    if (component.match(pathname) && component.methods.includes(method)) {
-      return component.handle(req);
-    }
-  }
+  const response = serveComponents(todoComponents, req);
+  if (response) return response;
 
   if (pathname === "/static/htmx.js") {
     return serveAsset("../../vendor/htmx/htmx.js");

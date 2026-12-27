@@ -16,7 +16,7 @@ declare module "hsx/jsx-runtime" {
   }
 }
 
-import { hsxComponent, hsxPage, id } from "@srdjan/hsx";
+import { hsxComponent, hsxPage, id, serveComponents } from "@srdjan/hsx";
 import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
 import {
   bgcheckWidget,
@@ -599,12 +599,8 @@ Deno.serve(async (req) => {
   if (pathname === "/favicon.ico") return new Response(null, { status: 204 });
   if (pathname === "/") return Page.render();
 
-  for (const component of components) {
-    const method = req.method as typeof component.methods[number];
-    if (component.match(pathname) && component.methods.includes(method)) {
-      return component.handle(req);
-    }
-  }
+  const response = serveComponents(components, req);
+  if (response) return response;
 
   if (pathname === "/static/htmx.js") {
     try {
