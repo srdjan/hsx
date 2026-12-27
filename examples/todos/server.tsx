@@ -49,7 +49,7 @@ const Page = hsxPage(() => (
 
 const components = [TodoList, TodoToggle, TodoDelete, TodoClear];
 
-Deno.serve((req) => {
+Deno.serve({ automaticCompression: true }, (req) => {
   const url = new URL(req.url);
   const { pathname } = url;
 

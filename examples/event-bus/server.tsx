@@ -169,7 +169,7 @@ const Page = hsxPage(() => (
   </html>
 ));
 
-Deno.serve((req) => {
+Deno.serve({ automaticCompression: true }, (req) => {
   const { pathname } = new URL(req.url);
 
   if (pathname === "/favicon.ico") return new Response(null, { status: 204 });

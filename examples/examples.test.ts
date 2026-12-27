@@ -558,6 +558,20 @@ Deno.test("todos: changes keep the Active filter and one todo list", () =>
     await expect(app).toHaveCount(1);
   }));
 
+Deno.test("hsx-components: the browser files arrive compressed", () =>
+  withExample("hsx-components", async (page, url) => {
+    await page.goto(url);
+    const files = await staticFiles(page);
+
+    assertEquals(files.length, 2);
+    for (const file of files) {
+      assert(
+        file.encodedBodySize < file.decodedBodySize / 2,
+        JSON.stringify(file),
+      );
+    }
+  }));
+
 Deno.test("hsx-components: a second page load transfers no browser file", () =>
   withExample("hsx-components", async (page, url) => {
     await page.goto(url);

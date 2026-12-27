@@ -82,13 +82,21 @@ HSX adds script tags, and `serveAssets()` supplies the files:
 ```tsx
 import { serveAssets } from "@srdjan/hsx/assets";
 
-Deno.serve((req) => serveAssets(req) ?? Page.render());
+Deno.serve(
+  { automaticCompression: true },
+  (req) => serveAssets(req) ?? Page.render(),
+);
 ```
 
 The files are part of the package, so they need no download and no read
 permission. `serveAssets()` returns `null` for each other request. The browser
 keeps its copy and asks on each page load if it is current, so a package upgrade
 takes effect at once.
+
+Deno does not compress a response unless you set `automaticCompression`. With
+Brotli, the HTMX file then has 13 KB in place of 37 KB. A Server-Sent Events
+stream stays uncompressed. Read [Security](#security) before you compress a page
+that contains a secret.
 
 To serve your own stylesheets and scripts in the same way, pass their text by
 path:
@@ -1303,6 +1311,9 @@ want inspected.
   `src`, and `srcdoc`. Validate untrusted values first.
 - **Route parameters.** `match()` returns strings from the URL. Validate them in
   the handler.
+- **Compression.** The size of a compressed page can expose a secret, such as a
+  CSRF token, if the page also repeats user input (the BREACH attack). Send such
+  a page with `cache-control: no-transform`, which turns compression off.
 - **Large trees.** HSX has no default limits. If user data controls the size of
   a page, set `maxDepth` and `maxNodes`.
 - **MCP and AI tools.** They change real application state. Put your

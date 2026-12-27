@@ -89,8 +89,10 @@ const Page = hsxPage(() => (
   </html>
 ));
 
-Deno.serve((req) =>
-  serveAssets(req) ?? serveComponents([TodoList], req) ?? Page.render()
+Deno.serve(
+  { automaticCompression: true },
+  (req) =>
+    serveAssets(req) ?? serveComponents([TodoList], req) ?? Page.render(),
 );
 ```
 

@@ -163,7 +163,7 @@ const mcp = createMcpHandler({
 // Server
 // =============================================================================
 
-Deno.serve({ hostname: "127.0.0.1" }, (req) => {
+Deno.serve({ hostname: "127.0.0.1", automaticCompression: true }, (req) => {
   const { pathname } = new URL(req.url);
 
   if (pathname === "/favicon.ico") return new Response(null, { status: 204 });

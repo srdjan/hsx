@@ -102,7 +102,7 @@ const Page = hsxPage(() => (
 // Server
 // ---------------------------------------------------------------------------
 
-Deno.serve((req) => {
+Deno.serve({ automaticCompression: true }, (req) => {
   const url = new URL(req.url);
   const { pathname } = url;
 
