@@ -15,13 +15,12 @@ Run each example with `deno task example:<name>`, and open
 | `polling`         | A dashboard that updates at an interval                       |
 | `tabs-modal`      | Tabs and a modal dialog from server fragments                 |
 | `event-bus`       | Client events: filters, a toast, and an optimistic add        |
-| `auras-showcase`  | The Auras styles with a live HSX scene playground             |
 | `ats`             | Light DOM custom elements that use the styles of the host     |
 | `hsx-widget`      | Two widgets as HSX routes                                     |
 | `todos-copilot`   | An AI copilot and an MCP server on the same components        |
 | `mcp-todos`       | Keyless loopback MCP server with `list_todos` + HTMX UI       |
 
-Start with `todos` for an application, or with `auras-showcase` for the styles.
+Start with `todos`.
 
 ## Widget Routes
 

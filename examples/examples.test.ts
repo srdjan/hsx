@@ -3,7 +3,7 @@
  * Runs each example server as a separate process and uses it in Chrome.
  */
 import { assert, assertEquals } from "@std/assert";
-import type { Page } from "playwright";
+import type { Locator, Page } from "playwright";
 import { expect } from "playwright/test";
 import { withChrome, withServer } from "./test_support.ts";
 
@@ -126,112 +126,6 @@ Deno.test("form-validation: fields report errors and a valid form succeeds", () 
     await page.getByRole("button", { name: "Create Account" }).click();
 
     await expect(page.getByText("Account created successfully!")).toBeVisible();
-  }));
-
-Deno.test("auras-showcase: a scene tab changes the scene", () =>
-  withExample("auras-showcase", async (page, url) => {
-    await page.goto(url);
-    const launch = page.getByRole("heading", {
-      name: "Ship a polished launch page from semantic building blocks.",
-    });
-    await expect(launch).toBeVisible();
-
-    await page.getByRole("button", { name: "Ops View" }).click();
-
-    await expect(
-      page.getByRole("heading", { name: "Dense screens still read cleanly." }),
-    ).toBeVisible();
-    await expect(launch).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Ops View" }))
-      .toHaveAttribute("aria-pressed", "true");
-  }));
-
-Deno.test("auras-showcase: dark mode restores dark surfaces and WCAG AA contrast", () =>
-  withExample("auras-showcase", async (page, url) => {
-    const measureContrast = () =>
-      page.evaluate(() => {
-        const toRgb = (cssColor: string): [number, number, number] => {
-          const canvas = document.createElement("canvas");
-          canvas.width = 1;
-          canvas.height = 1;
-          const ctx = canvas.getContext("2d")!;
-          ctx.fillStyle = cssColor;
-          ctx.fillRect(0, 0, 1, 1);
-          const data = ctx.getImageData(0, 0, 1, 1).data;
-          return [data[0], data[1], data[2]];
-        };
-        const luminance = ([r, g, b]: [number, number, number]): number => {
-          const linear = [r, g, b].map((v) => {
-            const s = v / 255;
-            return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-          });
-          return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
-        };
-        const ratio = (a: number, b: number): number =>
-          (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-
-        const rootStyle = getComputedStyle(document.documentElement);
-        const bgLum = luminance(toRgb(rootStyle.getPropertyValue("--bg")));
-        const textLum = luminance(toRgb(rootStyle.getPropertyValue("--text")));
-        const surfaceLum = luminance(
-          toRgb(rootStyle.getPropertyValue("--surface")),
-        );
-        const primaryLum = luminance(
-          toRgb(rootStyle.getPropertyValue("--primary")),
-        );
-        const onPrimaryLum = luminance(
-          toRgb(rootStyle.getPropertyValue("--text-on-primary")),
-        );
-        return {
-          bgLum,
-          surfaceLum,
-          textContrast: ratio(textLum, bgLum),
-          buttonContrast: ratio(onPrimaryLum, primaryLum),
-        };
-      });
-
-    // 1. OS prefers-color-scheme: dark
-    await page.emulateMedia({ colorScheme: "dark" });
-    await page.goto(url);
-    const osDark = await measureContrast();
-    assert(
-      osDark.bgLum < 0.05,
-      `Expected dark --bg luminance < 0.05, got ${osDark.bgLum}`,
-    );
-    assert(
-      osDark.surfaceLum < 0.05,
-      `Expected dark --surface luminance < 0.05, got ${osDark.surfaceLum}`,
-    );
-    assert(
-      osDark.textContrast >= 4.5,
-      `Expected dark text contrast >= 4.5, got ${osDark.textContrast}`,
-    );
-    assert(
-      osDark.buttonContrast >= 4.5,
-      `Expected dark primary button contrast >= 4.5, got ${osDark.buttonContrast}`,
-    );
-
-    // 2. Explicit data-theme="dark" under light OS media
-    await page.emulateMedia({ colorScheme: "light" });
-    await page.evaluate(() => {
-      document.documentElement.setAttribute("data-theme", "dark");
-    });
-    const attrDark = await measureContrast();
-    assert(attrDark.bgLum < 0.05);
-    assert(attrDark.textContrast >= 4.5);
-    assert(attrDark.buttonContrast >= 4.5);
-
-    // 3. Explicit data-theme="light" stays light under dark OS media
-    await page.emulateMedia({ colorScheme: "dark" });
-    await page.evaluate(() => {
-      document.documentElement.setAttribute("data-theme", "light");
-    });
-    const attrLight = await measureContrast();
-    assert(
-      attrLight.bgLum > 0.85,
-      `Expected light --bg luminance > 0.85, got ${attrLight.bgLum}`,
-    );
-    assert(attrLight.textContrast >= 4.5);
   }));
 
 Deno.test("ats: a background check runs to its completed state", () =>
@@ -589,6 +483,65 @@ Deno.test("todos: changes keep the Active filter and one todo list", () =>
     await expect(count).toHaveText(["1 item left"]);
     await expect(active).toHaveAttribute("aria-pressed", "true");
     await expect(app).toHaveCount(1);
+  }));
+
+Deno.test("todos: text stays readable in each color scheme", () =>
+  withExample("todos", async (page, url) => {
+    /** Text contrast on the nearest painted background, and which is lighter. */
+    const readability = (text: Locator) =>
+      text.evaluate((element) => {
+        const luminance = (cssColor: string): number => {
+          const context = document.createElement("canvas").getContext("2d")!;
+          context.fillStyle = cssColor;
+          context.fillRect(0, 0, 1, 1);
+          const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data]
+            .map((value) => value / 255)
+            .map((v) =>
+              v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+            );
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const paintedBehind = (node: Element | null): string => {
+          if (!node) return "white";
+          const color = getComputedStyle(node).backgroundColor;
+          return color === "rgba(0, 0, 0, 0)"
+            ? paintedBehind(node.parentElement)
+            : color;
+        };
+        const front = luminance(getComputedStyle(element).color);
+        const back = luminance(paintedBehind(element));
+        return {
+          contrast: (Math.max(front, back) + 0.05) /
+            (Math.min(front, back) + 0.05),
+          lightOnDark: front > back,
+        };
+      });
+    // The colors can have a transition, so repeat the check until it holds.
+    const expectScheme = (scheme: "light" | "dark") =>
+      expect(async () => {
+        const item = await readability(page.getByText("Deploy to production"));
+        const primary = await readability(
+          page.getByRole("button", { name: "All" }),
+        );
+        expect(item.lightOnDark).toBe(scheme === "dark");
+        expect(item.contrast).toBeGreaterThanOrEqual(4.5);
+        expect(primary.contrast).toBeGreaterThanOrEqual(4.5);
+      }).toPass({ timeout: 3000 });
+    const chooseTheme = (theme: string) =>
+      page.evaluate(
+        (value) => document.documentElement.setAttribute("data-theme", value),
+        theme,
+      );
+
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto(url);
+    await expectScheme("dark");
+    await chooseTheme("light");
+    await expectScheme("light");
+
+    await page.emulateMedia({ colorScheme: "light" });
+    await chooseTheme("dark");
+    await expectScheme("dark");
   }));
 
 Deno.test("hsx-components: the browser files arrive compressed", () =>
