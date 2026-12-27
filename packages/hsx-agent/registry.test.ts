@@ -122,3 +122,20 @@ Deno.test("agent registry rejects invalid or unsupported schemas at construction
     "Invalid schema for agent tool unsupported",
   );
 });
+
+Deno.test("agent registry accepts format and example as annotations", () => {
+  const registry = createAgentRegistry([
+    componentWithSchema("invite", {
+      type: "object",
+      properties: {
+        email: { type: "string", format: "email", example: "ada@example.com" },
+      },
+    }),
+  ]);
+
+  assertEquals(registry.resolve("invite", { email: "ada" }).tag, "ready");
+  assertEquals(
+    registry.resolve("invite", { email: 1 }).tag,
+    "invalid_arguments",
+  );
+});

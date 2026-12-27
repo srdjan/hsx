@@ -1036,7 +1036,9 @@ The schema must be a JSON Schema object (`"type": "object"`). One shared Ajv
 2020-12 registry compiles it when the agent or MCP handler is created. A schema
 without `$schema` uses JSON Schema 2020-12. Invalid schemas fail construction;
 invalid arguments return a generic tool error before application effects.
-Components without both fields stay invisible to agents.
+`format` and `example` inform the model, but the registry does not check them:
+check an email address or a date in the handler. Components without both fields
+stay invisible to agents.
 
 Tool names derive from the method and path (`POST /todos` becomes `post_todos`);
 set `agentName` to override.

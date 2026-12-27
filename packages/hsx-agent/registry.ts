@@ -33,7 +33,9 @@ export function createAgentRegistry(
     useDefaults: false,
     removeAdditional: false,
     ownProperties: true,
-  });
+    // JSON Schema 2020-12 treats `format` as an annotation.
+    validateFormats: false,
+  }).addKeyword("example");
   const tools: ToolDefinition[] = [];
   const byName = new Map<string, RegisteredAgentTool>();
 
