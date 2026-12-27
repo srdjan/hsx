@@ -27,6 +27,13 @@ import {
   type HsxManifest,
   type HsxManifestOptions,
 } from "./manifest.ts";
+import {
+  findSuppressedStatusSwaps as findSuppressedStatusSwapsInManifest,
+  type HsxEventInspectableComponent,
+  type HsxEventTrace,
+  type HsxSuppressedStatusSwap,
+  traceHsxEvent as traceHsxEventInManifest,
+} from "./analysis.ts";
 
 /**
  * Build a static HSX hypermedia manifest from explicit samples.
@@ -56,14 +63,6 @@ export {
   type HsxLens,
   type HsxLensOptions,
 } from "./workbench.tsx";
-
-import {
-  findSuppressedStatusSwaps as findSuppressedStatusSwapsInManifest,
-  type HsxEventInspectableComponent,
-  type HsxEventTrace,
-  type HsxSuppressedStatusSwap,
-  traceHsxEvent as traceHsxEventInManifest,
-} from "./analysis.ts";
 
 /**
  * Find `statusSwap` entries whose exact key is listed in `noSwap` (defaulting

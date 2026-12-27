@@ -866,13 +866,15 @@ if (GreetingRoute.match(url.pathname)) return GreetingRoute.handle(req);
 ```
 
 If the widget has `load()`, the route calls it with the path parameters.
-Otherwise it validates the path and query parameters. Invalid props give a `400`
-response. A failure in the loader or the render function gives a generic `500`
-response while preserving the underlying `load_error` (or `validation_error`) as
-`cause` for private logging.
+Otherwise it validates the path and query parameters. A `validation_error`
+returns a `400` response (throwing `HsxHttpError` with the error as `cause`,
+reported only when `reportError` is passed). A `load_error` or a render failure
+returns a generic `500` response while preserving `load_error` as `Error.cause`
+for private logging via `reportError` or the default `console.error`.
 
-Pass `reportError?: HsxErrorReporter` in `WidgetToHsxOptions` to forward that
-private cause to your own logger instead of `console.error`.
+Pass `reportError?: HsxErrorReporter` in `WidgetToHsxOptions` to forward those
+private causes to your own logger instead of relying on `console.error` (for
+`500`s) or skipping reporting (for `400`s).
 
 ### Hoist the styles
 

@@ -160,13 +160,16 @@ const compareRouteOverlap = (
   const laterSegments = laterPath.split("/");
   if (earlierSegments.length !== laterSegments.length) return undefined;
 
-  const hasDisjointStatic = earlierSegments.some((earlierSeg, index) => {
+  const hasDisjointSegment = earlierSegments.some((earlierSeg, index) => {
     const laterSeg = laterSegments[index];
-    return !earlierSeg.startsWith(":") &&
-      !laterSeg.startsWith(":") &&
-      encodeStatic(earlierSeg) !== encodeStatic(laterSeg);
+    const earlierIsParam = earlierSeg.startsWith(":");
+    const laterIsParam = laterSeg.startsWith(":");
+    if (earlierIsParam && laterIsParam) return false;
+    if (earlierIsParam) return laterSeg.length === 0;
+    if (laterIsParam) return earlierSeg.length === 0;
+    return encodeStatic(earlierSeg) !== encodeStatic(laterSeg);
   });
-  if (hasDisjointStatic) return undefined;
+  if (hasDisjointSegment) return undefined;
 
   const isFull = earlierSegments.every((earlierSeg, index) => {
     const laterSeg = laterSegments[index];

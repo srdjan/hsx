@@ -472,6 +472,45 @@ Deno.test("findShadowedRoutes detects duplicate distinct components and percent-
   assertEquals(findShadowedRoutes([AlphaRoute, BetaRoute]), []);
 });
 
+Deno.test("findShadowedRoutes treats empty static segments as disjoint from route params", () => {
+  const Root = hsxComponent("/", {
+    methods: ["GET"],
+    handler: () => ({}),
+    render: () => jsx("div", {}),
+  });
+  const RootClone = hsxComponent("/", {
+    methods: ["GET"],
+    handler: () => ({}),
+    render: () => jsx("main", {}),
+  });
+  const Slug = hsxComponent("/:slug", {
+    methods: ["GET"],
+    handler: (_req, params) => ({ slug: params.slug }),
+    render: ({ slug }) => jsx("p", { children: slug }),
+  });
+  const ItemById = hsxComponent("/items/:id", {
+    methods: ["GET"],
+    handler: (_req, params) => ({ id: params.id }),
+    render: ({ id }) => jsx("p", { children: id }),
+  });
+  const ItemsTrailingSlash = hsxComponent("/items/", {
+    methods: ["GET"],
+    handler: () => ({}),
+    render: () => jsx("div", {}),
+  });
+
+  assertEquals(findShadowedRoutes([Slug, Root]), []);
+  assertEquals(findShadowedRoutes([Root, Slug]), []);
+  assertEquals(findShadowedRoutes([ItemById, ItemsTrailingSlash]), []);
+  assertEquals(findShadowedRoutes([Root, RootClone]), [{
+    kind: "full",
+    method: "GET",
+    intendedRoute: "/",
+    winningRoute: "/",
+    agentCallable: false,
+  }]);
+});
+
 Deno.test("findShadowedRoutes flags non-agent dead HTTP routes with agentCallable false", () => {
   const DocSlug = hsxComponent("/docs/:slug", {
     methods: ["GET"],
