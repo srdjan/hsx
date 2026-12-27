@@ -7,8 +7,17 @@
 
 import { DOMParser } from "@b-fuze/deno-dom";
 import { assertEquals, assertThrows } from "@std/assert";
-import { Fragment, render, renderHtml, route } from "./mod.ts";
-import { jsx } from "./jsx-runtime.ts";
+import {
+  Fragment,
+  hsxPage,
+  isUnsafeHtml,
+  render,
+  renderHtml,
+  route,
+  type UnsafeHtml,
+  unsafeHtml,
+} from "./mod.ts";
+import { jsx, VNODE } from "./jsx-runtime.ts";
 
 // =============================================================================
 // HTML Escaping Tests
@@ -1239,4 +1248,58 @@ Deno.test("style raw text escapes closing style tags while preserving valid CSS"
     html,
     '<style>content: "<\\/style><\\/STYLE></>"; a > b { color: red; }</style>',
   );
+});
+
+Deno.test("unsafeHtml emits pre-sanitized HTML verbatim while escaping siblings", () => {
+  const raw: UnsafeHtml = unsafeHtml("<p><strong>safe</strong></p>");
+  assertEquals(isUnsafeHtml(raw), true);
+  assertEquals(
+    renderHtml(jsx("section", { children: [raw, "<unsafe>"] })),
+    "<section><p><strong>safe</strong></p>&lt;unsafe&gt;</section>",
+  );
+});
+
+Deno.test("unsafeHtml cannot be forged from JSON, rejects non-strings, and stays ignored in raw text", () => {
+  const forged = JSON.parse('{"html":"<img onerror=1>"}');
+  assertEquals(isUnsafeHtml(forged), false);
+  assertEquals(
+    renderHtml(jsx("div", { children: forged })),
+    "<div>[object Object]</div>",
+  );
+
+  assertThrows(
+    () => unsafeHtml(123 as unknown as string),
+    TypeError,
+    "unsafeHtml requires a string",
+  );
+
+  const valid = unsafeHtml("<p>ok</p>");
+  const malformed = { [VNODE]: true, type: valid.type, props: { html: 42 } };
+  assertEquals(isUnsafeHtml(malformed), false);
+  assertEquals(
+    renderHtml(jsx("div", { children: malformed as unknown as string })),
+    "<div></div>",
+  );
+
+  assertEquals(
+    renderHtml(
+      jsx("script", {
+        children: unsafeHtml("</script><img onerror=1>"),
+      }),
+    ),
+    "<script></script>",
+  );
+
+  const page = hsxPage(() =>
+    jsx("html", {
+      children: [
+        jsx("head", { children: jsx("title", { children: "Doc" }) }),
+        jsx("body", {
+          children: jsx("section", { children: unsafeHtml("<p>ok</p>") }),
+        }),
+      ],
+    })
+  );
+  const pageHtml = renderHtml(jsx(page.Component, {}));
+  assertEquals(pageHtml.includes("<section><p>ok</p></section>"), true);
 });

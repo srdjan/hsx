@@ -3,8 +3,15 @@ import type {
   JsxProps,
   PageRenderable,
   Renderable,
+  UnsafeHtml,
 } from "./jsx-runtime.ts";
-import { Fragment, isPageRenderable, isVNode } from "./jsx-runtime.ts";
+import {
+  createUnsafeHtml,
+  Fragment,
+  isPageRenderable,
+  isUnsafeHtml,
+  isVNode,
+} from "./jsx-runtime.ts";
 import {
   normalizeAnchorProps,
   normalizeFormProps,
@@ -86,6 +93,20 @@ function escapeChar(char: string): string {
 
 export function escapeHtml(text: string): string {
   return text.replace(HTML_ESCAPE_RE, escapeChar);
+}
+
+/**
+ * Mark pre-sanitized HTML to be emitted verbatim without escaping.
+ *
+ * SECURITY: Only pass strings produced by an HTML sanitizer (such as DOMPurify)
+ * or trusted static templates. Never pass untrusted user input. The returned
+ * node is symbol-branded so plain JSON objects cannot forge it.
+ */
+export function unsafeHtml(html: string): UnsafeHtml {
+  if (typeof html !== "string") {
+    return fail("unsafeHtml requires a string");
+  }
+  return createUnsafeHtml(html);
 }
 
 /**
@@ -414,6 +435,7 @@ function renderNode(node: unknown, ctx: RenderContext): string {
   }
 
   if (isPageRenderable(node)) return renderPage(node, ctx);
+  if (isUnsafeHtml(node)) return node.props.html;
 
   // Non-VNode objects: convert to string and escape
   if (!isVNode(node)) {

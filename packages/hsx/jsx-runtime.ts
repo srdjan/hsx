@@ -45,6 +45,16 @@ export type VNodeType = string | ComponentType;
  */
 export const VNODE: unique symbol = Symbol.for("hsx.vnode");
 
+/** Sentinel component marking pre-sanitized HTML created via `unsafeHtml()`. */
+const UnsafeHtmlSentinel = (_props: JsxProps): Renderable => "";
+
+/** Pre-sanitized HTML node emitted verbatim by the renderer. */
+export type UnsafeHtml = {
+  readonly [VNODE]: true;
+  readonly type: typeof UnsafeHtmlSentinel;
+  readonly props: { readonly html: string };
+};
+
 /** A virtual node in the JSX tree. Create one with JSX or `jsx()`. */
 export interface VNode<P = JsxProps> {
   readonly [VNODE]: true;
@@ -71,12 +81,26 @@ export type PageRenderable = {
 export type Renderable =
   | VNode
   | PageRenderable
+  | UnsafeHtml
   | string
   | number
   | boolean
   | null
   | undefined
   | Renderable[];
+
+export function createUnsafeHtml(html: string): UnsafeHtml {
+  return {
+    ...jsx(UnsafeHtmlSentinel, { html: html }),
+    type: UnsafeHtmlSentinel,
+    props: { html: html },
+  };
+}
+
+export function isUnsafeHtml(value: unknown): value is UnsafeHtml {
+  return isVNode(value) && value.type === UnsafeHtmlSentinel &&
+    typeof value.props.html === "string";
+}
 
 export function isPageRenderable(value: unknown): value is PageRenderable {
   return typeof value === "object" && value !== null &&

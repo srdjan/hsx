@@ -38,15 +38,17 @@ export {
   render,
   renderHtml,
   type RenderHtmlOptions,
+  unsafeHtml,
 } from "./render.ts";
 
 // JSX utilities
-export { Fragment } from "./jsx-runtime.ts";
+export { Fragment, isUnsafeHtml } from "./jsx-runtime.ts";
 export type {
   ComponentType,
   JsxProps,
   PageRenderable,
   Renderable,
+  UnsafeHtml,
   VNode,
 } from "./jsx-runtime.ts";
 
