@@ -48,6 +48,23 @@ const HTML_ESCAPE_MAP: Record<string, string> = {
 
 const HTML_ESCAPE_RE = /[&<>"']/g;
 const ATTRIBUTE_NAME_RE = /^[A-Za-z_:][A-Za-z0-9:._-]*$/;
+
+const escapeClosingTag = (text: string, tagName: string): string => {
+  const segments = text.split("</");
+  if (segments.length === 1) return text;
+  return segments
+    .map((segment, index) => {
+      if (index === 0) return segment;
+      const prefix = segment.toLowerCase().startsWith(tagName) ? "<\\/" : "</";
+      return `${prefix}${segment}`;
+    })
+    .join("");
+};
+
+const escapeRawText = (tag: string, text: string): string =>
+  tag === "script"
+    ? escapeClosingTag(text, "script").replaceAll("<!--", "\\u003c!--")
+    : escapeClosingTag(text, "style");
 const ELEMENT_NAME_RE = /^[A-Za-z][A-Za-z0-9:._-]*$/;
 
 const fail = (message: string): never => {
@@ -314,9 +331,10 @@ function renderElement(
     return `<${tag}${attrs}>`;
   }
 
-  // Raw text elements (script, style): do NOT escape content
+  // Raw text elements (script, style): do NOT HTML-escape content, but
+  // prevent closing tags (and HTML comments in script) from breaking out.
   if (RAW_TEXT_ELEMENTS.has(tag)) {
-    const inner = renderRawText(children);
+    const inner = escapeRawText(tag, renderRawText(children));
     return `<${tag}${attrs}>${inner}</${tag}>`;
   }
 

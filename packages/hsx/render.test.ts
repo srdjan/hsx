@@ -1199,3 +1199,44 @@ Deno.test("anchor get synthesizes href for progressive enhancement", () => {
     '<a hx-post="/action">Run</a>',
   );
 });
+
+Deno.test("script raw text escapes closing tags and HTML comments without corrupting JSON-LD", () => {
+  const payload = {
+    x: "</script></SCRIPT><!-- <script><img src=x onerror=alert(1)></script>",
+  };
+  const html = renderHtml(
+    jsx("script", {
+      type: "application/ld+json",
+      children: JSON.stringify(payload),
+    }),
+  );
+
+  const inner = html.slice(
+    '<script type="application/ld+json">'.length,
+    -"</script>".length,
+  );
+  assertEquals(inner.includes("</script>"), false);
+  assertEquals(inner.includes("</SCRIPT>"), false);
+  assertEquals(inner.includes("<!--"), false);
+
+  const document = new DOMParser().parseFromString(
+    `<!DOCTYPE html><html><head>${html}</head><body></body></html>`,
+    "text/html",
+  );
+  const scripts = document?.querySelectorAll("script");
+  assertEquals(scripts?.length, 1);
+  assertEquals(document?.querySelectorAll("img").length, 0);
+  assertEquals(JSON.parse(scripts?.[0]?.textContent ?? ""), payload);
+});
+
+Deno.test("style raw text escapes closing style tags while preserving valid CSS", () => {
+  const html = renderHtml(
+    jsx("style", {
+      children: 'content: "</style></STYLE></>"; a > b { color: red; }',
+    }),
+  );
+  assertEquals(
+    html,
+    '<style>content: "<\\/style><\\/STYLE></>"; a > b { color: red; }</style>',
+  );
+});
