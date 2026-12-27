@@ -7,7 +7,7 @@
 
 import { DOMParser } from "@b-fuze/deno-dom";
 import { assertEquals, assertThrows } from "@std/assert";
-import { Fragment, render, renderHtml } from "./mod.ts";
+import { Fragment, render, renderHtml, route } from "./mod.ts";
 import { jsx } from "./jsx-runtime.ts";
 
 // =============================================================================
@@ -742,7 +742,7 @@ Deno.test('pushUrl boolean true serializes as hx-push-url="true"', () => {
 Deno.test("pushUrl false emits the literal false", () => {
   assertEquals(
     renderHtml(jsx("a", { get: "/page", pushUrl: false })),
-    '<a hx-get="/page" hx-push-url="false"></a>',
+    '<a hx-get="/page" hx-push-url="false" href="/page"></a>',
   );
   assertEquals(
     renderHtml(jsx("nav", { pushUrlInherited: false })),
@@ -1153,7 +1153,7 @@ Deno.test("browser target keywords stay native", () => {
   );
   assertEquals(
     renderHtml(jsx("a", { get: "/x", target: "#list" })),
-    '<a hx-get="/x" hx-target="#list"></a>',
+    '<a hx-get="/x" hx-target="#list" href="/x"></a>',
   );
 });
 
@@ -1174,4 +1174,28 @@ Deno.test("onElement gives each element an ancestor list that does not change la
     { onElement: (tag, _props, ancestors) => void seen.push([tag, ancestors]) },
   );
   assertEquals(seen, [["main", []], ["p", ["main"]], ["b", ["main", "p"]]]);
+});
+
+Deno.test("anchor get synthesizes href for progressive enhancement", () => {
+  const post = route("/posts/:slug");
+  assertEquals(
+    renderHtml(jsx("a", { get: "/posts/hello", children: "Read" })),
+    '<a hx-get="/posts/hello" href="/posts/hello">Read</a>',
+  );
+  assertEquals(
+    renderHtml(
+      jsx("a", { get: post.bind({ slug: "a b" }), children: "Read" }),
+    ),
+    '<a hx-get="/posts/a%20b" href="/posts/a%20b">Read</a>',
+  );
+  assertEquals(
+    renderHtml(
+      jsx("a", { get: "/partial", href: "/fallback", children: "Read" }),
+    ),
+    '<a href="/fallback" hx-get="/partial">Read</a>',
+  );
+  assertEquals(
+    renderHtml(jsx("a", { post: "/action", children: "Run" })),
+    '<a hx-post="/action">Run</a>',
+  );
 });

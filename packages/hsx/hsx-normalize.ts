@@ -451,6 +451,14 @@ export function normalizeAnchorProps(
     }
   }
 
+  const getUrl = next["hx-get"];
+  if (
+    (next.href === undefined || next.href === null) &&
+    typeof getUrl === "string" && getUrl.length > 0
+  ) {
+    return { ...next, href: getUrl };
+  }
+
   return next;
 }
 
