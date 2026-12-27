@@ -289,6 +289,8 @@ Deno.test("bearerToken accepts the matching header and rejects others", async ()
   const rejected: Record<string, string>[] = [
     {},
     { authorization: "Bearer wrong" },
+    { authorization: "Bearer s3cre" },
+    { authorization: "Bearer s3cret2" },
     { authorization: "Basic s3cret" },
   ];
   for (const headers of rejected) {

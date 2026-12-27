@@ -81,6 +81,17 @@ Deno.test("send rejects empty input with 400", async () => {
   });
   const result = await send(routes.send, "   ");
   assertEquals(result.response.status, 400);
+
+  const upload = new FormData();
+  upload.set("message", new File(["hello"], "message.txt"));
+  const response = await routes.send.handle(
+    new Request("http://localhost/genui/send", {
+      method: "POST",
+      body: upload,
+    }),
+  );
+  assertEquals(response.status, 400);
+  assertStringIncludes(await response.text(), "Message is required.");
 });
 
 // A send runs tools with the visitor's request, so another site must not be able
@@ -126,14 +137,13 @@ Deno.test("send accepts only same-origin and allow-listed browser requests", asy
 
   assertEquals(await status({}), 200);
   assertEquals(await status({ origin: "http://localhost" }), 200);
-  // A TLS proxy changes the scheme that the application sees.
-  assertEquals(
-    await status({
-      origin: "https://localhost",
-      "sec-fetch-site": "same-origin",
-    }),
-    200,
-  );
+  // A TLS proxy changes the scheme and the port that the application sees.
+  for (const origin of ["https://localhost", "https://localhost:8443"]) {
+    assertEquals(
+      await status({ origin, "sec-fetch-site": "same-origin" }),
+      200,
+    );
+  }
   assertEquals(
     await status({ origin: partner, "sec-fetch-site": "cross-site" }),
     200,
@@ -846,17 +856,36 @@ Deno.test("stream validates branded params and Last-Event-ID", async () => {
   );
   const sent = await send(routes.send, "hello");
   const ids = streamIds(sent.html);
+  const { turnId } = ids;
+  for (
+    const cursor of [
+      "other:1",
+      `${turnId}:999`,
+      `${turnId}:x`,
+      `${turnId}:1.5`,
+      `${turnId}:-1`,
+    ]
+  ) {
+    const response = await routes.stream.handle(
+      streamRequest(ids.conversationId, turnId, cursor),
+    );
+    assertEquals(response.status, 400, cursor);
+  }
+});
+
+Deno.test("stream answers 404 for another path and 405 for another method", async () => {
+  const { stream } = createGenUIRoutes({
+    handler: completeHandler(),
+    repository: createRepository(),
+  });
+  const status = async (path: string, method: string): Promise<number> =>
+    (await stream.handle(new Request(`http://localhost${path}`, { method })))
+      .status;
+
+  assertEquals(await status("/genui/stream/conversation-1", "GET"), 404);
   assertEquals(
-    (await routes.stream.handle(
-      streamRequest(ids.conversationId, ids.turnId, "other:1"),
-    )).status,
-    400,
-  );
-  assertEquals(
-    (await routes.stream.handle(
-      streamRequest(ids.conversationId, ids.turnId, `${ids.turnId}:999`),
-    )).status,
-    400,
+    await status("/genui/stream/conversation-1/turn-1", "POST"),
+    405,
   );
 });
 
@@ -1005,6 +1034,54 @@ Deno.test("a turn past turnTimeoutMs ends and frees the conversation", async () 
     ["one", "two", "second reply"],
   );
   assertEquals(await streamBody(routes, ids), first);
+});
+
+Deno.test("a turn past turnTimeoutMs does not resume its handler", async () => {
+  const aborted = Promise.withResolvers<void>();
+  let resumed = false;
+  const inner = createRepository();
+  const routes = createGenUIRoutes({
+    handler: {
+      tools: [],
+      async *handleTurn({ signal }) {
+        signal?.addEventListener("abort", () => aborted.resolve());
+        yield { tag: "frame", frame: { event: "message", data: "first" } };
+        resumed = true;
+        yield { tag: "completed" };
+      },
+    },
+    // The turn passes its limit while the repository stores the first frame.
+    repository: {
+      ...inner,
+      async appendFrame(...args) {
+        await aborted.promise;
+        return inner.appendFrame(...args);
+      },
+    },
+    turnTimeoutMs: 1,
+    reportError: () => {},
+  });
+
+  const ids = streamIds((await send(routes.send, "one")).html);
+  assertStringIncludes(await streamBody(routes, ids), "Agent turn timed out.");
+  assertEquals(resumed, false);
+});
+
+Deno.test("a handler that ends without a result fails the turn", async () => {
+  const routes = createGenUIRoutes({
+    handler: {
+      tools: [],
+      async *handleTurn() {
+        yield { tag: "frame", frame: { event: "message", data: "first" } };
+      },
+    },
+    repository: createRepository(),
+  });
+
+  const ids = streamIds((await send(routes.send, "one")).html);
+  const body = await streamBody(routes, ids);
+  assertStringIncludes(body, "Agent turn failed.");
+  assertStringIncludes(body, `event: ${SSE_CLOSE_EVENT}`);
 });
 
 Deno.test("a failed turn leaves a result for each stored tool call", async () => {
@@ -1179,6 +1256,32 @@ Deno.test("a cut reply is reported, and an empty reply leaves no assistant messa
     requests[2].map((message) => message.role),
     ["system", "user", "user", "user"],
   );
+});
+
+Deno.test("a cut reply keeps its text in the history", async () => {
+  const requests: (readonly Message[])[] = [];
+  const provider: AIProvider = {
+    async *stream(messages) {
+      requests.push(messages);
+      yield { tag: "text", content: "Half an" };
+      yield { tag: "done", stop: "truncated" };
+    },
+  };
+  const routes = createGenUIRoutes({
+    handler: createGenUIHandler({ catalog: createCatalog([]), provider }),
+    repository: createRepository(),
+  });
+
+  const ids = streamIds((await send(routes.send, "one")).html);
+  await streamBody(routes, ids);
+  const next = await send(routes.send, "two", ids.conversationId);
+  await streamBody(routes, streamIds(next.html));
+
+  assertEquals(requests[1].slice(1), [
+    { role: "user", content: "one" },
+    { role: "assistant", content: "Half an" },
+    { role: "user", content: "two" },
+  ]);
 });
 
 Deno.test("a long reply stays replayable from the start", async () => {

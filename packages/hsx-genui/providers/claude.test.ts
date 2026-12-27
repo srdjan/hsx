@@ -197,6 +197,15 @@ Deno.test("Claude codec rejects malformed fields and every illegal lifecycle tra
       frame({ type: "content_block_start", index: -1, content_block: {} }),
       "invalid_event",
     ],
+    [
+      started +
+      frame({
+        type: "content_block_start",
+        index: 1.5,
+        content_block: { type: "text", text: "" },
+      }),
+      "invalid_event",
+    ],
     [started + textStart + textStart, "invalid_transition"],
     [
       frame({ type: "content_block_delta", index: 0, delta: {} }),
@@ -211,6 +220,30 @@ Deno.test("Claude codec rejects malformed fields and every illegal lifecycle tra
         type: "content_block_delta",
         index: 0,
         delta: { type: "input_json_delta", partial_json: "{}" },
+      }),
+      "invalid_transition",
+    ],
+    [
+      started + toolStart + frame({
+        type: "content_block_delta",
+        index: 0,
+        delta: { type: "text_delta", text: "a" },
+      }),
+      "invalid_transition",
+    ],
+    [
+      started + textStart + frame({
+        type: "content_block_delta",
+        index: 0,
+        delta: { type: "thinking_delta", thinking: "a" },
+      }),
+      "invalid_transition",
+    ],
+    [
+      started + textStart + frame({
+        type: "content_block_delta",
+        index: 0,
+        delta: { type: "signature_delta", signature: "a" },
       }),
       "invalid_transition",
     ],

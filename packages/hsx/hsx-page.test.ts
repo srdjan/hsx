@@ -496,6 +496,32 @@ Deno.test("HtmxConfig omits options left at their HTMX default", () => {
   assertEquals(html.includes("transitions"), false, html);
 });
 
+Deno.test("page options decide the scripts and the config tag on both render paths", async () => {
+  const plain = jsx("p", { children: "hi" });
+  const live = jsx("button", { type: "button", get: "/x", emit: "saved" });
+  const tags = [
+    '<script src="/static/htmx.js">',
+    '<script src="/static/hsx-bus.js">',
+    '<meta name="htmx-config"',
+  ];
+  const cases = [
+    [plain, {}, [false, false, true]],
+    [plain, { injectHtmx: true }, [true, false, true]],
+    [plain, { injectBus: true }, [false, true, true]],
+    [live, {}, [true, true, true]],
+    [live, { injectHtmx: false }, [false, true, true]],
+    [live, { injectBus: false }, [true, false, true]],
+    [live, { injectHtmxConfig: false }, [true, true, false]],
+  ] as const;
+
+  for (const [body, options, expected] of cases) {
+    const page = hsxPage(() => validPage(body), options);
+    const html = await page.render().text();
+    assertEquals(tags.map((tag) => html.includes(tag)), [...expected], html);
+    assertEquals(renderHtml(jsx(page.Component, {})), html);
+  }
+});
+
 // Without a doctype the browser lays the page out in quirks mode.
 Deno.test("a page starts with the doctype on both render paths", async () => {
   const page = hsxPage(() => validPage(jsx("p", { children: "Hi" })));
