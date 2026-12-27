@@ -4,7 +4,7 @@ Status: the layer headers and the baseline check are active on local `main`.
 
 ## Measured state
 
-The plugin is `jsr:@srdjan/light-fp-lint@0.14.0`, on Deno 2.9.10. All 122 source
+The measured plugin was `light-fp-lint` 0.14.0, on Deno 2.9.10. All 122 source
 files in `packages/`, `examples/`, and `tools/` were measured.
 
 | State                                           | Findings |
@@ -44,16 +44,15 @@ The check counts suppressed findings, because `Deno.lint.runPlugin` ignores
 
 ## Changes
 
-1. In `deno.json`, add the import
-   `"light-fp-lint": "jsr:@srdjan/light-fp-lint@0.14.0"`.
+1. Load the plugin from a clone next to the repository, in `../light-fp-lint`.
+   The GitHub workflows clone it before the gate.
 2. In `deno.json`, set `lint` to `deno lint && deno task lint:light-fp`. Set
    `lint:light-fp` to
    `deno test --quiet --allow-read tools/light_fp_baseline.ts`.
 3. Add `tools/light_fp_baseline.ts`.
 4. Add `tools/light_fp_baseline.json`: 34 files, 1,155 findings. Make it from
    the failure output of the check with an empty baseline.
-5. Keep the three new `deno.lock` entries for the plugin.
-6. Describe the check in `CLAUDE.md`.
+5. Describe the check in `CLAUDE.md`.
 
 ## Test results in the clone
 

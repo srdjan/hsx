@@ -318,7 +318,7 @@ element - you'll see plain HTML in Light DOM, no shadow root, styled by the
 page's global CSS.
 
 The full source is two files: `bgcheck-widget.tsx` for the widget definition and
-`server.tsx` for the ATS host app. About 230 lines each.
+`server.tsx` for the ATS host app. About 250 and 600 lines.
 
 ---
 

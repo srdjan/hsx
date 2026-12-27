@@ -65,8 +65,8 @@ measurements, and phased migration notes.
 ### Conversation and turn durability
 
 - `GenUIHandler` exposes
-  `handleTurn({ turnId, message, history, sourceRequest })` and emits tagged
-  frame, transcript, completed, or failed events.
+  `handleTurn({ turnId, message, history, sourceRequest, signal })` and emits
+  tagged frame, transcript, completed, or failed events.
 - `ConversationRepository` is an async port with branded conversation and turn
   IDs, immutable snapshots, append-only transcripts, and exhaustive turn states:
   pending, running, completed, or failed.
@@ -105,8 +105,7 @@ measurements, and phased migration notes.
   filesystem access. The quality gate proves this with `--deny-read`.
 - The todos-copilot example binds its listener to `127.0.0.1` and supplies one
   explicit tool invoker to its app agent and MCP handler.
-- The root dependency set uses esbuild 0.28.2, Preact 10.29.8, and `@std/path`
-  1.1.6. Deno owns lockfile generation.
+- The root `deno.json` pins each dependency. Deno owns lockfile generation.
 
 ### Release safety
 
@@ -125,7 +124,7 @@ measurements, and phased migration notes.
 The repository tasks are the release gates:
 
 ```bash
-deno task test:e2e
+deno task test:examples
 deno task quality
 deno task release:check
 git diff --check

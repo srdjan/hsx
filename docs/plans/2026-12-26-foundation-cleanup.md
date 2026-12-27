@@ -1,8 +1,8 @@
 # Foundation Cleanup Proposal
 
 Status: done and released as `v3.1.0` on 2026-12-26 (`bb0368c` to `f4c9830`).
-Base: `9c72358`. Finding labels refer to `2026-12-26-repository-audit.md`, which
-has 13 open findings.
+Base: `9c72358`. Finding labels refer to `2026-12-26-repository-audit.md`. All
+its findings are now fixed.
 
 ## Position
 
@@ -77,6 +77,6 @@ Fix the other findings when a feature touches their file.
 ## First features after the cleanup
 
 1. Exported browser assets, so that a JSR user does not copy `htmx.js` and
-   `hsx-bus.js` by hand.
-2. An MCP start without an API key (W7).
+   `hsx-bus.js` by hand. Done in `eb0d1bf`.
+2. An MCP start without an API key (W7). Done in `0ac73cb`: `mcp-todos`.
 3. One durable conversation adapter, after A9.

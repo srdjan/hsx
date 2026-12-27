@@ -292,7 +292,7 @@ The review found three defects at the boundaries. I reproduced each one with
 
 ## 6. Documents to update
 
-- `docs/USER_GUIDE.md`, "Generated UI" chapter: describe `renderTurn` after
+- `docs/USER_GUIDE.md`, "Generative UI" chapter: describe `renderTurn` after
   phase 3. Describe the `subscribe` union if phase 3 includes T1.
 - `CLAUDE.md`: add `renderTurn` to the hsx-genui list after phase 3.
 - `docs/plans/2026-12-27-light-fp-throws-and-ambient-effects.md`: change the

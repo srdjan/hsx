@@ -34,7 +34,9 @@ deno task example:hsx-components  # HSX Components example
 deno run --allow-net examples/todos/server.tsx
 ```
 
-**Light FP lint:** `tools/light_fp_baseline.json` records the permitted
+**Light FP lint:** `deno task lint` loads the plugin from a clone of
+`https://github.com/srdjan/light-fp-lint` next to this repository, in
+`../light-fp-lint`. `tools/light_fp_baseline.json` records the permitted
 `light-fp-lint` findings for each file and rule. Fix each new finding. When you
 remove a finding, lower its count. Never raise a count without approval from the
 user. A new file that serves HTTP, renders views, or runs in the browser starts

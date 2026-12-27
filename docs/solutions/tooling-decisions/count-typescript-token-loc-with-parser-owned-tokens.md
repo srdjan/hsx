@@ -46,8 +46,8 @@ scanner overcounts.
 
 The corrected metric defines token LOC as the number of physical lines where a
 non-whitespace character belongs to a parser-owned token. It excludes comments,
-JSDoc, blank lines, and EOF. The definition and current baseline are recorded in
-`docs/plans/2026-08-02-hsx-rederivation.md`.
+JSDoc, blank lines, and EOF. The definition and the baseline are in
+`docs/plans/2026-08-02-hsx-rederivation.md` at commit `529f5b3`.
 
 ## Guidance
 
@@ -111,7 +111,8 @@ character lies within the returned token's own parser-owned range. Walking the
 token's ancestors prevents a JSDoc child token from being treated as executable
 source.
 
-Keep two calibration fixtures:
+Keep two calibration fixtures. Later commits changed both files, so measure them
+at commit `529f5b3`:
 
 - `packages/hsx-styles/mod.ts` must report 8 token LOC, 0 AST branches, and
   `readStylesheet` at cyclomatic complexity 1. Manual inspection identifies the
@@ -145,9 +146,9 @@ before-and-after claims.
 
 Parser-token membership aligns LOC classification with the syntax tree used by
 the other metrics while preserving a physical-line interpretation. With the
-corrected method, the measured baseline is 5,251 token LOC and 698 AST branches
-for published packages plus the widget build shell. Including examples brings
-the totals to 10,206 token LOC and 1,116 branches.
+corrected method, the baseline at `529f5b3` is 5,251 token LOC and 698 AST
+branches for published packages plus the widget build shell. Including examples
+brings the totals to 10,206 token LOC and 1,116 branches.
 
 Metric separation also localizes failures. A changed LOC result points to line
 or token classification. A changed branch total points to decision-node
@@ -203,6 +204,7 @@ wrongly marks as source. The styles fixture does not challenge that assumption.
 ### Guardrail: calibrate simple and contextual syntax
 
 ```ts
+// Both files at commit 529f5b3.
 assertEquals(measure("packages/hsx-styles/mod.ts"), {
   tokenLoc: 8,
   branches: 0,

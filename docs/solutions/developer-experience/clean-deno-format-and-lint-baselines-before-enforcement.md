@@ -49,49 +49,43 @@ inventory reported 65 because it did not include the authored browser runtime at
 
 The fix established an ownership boundary. Format and lint skip vendored trees,
 while packages, examples, tests, documentation, CSS, and authored browser
-JavaScript remain checked (`deno.json:42-46`). Every first-party diagnostic was
-resolved while preserving declared public types and promise-rejection behavior.
+JavaScript remain checked (`fmt.exclude` and `lint.exclude` in `deno.json`).
+Every first-party diagnostic was resolved while preserving declared public types
+and promise-rejection behavior.
 
 ## Guidance
 
 Exclude code by ownership. Third-party artifacts under `vendor/` are outside the
 repository's lint responsibility. Authored runtime files are not. The browser
 event bus stays in scope and explains its type-checking exception at the source
-boundary (`packages/hsx/runtime/hsx-bus.js:1`). Do not exclude a package, test
-tree, example tree, or browser file merely because its diagnostics are
-inconvenient.
+boundary (the `@ts-nocheck` line in `packages/hsx/runtime/hsx-bus.js`). Do not
+exclude a package, test tree, example tree, or browser file merely because its
+diagnostics are inconvenient.
 
-Put pinned dependencies behind root import-map aliases. The root map keeps the
-existing versions for Deno Standard Library assertions and paths, the Deno
-esbuild loader, esbuild, and Preact (`deno.json:30-34`). Call sites use bare
-imports such as `@std/assert`, `@std/path`, `@luca/esbuild-deno-loader`,
-`esbuild`, and `preact` (`packages/hsx-widgets/build/embed-build.ts:13-15`).
-This clears `no-import-prefix` while keeping version policy in one place.
+Put pinned dependencies behind root import-map aliases. The `imports` map in the
+root `deno.json` holds the versions. Call sites use bare imports such as
+`@std/assert`, `@std/path`, `ajv`, and `playwright`. This clears
+`no-import-prefix` while keeping version policy in one place.
 
 Treat `require-await` as a contract question. A callback that only constructs a
 literal result should return it directly when its interface allows that. Use
 `Promise.resolve(value)` when contextual typing requires a promise. Keep `async`
 when the wrapper must convert synchronous failures into rejected promises, and
-add a narrow lint suppression with the reason. The GenUI stream route and widget
-adapter preserve that rejection behavior
-(`packages/hsx-genui/components.tsx:239-270`,
-`packages/hsx-widgets/ssr-adapter.ts:50-71`).
+add a narrow lint suppression with the reason. The widget adapter preserves that
+rejection behavior (`resolveProps` in `packages/hsx-widgets/ssr-adapter.ts`).
 
 Apply JSX lint fixes according to browser behavior. Action-only buttons receive
 `type="button"`, preventing accidental form submission if their surrounding
-markup changes (`examples/event-bus/server.tsx:72-132`). Mapped children receive
-stable keys from domain identity when available
-(`examples/todos/components.tsx:108`,
-`examples/auras-showcase/server.tsx:1320`).
+markup changes (`examples/event-bus/server.tsx`). Mapped children receive stable
+keys from domain identity when available (`examples/active-search/server.tsx`,
+`examples/auras-showcase/server.tsx`).
 
 Remove unused imports instead of preserving speculative dependencies. Use
 `globalThis` for browser globals when the API is shared across supported web
-contexts (`packages/hsx-widgets/embed/snippet.ts:64`).
+contexts.
 
 Let Deno maintain generated dependency state. After import-map changes, run the
-publish dry-run rather than editing `deno.lock` by hand. Deno records the root
-workspace dependencies for the pinned loader, esbuild, and Preact versions in
-`deno.lock:311-315`.
+publish dry-run rather than editing `deno.lock` by hand.
 
 ## Why This Matters
 
@@ -132,13 +126,9 @@ Move repeated versioned imports behind the root map:
 
 ```ts
 // Before
-import * as esbuild from "npm:esbuild@0.24.2";
-import { denoPlugins } from "jsr:@luca/esbuild-deno-loader@0.11.1";
 import * as path from "https://deno.land/std@0.208.0/path/mod.ts";
 
 // After
-import * as esbuild from "esbuild";
-import { denoPlugins } from "@luca/esbuild-deno-loader";
 import * as path from "@std/path";
 ```
 
@@ -164,32 +154,6 @@ async function handle(): Promise<Response> {
   return provider.handleMessage();
 }
 ```
-
-One attempted cleanup failed in the inline plugins used by `tasks.ts` and the
-dual-compile test:
-
-```ts
-build.onResolve({ filter }, () => ({ path: shimPath }));
-```
-
-`deno check` rejected the synchronous results with `TS2739` because these plugin
-arrays are contextually typed alongside the Deno loader plugins, whose callback
-expects `Promise<OnResolveResult | undefined>`. Restoring `async` would satisfy
-that type and recreate `require-await`. Return a resolved promise instead:
-
-```ts
-build.onResolve(
-  { filter },
-  () => Promise.resolve({ path: shimPath }),
-);
-```
-
-The contextually typed CLI build path and dual-compile fixture use this form
-(`packages/hsx-widgets/build/tasks.ts:155-166`,
-`packages/hsx-widgets/build/dual-compile.test.ts:49-62`). The reusable
-`hsxRedirectPlugin` declares its `esbuild.Plugin` type explicitly, so its
-callbacks return literals directly
-(`packages/hsx-widgets/build/embed-build.ts:49-65`).
 
 Run the complete gate stack after the cleanup:
 

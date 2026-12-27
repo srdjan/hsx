@@ -30,22 +30,22 @@ tags:
 
 > Superseded on 2026-08-30. htmx 4.0.0 shipped on 2026-08-28, so the `next` tag
 > no longer decides this. `latest` now points at the stable v4, and the
-> repository vendors `4.0.0`. The verification method below still applies; only
+> repository vendors `4.0.2`. The verification method below still applies; only
 > the tag-selection reasoning is obsolete.
 
 ## Context
 
 HSX serves HTMX from a checked-in browser asset. The renderer injects
-`/static/htmx.js`, and applications serve `vendor/htmx/htmx.js` from that route
-(`README.md:409-417`). The active-search example follows the same pattern
-(`examples/active-search/server.tsx:271-278`). Updating HTMX therefore replaces
-code that executes directly in users' browsers rather than changing a package
-manifest used only during development.
+`/static/htmx.js`, and `serveAssets()` sends `packages/hsx/vendor/htmx.min.js`
+from that route. The active-search example uses it. Updating HTMX therefore
+replaces code that executes directly in users' browsers rather than changing a
+package manifest used only during development.
 
 The repository has deliberately adopted the HTMX 4 contract. Its public JSX
 types and normalizer expose v4-specific mappings such as `disableElt` to
-`hx-disable`, plus `indicator`, `sync`, `pushUrl`, and `swapOob`
-(`packages/hsx/jsx-runtime.ts:79-92`, `packages/hsx/hsx-normalize.ts:38-44`).
+`hx-disable`, plus `indicator`, `sync`, `pushUrl`, and `swapOob` (`HsxAttrs` in
+`packages/hsx/jsx-runtime.ts`, `HSX_NON_VERB_ATTRS` in
+`packages/hsx/hsx-normalize.ts`).
 
 On 2026-08-02, npm reported `htmx.org@2.0.10` under `latest` and
 `htmx.org@4.0.0-beta6` under `next`. Those values are a time-sensitive
@@ -103,15 +103,16 @@ b4ef4882dc4d8fc2346eca4a9b0c0db2a67eddc05a35b82bb131e1f112b43f05  htmx.d.ts
 
 ### Inspect load-bearing contracts
 
-Before relying on broad tests, inspect the new distribution at the exact seams
+Before relying on broad tests, inspect `vendor/htmx/htmx.js` at the exact seams
 used by HSX:
 
-- The runtime must report the selected version (`vendor/htmx/htmx.js:201`).
-- Explicit inheritance must remain the v4 default (`vendor/htmx/htmx.js:220`).
+- The runtime must report the selected version (`this.version`).
+- Explicit inheritance must remain the v4 default
+  (`implicitInheritance: false`).
 - Without `hx-indicator`, the triggering element must still receive the request
-  class (`vendor/htmx/htmx.js:1753-1767`).
+  class (`#showIndicators`).
 - `hx-disable` must still resolve and disable selected elements during a request
-  (`vendor/htmx/htmx.js:1780-1791`).
+  (search for `"hx-disable"`).
 
 These contracts matter because HSX routes users through its aliases rather than
 allowing raw `hx-*` props.
@@ -125,19 +126,18 @@ deno task check
 deno task test
 ```
 
-The task definitions cover package and example type checks, package tests, and
-widget build tests (`deno.json:41-45`). Then start a browser-facing example:
+These tasks cover package and example type checks, and package tests. Then start
+a browser-facing example:
 
 ```sh
 deno task example:active-search
 ```
 
 The example's search field issues a GET request and swaps the returned fragment
-into `#search-results` (`examples/active-search/server.tsx:229-236`). Verify in
-a real browser that typing a query sends the request, filters the rows, and
-updates the target without a full-page reload. This crosses the boundary that
-changed: asset serving, HTMX initialization, network behavior, response
-handling, and the DOM swap.
+into `#search-results`. Verify in a real browser that typing a query sends the
+request, filters the rows, and updates the target without a full-page reload.
+This crosses the boundary that changed: asset serving, HTMX initialization,
+network behavior, response handling, and the DOM swap.
 
 ## Why This Matters
 

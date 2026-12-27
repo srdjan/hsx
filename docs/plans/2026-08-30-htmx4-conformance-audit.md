@@ -3,7 +3,7 @@
 Status: complete Date: 2026-08-30 Owner: srdjan
 
 > The version numbers below describe the state this plan was written against.
-> `4.0.0` stable shipped the same day and the repository now vendors it, so
+> `4.0.0` stable shipped the same day and the repository now vendors `4.0.2`, so
 > every `4.0.0-beta6` reference here is history, not current state.
 
 ## Context
@@ -84,15 +84,16 @@ is no longer special.
 ### C: `:inherited` support through suffixed props
 
 For every non-verb alias, generate an `<name>Inherited` variant that emits
-`hx-<attr>:inherited`. Add `behavior="boost"` handling to generic elements,
-which emits `hx-boost:inherited="true"` because boost on a non-anchor is always
-meant for descendants.
+`hx-<attr>:inherited`. Add `boostInherited` for generic elements, which emits
+`hx-boost:inherited="true"` because boost on a non-anchor is always meant for
+descendants.
 
 ### D: full HTMX 4 alias surface
 
 Add `include`, `encoding`, `preserve`, `selectOob`, `replaceUrl`, `validate`,
 `config`, `morphSkip`, `morphSkipChildren`, `ignore`, and `historyElt`. Add
-`status` as a record alias emitting one `hx-status:<code>` attribute per key.
+`statusSwap` as a record alias emitting one `hx-status:<code>` attribute per
+key.
 
 Two attributes are deliberately excluded, with reasons:
 
@@ -147,5 +148,4 @@ Run on 2026-08-30, all green:
 The bus inserts SSE frames with `innerHTML` / `outerHTML` /
 `insertAdjacentHTML`, which are the same sinks HTMX uses for a normal swap. The
 trust boundary is therefore identical: frames are HTML from the app's own
-origin. Point `sseConnect` only at an origin you control. Untrusted HTML has a
-separate path, `packages/hsx-widgets/sanitize.ts`.
+origin. Point `sseConnect` only at an origin you control.

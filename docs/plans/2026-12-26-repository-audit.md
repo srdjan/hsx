@@ -356,10 +356,10 @@ These are options, not defects.
 
 1. **Browser tests over the examples.** Done in `9f65766`: `quality` runs one
    Chrome test for each of the 14 examples.
-2. **Exported browser assets.** An export or helper for `htmx.js` and
-   `hsx-bus.js` removes the largest gap for a new JSR user (D4).
-3. **A keyless MCP start.** W7 blocks the shortest path to a first MCP tool
-   call.
+2. **Exported browser assets.** Done in `eb0d1bf`: `serveAssets()` serves
+   `htmx.js` and `hsx-bus.js` (D4).
+3. **A keyless MCP start.** Done in `0ac73cb`: the `mcp-todos` example starts
+   without a key (W7).
 4. **One durable conversation adapter.** The documentation recommends one, and
    none exists.
 

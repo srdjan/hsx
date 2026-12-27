@@ -528,7 +528,8 @@ have a class").
 
 `<Page.Component />` inside `render()` or `renderHtml()` applies the same checks
 and script rules as `Page.render()`. `hsxPage` accepts `injectHtmx`,
-`injectBus`, and `injectHtmxConfig` as options.
+`injectBus`, `injectHtmxConfig`, and `validateOnce` as options. With
+`validateOnce: true`, the checks stop after the first successful render.
 
 ## Rendering
 
@@ -662,8 +663,9 @@ without a payload (or form controls that publish their own `value`), pass
 
 An action runs on the element that has `on`. End the action with `on <selector>`
 to change other elements. `$detail.<key>` reads one payload value in `set-text`
-and `set-attr`. A cloned element with `data-hsx-ttl="<ms>"` is removed after
-that time.
+and `set-attr`. In a cloned `<template>`, an element with
+`data-hsx-slot="<key>"` gets the payload value of that key as its text. A cloned
+element with `data-hsx-ttl="<ms>"` is removed after that time.
 
 If your stylesheet sets `display` on an element that you hide, also add this
 rule: `[hidden] { display: none !important; }`. The HTMX triggers `load`,
@@ -1055,9 +1057,12 @@ a 1 KiB minimum so terminal failure and close frames can still be retained.
 When retention has evicted a frame newer than the supplied cursor, the stream
 returns HTTP 409 and `X-HSX-Oldest-Event-ID` instead of returning an incomplete
 suffix. Malformed cursors and cursors newer than the turn's latest stored frame
-return HTTP 400. An individual frame larger than `replayMaxBytes` fails the
-turn. If a resumable EventSource closes instead of entering its retry state, the
-bus marks the stream as failed and shows a generic refresh-to-recover message.
+return HTTP 400. In a custom repository, `subscribe` must throw `ReplayGapError`
+for an evicted frame and `FutureReplayCursorError` for a cursor that is too new.
+Both come from `@srdjan/hsx-genui`. An individual frame larger than
+`replayMaxBytes` fails the turn. If a resumable EventSource closes instead of
+entering its retry state, the bus marks the stream as failed and shows a generic
+refresh-to-recover message.
 
 ### Design guidelines
 
