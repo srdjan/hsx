@@ -1166,3 +1166,12 @@ Deno.test("a Promise child is an error that asks for an await", () => {
     "await",
   );
 });
+
+Deno.test("onElement gives each element an ancestor list that does not change later", () => {
+  const seen: (readonly [string, readonly string[]])[] = [];
+  renderHtml(
+    jsx("main", { children: jsx("p", { children: jsx("b", {}) }) }),
+    { onElement: (tag, _props, ancestors) => void seen.push([tag, ancestors]) },
+  );
+  assertEquals(seen, [["main", []], ["p", ["main"]], ["b", ["main", "p"]]]);
+});

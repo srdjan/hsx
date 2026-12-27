@@ -297,7 +297,7 @@ function renderElement(
 
   // Validation callback (used by hsxPage to validate during render)
   if (ctx.onElement) {
-    ctx.onElement(tag, rawProps, ctx.ancestors);
+    ctx.onElement(tag, rawProps, [...ctx.ancestors]);
   }
 
   let props = normalizeProps(tag, rawProps, ctx);
