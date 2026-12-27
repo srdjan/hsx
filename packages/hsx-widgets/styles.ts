@@ -14,6 +14,11 @@ import { jsx } from "hsx/jsx-runtime";
 /** The subset of Widget fields needed for style collection. */
 type Styleable = Pick<import("./widget.ts").Widget<never>, "tag" | "styles">;
 
+/** The subset of Widget fields needed for light-DOM style collection. */
+export type LightDomStyleable =
+  & Styleable
+  & Pick<import("./widget.ts").Widget<never>, "shadow">;
+
 // =============================================================================
 // Style Collection
 // =============================================================================
@@ -45,6 +50,26 @@ export function collectWidgetStyles(widgets: ReadonlyArray<Styleable>): string {
 
   return parts.join("\n");
 }
+
+/**
+ * Collect and deduplicate CSS only from light-DOM widgets.
+ *
+ * Excludes widgets with `shadow: "open"` or `shadow: "closed"` (whose styles
+ * belong inside their declarative shadow root), while keeping widgets with
+ * `shadow: "none"` or an omitted `shadow` field.
+ *
+ * @example
+ * ```ts
+ * const css = collectLightDomStyles([lightWidget, shadowWidget]);
+ * // Returns deduplicated CSS for lightWidget only
+ * ```
+ */
+export const collectLightDomStyles = (
+  widgets: readonly LightDomStyleable[],
+): string =>
+  collectWidgetStyles(
+    widgets.filter((w) => w.shadow !== "open" && w.shadow !== "closed"),
+  );
 
 // =============================================================================
 // WidgetStyles Component

@@ -37,7 +37,9 @@ export {
 
 // Style collection (for hsxPage compatibility)
 export {
+  collectLightDomStyles,
   collectWidgetStyles,
+  type LightDomStyleable,
   WidgetStyles,
   type WidgetStylesProps,
 } from "./styles.ts";

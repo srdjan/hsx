@@ -11,7 +11,11 @@ import { jsx } from "hsx/jsx-runtime";
 
 import { fail, ok } from "./result.ts";
 import type { Widget } from "./widget.ts";
-import { collectWidgetStyles, WidgetStyles } from "./styles.ts";
+import {
+  collectLightDomStyles,
+  collectWidgetStyles,
+  WidgetStyles,
+} from "./styles.ts";
 import { widgetToHsxComponent } from "./ssr-adapter.ts";
 
 // =============================================================================
@@ -103,6 +107,54 @@ Deno.test("collectWidgetStyles preserves order of first occurrence", () => {
   const counterIdx = css.indexOf(".counter");
   const greetingIdx = css.indexOf(".greeting");
   assertEquals(counterIdx < greetingIdx, true);
+});
+
+Deno.test("collectLightDomStyles excludes open and closed shadow widgets while keeping none and omitted shadow modes", () => {
+  const lightA: Widget<GreetingProps> = {
+    ...greetingWidget,
+    tag: "hsx-light-a",
+    styles: ".light-a { color: green; }",
+    shadow: "none",
+  };
+  const shadowOpenB: Widget<GreetingProps> = {
+    ...greetingWidget,
+    tag: "hsx-shadow-open-b",
+    styles: ".shadow-open-b { color: blue; }",
+    shadow: "open",
+  };
+  const shadowClosedC: Widget<GreetingProps> = {
+    ...greetingWidget,
+    tag: "hsx-shadow-closed-c",
+    styles: ".shadow-closed-c { color: purple; }",
+    shadow: "closed",
+  };
+  const omittedShadowD: Widget<GreetingProps> = {
+    ...greetingWidget,
+    tag: "hsx-omitted-shadow-d",
+    styles: ".omitted-shadow-d { color: orange; }",
+  };
+
+  const widgets = [
+    lightA,
+    shadowOpenB,
+    shadowClosedC,
+    omittedShadowD,
+    lightA,
+  ];
+
+  assertEquals(
+    collectLightDomStyles(widgets),
+    ".light-a { color: green; }\n.omitted-shadow-d { color: orange; }",
+  );
+  assertEquals(
+    collectWidgetStyles(widgets),
+    [
+      ".light-a { color: green; }",
+      ".shadow-open-b { color: blue; }",
+      ".shadow-closed-c { color: purple; }",
+      ".omitted-shadow-d { color: orange; }",
+    ].join("\n"),
+  );
 });
 
 // =============================================================================

@@ -12,6 +12,7 @@
 import {
   type HsxComponent,
   hsxComponent,
+  type HsxErrorReporter,
   HsxHttpError,
   type HttpMethod,
 } from "@srdjan/hsx/components";
@@ -36,6 +37,8 @@ export type WidgetToHsxOptions<Path extends string = string> = {
    * @default false
    */
   readonly hoistStyles?: boolean;
+  /** Optional private sink forwarded to `hsxComponent` for error reporting. */
+  readonly reportError?: HsxErrorReporter;
 };
 
 // =============================================================================
@@ -122,6 +125,7 @@ export function widgetToHsxComponent<P, const Path extends string>(
 
   return hsxComponent<Path, P>(options.path, {
     methods: options.methods ? [...options.methods] : ["GET"],
+    reportError: options.reportError,
 
     async handler(req, params): Promise<P> {
       const result = await resolveProps(widget, req, params);
@@ -141,7 +145,7 @@ export function widgetToHsxComponent<P, const Path extends string>(
           });
         }
 
-        throw new Error(message);
+        throw new Error(message, { cause: error });
       }
 
       return result.value;

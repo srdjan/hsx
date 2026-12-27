@@ -234,6 +234,34 @@ Deno.test("SSR adapter returns 500 for load errors", async () => {
   assertEquals(res.status, 500);
 });
 
+Deno.test("widgetToHsxComponent preserves load_error as private error cause while returning generic 500", async () => {
+  const loadError = {
+    tag: "load_error" as const,
+    message: "Database unreachable",
+    cause: new Error("ECONNREFUSED"),
+  };
+  const widgetWithFailingLoader: Widget<TestProps> = {
+    ...testWidget,
+    load: (_params) => Promise.resolve(fail(loadError)),
+  };
+  const reported: unknown[] = [];
+
+  const component = widgetToHsxComponent(widgetWithFailingLoader, {
+    path: "/widgets/test",
+    reportError: (cause) => {
+      reported.push(cause);
+    },
+  });
+
+  const req = new Request("http://localhost/widgets/test");
+  const res = await component.handle(req);
+
+  assertEquals(res.status, 500);
+  assertEquals(await res.text(), "Internal Server Error");
+  assertEquals(reported.length, 1);
+  assertEquals((reported[0] as Error).cause, loadError);
+});
+
 Deno.test("SSR adapter returns 400 for validation errors", async () => {
   const component = widgetToHsxComponent(testWidget, {
     path: "/widgets/test",
