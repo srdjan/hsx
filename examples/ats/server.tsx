@@ -7,7 +7,13 @@
  * HTMX handles all interactivity - polling, form submission, panel loading.
  */
 
-import { hsxComponent, hsxPage, id, serveComponents } from "@srdjan/hsx";
+import {
+  hsxComponent,
+  hsxPage,
+  id,
+  idName,
+  serveComponents,
+} from "@srdjan/hsx";
 import { serveAssets } from "@srdjan/hsx/assets";
 import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
 import {
@@ -175,7 +181,7 @@ const CandidateList = hsxComponent("/candidates", {
   methods: ["GET"],
   handler: () => ({ candidates }),
   render: ({ candidates: items }) => (
-    <div id={ids.candidateList.slice(1)} class="ats-candidate-list">
+    <div id={idName(ids.candidateList)} class="ats-candidate-list">
       {items.map((c) => (
         <a
           class="ats-candidate-card"
@@ -562,7 +568,7 @@ const Page = hsxPage(() => (
           <div class="ats-sidebar-header">Candidates</div>
           <CandidateList.Component candidates={candidates} />
         </div>
-        <div class="ats-detail" id={ids.candidateDetail.slice(1)}>
+        <div class="ats-detail" id={idName(ids.candidateDetail)}>
           <div class="ats-empty-state">
             Select a candidate to view details
           </div>

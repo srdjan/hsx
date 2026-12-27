@@ -3,86 +3,31 @@
  * Runs each example server as a separate process and uses it in Chrome.
  */
 import { assert, assertEquals } from "@std/assert";
-import { chromium, type Page } from "playwright";
+import type { Page } from "playwright";
 import { expect } from "playwright/test";
+import { withChrome, withServer } from "./test_support.ts";
 
 // =============================================================================
 // Helper
 // =============================================================================
 
-type ServerAccess = {
-  readonly flags?: readonly string[];
-  readonly env?: Readonly<Record<string, string>>;
-};
-
-async function listeningUrl(
-  reader: ReadableStreamDefaultReader<string>,
-  seen = "",
-): Promise<string> {
-  const url = seen.match(/Listening on (http:\/\/[\d.:]+)\//)?.[1];
-  if (url) return url;
-  const chunk = await reader.read();
-  assert(!chunk.done, `The server did not start:\n${seen}`);
-  return listeningUrl(reader, seen + chunk.value);
-}
-
 /**
- * Starts an example, runs the test body in a new page, and stops both.
- * Each example must render in standards mode and must cause no page error,
- * console error, or response with an error status.
+ * Uses an example in a new Chrome page. Each example must render in standards
+ * mode.
  */
-async function withExample(
+const withExample = (
   name: string,
   body: (page: Page, url: string) => Promise<void>,
-  { flags = [], env = {} }: ServerAccess = {},
-): Promise<void> {
-  const server = new Deno.Command(Deno.execPath(), {
-    args: [
-      "run",
-      "--allow-net=127.0.0.1",
-      ...flags,
-      `examples/${name}/server.tsx`,
-    ],
-    cwd: new URL("..", import.meta.url),
-    env: { DENO_SERVE_ADDRESS: "tcp:127.0.0.1:0", NO_COLOR: "1", ...env },
-    stdin: "null",
-    stdout: "null",
-    stderr: "piped",
-  }).spawn();
-  try {
-    const reader = server.stderr.pipeThrough(new TextDecoderStream())
-      .getReader();
-    const url = await listeningUrl(reader);
-    await reader.cancel();
-    const browser = await chromium.launch({ channel: "chrome" });
-    try {
-      const page = await browser.newPage();
-      const problems: string[] = [];
-      page.on("pageerror", (error) => problems.push(error.message));
-      page.on("console", (message) => {
-        if (message.type() === "error") {
-          problems.push(`${message.text()} ${message.location().url}`);
-        }
-      });
-      page.on("response", (response) => {
-        if (response.status() >= 400) {
-          problems.push(`${response.status()} ${response.url()}`);
-        }
-      });
+  access?: Parameters<typeof withServer>[2],
+): Promise<void> =>
+  withServer(name, (url) =>
+    withChrome(async (page) => {
       await body(page, url);
       assertEquals(
         await page.evaluate(() => document.compatMode),
         "CSS1Compat",
       );
-      assertEquals(problems, []);
-    } finally {
-      await browser.close();
-    }
-  } finally {
-    server.kill();
-    await server.status;
-  }
-}
+    }), access);
 
 /**
  * Advances the fake browser clock until the assertion holds. Each step is one

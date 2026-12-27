@@ -149,13 +149,3 @@ Deno.test("idName strips the leading selector hash and preserves the literal typ
     'Invalid branded Id: "todo-list"',
   );
 });
-
-function assertIdNameTypes(): void {
-  const list = id("todo-list");
-  const name: "todo-list" = idName(list);
-  // @ts-expect-error plain strings are not branded Id values
-  idName("#todo-list");
-  void name;
-}
-
-void assertIdNameTypes;

@@ -1,0 +1,117 @@
+// @light-fp adapter -- browser and server test support
+/**
+ * Starts example servers and Chrome pages for the tests in this directory.
+ */
+import { assert, assertEquals } from "@std/assert";
+import { serveAssets } from "@srdjan/hsx/assets";
+import { chromium, type Page } from "playwright";
+
+type ServerAccess = {
+  readonly flags?: readonly string[];
+  readonly env?: Readonly<Record<string, string>>;
+};
+
+/** An error response that a test causes on purpose. */
+type ExpectedError = { readonly path: string; readonly status: number };
+
+async function listeningUrl(
+  reader: ReadableStreamDefaultReader<string>,
+  seen = "",
+): Promise<string> {
+  const url = seen.match(/Listening on (http:\/\/[\d.:]+)\//)?.[1];
+  if (url) return url;
+  const chunk = await reader.read();
+  assert(!chunk.done, `The server did not start:\n${seen}`);
+  return listeningUrl(reader, seen + chunk.value);
+}
+
+/** Runs an example server as a separate process, and stops it after the body. */
+export async function withServer(
+  name: string,
+  body: (url: string) => Promise<void>,
+  { flags = [], env = {} }: ServerAccess = {},
+): Promise<void> {
+  const server = new Deno.Command(Deno.execPath(), {
+    args: [
+      "run",
+      "--allow-net=127.0.0.1",
+      ...flags,
+      `examples/${name}/server.tsx`,
+    ],
+    cwd: new URL("..", import.meta.url),
+    env: { DENO_SERVE_ADDRESS: "tcp:127.0.0.1:0", NO_COLOR: "1", ...env },
+    stdin: "null",
+    stdout: "null",
+    stderr: "piped",
+  }).spawn();
+  try {
+    const reader = server.stderr.pipeThrough(new TextDecoderStream())
+      .getReader();
+    const url = await listeningUrl(reader);
+    await reader.cancel();
+    await body(url);
+  } finally {
+    server.kill();
+    await server.status;
+  }
+}
+
+/**
+ * Runs the body with a new Chrome page. The page must cause no page error,
+ * console error, or error status, except the expected error.
+ */
+export async function withChrome(
+  body: (page: Page) => Promise<void>,
+  expected?: ExpectedError,
+): Promise<void> {
+  const isExpected = (url: string, status: string): boolean =>
+    expected !== undefined && url.endsWith(expected.path) &&
+    status.includes(String(expected.status));
+  const browser = await chromium.launch({ channel: "chrome" });
+  try {
+    const page = await browser.newPage();
+    const problems: string[] = [];
+    page.on("pageerror", (error) => problems.push(error.message));
+    page.on("console", (message) => {
+      const { url } = message.location();
+      if (message.type() === "error" && !isExpected(url, message.text())) {
+        problems.push(`${message.text()} ${url}`);
+      }
+    });
+    page.on("response", (response) => {
+      const status = String(response.status());
+      if (response.status() >= 400 && !isExpected(response.url(), status)) {
+        problems.push(`${status} ${response.url()}`);
+      }
+    });
+    await body(page);
+    assertEquals(problems, []);
+  } finally {
+    await browser.close();
+  }
+}
+
+/**
+ * Serves the browser scripts and the given responses, and opens `/` in Chrome.
+ */
+export async function withPage(
+  respond: (request: Request) => Response,
+  body: (page: Page) => Promise<void>,
+  expected?: ExpectedError,
+): Promise<void> {
+  const server = Deno.serve(
+    { hostname: "127.0.0.1", port: 0, onListen: () => {} },
+    (request) =>
+      new URL(request.url).pathname === "/favicon.ico"
+        ? new Response(null, { status: 204 })
+        : serveAssets(request) ?? respond(request),
+  );
+  try {
+    await withChrome(async (page) => {
+      await page.goto(`http://127.0.0.1:${server.addr.port}/`);
+      await body(page);
+    }, expected);
+  } finally {
+    await server.shutdown();
+  }
+}

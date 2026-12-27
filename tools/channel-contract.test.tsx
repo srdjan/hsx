@@ -13,7 +13,6 @@ import {
 } from "@srdjan/hsx-agent";
 import {
   type AIProvider,
-  type Message,
   parseTurnId,
   type RenderedTurnEvent,
 } from "@srdjan/hsx-genui";
@@ -65,37 +64,40 @@ function createFixture() {
   return {
     calls,
     UpdateItem,
-    PrivateView,
     components: [UpdateItem, PrivateView] as const,
     invokeTool,
   };
 }
 
-function scriptedProvider(
-  call: {
-    readonly id: string;
-    readonly name: string;
-    readonly args: Record<string, unknown>;
-  },
-): { readonly provider: AIProvider; readonly seen: Message[][] } {
-  const seen: Message[][] = [];
+/** One agent turn in which the model calls `update_item` with the given args. */
+function agentTurn(
+  { components, invokeTool }: ReturnType<typeof createFixture>,
+  args: Record<string, unknown>,
+): Promise<RenderedTurnEvent[]> {
   let step = 0;
   const provider: AIProvider = {
-    async *stream(messages) {
-      seen.push([...messages]);
+    async *stream() {
       if (step++ === 0) {
         yield {
           tag: "tool_call",
-          call: { id: call.id, name: call.name, arguments: call.args },
+          call: { id: "c1", name: "update_item", arguments: args },
         };
-        yield { tag: "done" };
-        return;
+      } else {
+        yield { tag: "text", content: "Done." };
       }
-      yield { tag: "text", content: "Done." };
       yield { tag: "done" };
     },
   };
-  return { provider, seen };
+  const agent = createAppAgent({ components, provider, invokeTool });
+  assertEquals(agent.tools.map((t) => t.name), ["update_item"]);
+  const turnId = parseTurnId("turn-contract-1");
+  assert(turnId !== undefined);
+  return Array.fromAsync(agent.handleTurn({
+    turnId,
+    message: "update it",
+    history: [],
+    sourceRequest: new Request("http://127.0.0.1/copilot/send"),
+  }));
 }
 
 async function mcpPost(
@@ -119,7 +121,8 @@ async function mcpPost(
 }
 
 Deno.test("one hsxComponent produces identical HTML and error contracts across HTTP, App Agent, and MCP", async () => {
-  const { calls, UpdateItem, components, invokeTool } = createFixture();
+  const fixture = createFixture();
+  const { calls, UpdateItem, components, invokeTool } = fixture;
   const expectedHtml = "<output>A&amp;B/7:hi</output>";
   const expectedObservation = `HTTP 200\n${expectedHtml}`;
   const expected422Html = '<p class="err">Invalid note</p>';
@@ -153,31 +156,7 @@ Deno.test("one hsxComponent produces identical HTML and error contracts across H
   assertEquals(await http422.text(), expected422Html);
 
   // 2. App Agent consumer via createAppAgent
-  const okScript = scriptedProvider({
-    id: "c1",
-    name: "update_item",
-    args: { id: "A&B/7", note: "hi" },
-  });
-  const agent = createAppAgent({
-    components,
-    provider: okScript.provider,
-    invokeTool,
-  });
-  assertEquals(agent.tools.map((t) => t.name), ["update_item"]);
-
-  const turnId = parseTurnId("turn-contract-1");
-  assert(turnId !== undefined);
-  const events: RenderedTurnEvent[] = [];
-  for await (
-    const event of agent.handleTurn({
-      turnId,
-      message: "update it",
-      history: [],
-      sourceRequest: new Request("http://127.0.0.1/copilot/send"),
-    })
-  ) {
-    events.push(event);
-  }
+  const events = await agentTurn(fixture, { id: "A&B/7", note: "hi" });
   const toolFrame = events.find(
     (e) => e.tag === "frame" && e.frame.data.includes("agent-result"),
   );
@@ -194,27 +173,7 @@ Deno.test("one hsxComponent produces identical HTML and error contracts across H
   assertEquals(okTranscript.message.isError, false);
 
   // App Agent 422 error propagation
-  const badScript = scriptedProvider({
-    id: "c2",
-    name: "update_item",
-    args: { id: "A&B/7", note: "bad" },
-  });
-  const badAgent = createAppAgent({
-    components,
-    provider: badScript.provider,
-    invokeTool,
-  });
-  const badEvents: RenderedTurnEvent[] = [];
-  for await (
-    const event of badAgent.handleTurn({
-      turnId,
-      message: "bad update",
-      history: [],
-      sourceRequest: new Request("http://127.0.0.1/copilot/send"),
-    })
-  ) {
-    badEvents.push(event);
-  }
+  const badEvents = await agentTurn(fixture, { id: "A&B/7", note: "bad" });
   const badTranscript = badEvents.find(
     (e) => e.tag === "transcript" && e.message.role === "tool_result",
   );
@@ -264,8 +223,7 @@ Deno.test("one hsxComponent produces identical HTML and error contracts across H
   });
 
   // Invalid arguments rejected before mutation across both agent and MCP
-  const callsBeforeInvalid = calls.length;
-  assertEquals(callsBeforeInvalid, 3);
+  assertEquals(calls.length, 3);
 
   const mcpInvalid = await mcpPost(mcp, {
     jsonrpc: "2.0",
@@ -279,24 +237,6 @@ Deno.test("one hsxComponent produces identical HTML and error contracts across H
     true,
   );
 
-  const invalidScript = scriptedProvider({
-    id: "c3",
-    name: "update_item",
-    args: { id: 123, note: "hi" },
-  });
-  const invalidAgent = createAppAgent({
-    components,
-    provider: invalidScript.provider,
-    invokeTool,
-  });
-  for await (
-    const _event of invalidAgent.handleTurn({
-      turnId,
-      message: "invalid args",
-      history: [],
-      sourceRequest: new Request("http://127.0.0.1/copilot/send"),
-    })
-  ) { /* drain */ }
-
-  assertEquals(calls.length, callsBeforeInvalid);
+  await agentTurn(fixture, { id: 123, note: "hi" });
+  assertEquals(calls.length, 3);
 });

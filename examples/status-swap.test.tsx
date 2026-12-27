@@ -3,64 +3,25 @@
  * Real-browser contract test for HTMX 4 statusSwap vs HtmxConfig.noSwap
  * precedence using hsxPage() and the packaged /static/htmx.js runtime.
  */
-import { assertEquals } from "@std/assert";
-import { chromium, type Page } from "playwright";
+import type { Page } from "playwright";
 import { expect } from "playwright/test";
 import { hsxPage, HtmxConfig, id, type Renderable } from "@srdjan/hsx";
-import { serveAssets } from "@srdjan/hsx/assets";
+import { withPage } from "./test_support.ts";
 
-async function withStatusPage(
+/** Opens the page. Its POST to /validate answers with the expected 422. */
+function withStatusPage(
   pageDef: ReturnType<typeof hsxPage>,
   onValidate: () => Response,
   body: (page: Page) => Promise<void>,
 ): Promise<void> {
-  const server = Deno.serve(
-    { hostname: "127.0.0.1", port: 0, onListen: () => {} },
-    (request) => {
-      const { pathname } = new URL(request.url);
-      if (pathname === "/validate" && request.method === "POST") {
-        return onValidate();
-      }
-      const asset = serveAssets(request);
-      if (asset) return asset;
-      if (pathname === "/favicon.ico") {
-        return new Response(null, { status: 204 });
-      }
-      return pageDef.render();
-    },
+  return withPage(
+    (request) =>
+      new URL(request.url).pathname === "/validate" && request.method === "POST"
+        ? onValidate()
+        : pageDef.render(),
+    body,
+    { path: "/validate", status: 422 },
   );
-  try {
-    const browser = await chromium.launch({ channel: "chrome" });
-    try {
-      const page = await browser.newPage();
-      const problems: string[] = [];
-      page.on("pageerror", (error) => problems.push(error.message));
-      page.on("console", (message) => {
-        if (message.type() !== "error") return;
-        const url = message.location().url;
-        const isExpected422 = url.endsWith("/validate") &&
-          message.text().includes("422");
-        if (!isExpected422) problems.push(`${message.text()} ${url}`);
-      });
-      page.on("response", (response) => {
-        const url = new URL(response.url());
-        // Only the intentional 422 on /validate is expected.
-        if (
-          response.status() >= 400 &&
-          !(url.pathname === "/validate" && response.status() === 422)
-        ) {
-          problems.push(`${response.status()} ${response.url()}`);
-        }
-      });
-      await page.goto(`http://127.0.0.1:${server.addr.port}/`);
-      await body(page);
-      assertEquals(problems, []);
-    } finally {
-      await browser.close();
-    }
-  } finally {
-    await server.shutdown();
-  }
 }
 
 async function clickAndWaitForValidate(
