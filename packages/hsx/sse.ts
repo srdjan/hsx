@@ -132,11 +132,14 @@ export function renderSSE(
     }
   };
 
+  // After the client leaves, the source can still yield or abort. Both are normal.
+  let cancelled = false;
   const stream = new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
         while (true) {
           const next = await iterator.next();
+          if (cancelled) return;
           if (next.done) {
             controller.enqueue(
               encodeSSEFrame({ event: SSE_CLOSE_EVENT, data: "" }),
@@ -151,6 +154,7 @@ export function renderSSE(
           }
         }
       } catch (error) {
+        if (cancelled) return;
         finalize();
         reportFailure(options.reportError, error);
         controller.enqueue(encodeSSEFrame({
@@ -164,6 +168,7 @@ export function renderSSE(
       }
     },
     cancel() {
+      cancelled = true;
       finalize();
     },
   }, { highWaterMark: 0 });

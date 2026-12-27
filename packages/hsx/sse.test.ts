@@ -221,3 +221,35 @@ Deno.test("renderSSE rejects invalid configured event names", () => {
     "Invalid SSE event name",
   );
 });
+
+// A server always has a read open, so a client leaves while the source works.
+Deno.test("renderSSE reports nothing when the client leaves", async () => {
+  const reported: unknown[] = [];
+  let finished = false;
+  const working = Promise.withResolvers<void>();
+  const source = Promise.withResolvers<void>();
+  const response = renderSSE(
+    (async function* () {
+      try {
+        yield jsx("p", { children: "first" });
+        working.resolve();
+        await source.promise;
+        yield jsx("p", { children: "late" });
+      } finally {
+        finished = true;
+      }
+    })(),
+    { reportError: (cause) => void reported.push(cause) },
+  );
+  const reader = response.body!.getReader();
+  await reader.read();
+  const open = reader.read();
+  await working.promise;
+  await reader.cancel();
+  source.resolve();
+  await open;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assertEquals(finished, true);
+  assertEquals(reported, []);
+});
