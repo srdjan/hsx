@@ -32,4 +32,5 @@ an expected result. `subscribe` can return a tagged union, as `claimTurn` does:
 - `{ tag: "replay_gap", oldestAvailableSequence }`
 
 This breaks each application that has its own repository. It needs a new
-breaking version of `hsx-genui`, and thus of `hsx-agent`. Status: not approved.
+breaking version of `hsx-genui`, and thus of `hsx-agent`. Status: deferred on
+2026-12-27. Make this change in the next breaking version of `hsx-genui`.
