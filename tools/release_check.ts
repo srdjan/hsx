@@ -54,7 +54,7 @@ const caretAccepts = (floor: Semver, version: Semver): boolean => {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const internalSpecifier = /^jsr:(@srdjan\/[^@/]+)(?:@([^/]+))?(?:\/.*)?$/;
+const internalSpecifier = /^jsr:(@srdjan\/[^@/]+)(?:@([^/]+))?(\/.*)?$/;
 
 const versionOf = (
   manifests: ReadonlyMap<string, unknown>,
@@ -72,6 +72,120 @@ const dependencyForAlias = (alias: string): string | undefined => {
   if (alias === "hsx" || alias.startsWith("hsx/")) return "@srdjan/hsx";
   return alias.match(/^(@srdjan\/[^/]+)/)?.[1];
 };
+
+const canonicalAlias = (
+  alias: string,
+): { readonly pkg: string; readonly subpath: string } | undefined => {
+  if (alias === "hsx/jsx-runtime") {
+    return { pkg: "@srdjan/hsx", subpath: "/jsx-runtime" };
+  }
+  const match = alias.match(/^(@srdjan\/[^/]+)(\/.*)?$/);
+  return match ? { pkg: match[1], subpath: match[2] ?? "" } : undefined;
+};
+
+/**
+ * Ensures every exported entry of every workspace package has a matching local
+ * alias in root `deno.json` and that internal JSR imports reference existing
+ * exports with matching canonical subpaths.
+ */
+export function validateWorkspaceExports(
+  rootManifest: unknown,
+  manifests: ReadonlyMap<string, unknown>,
+): ReadonlyArray<string> {
+  const failures: string[] = [];
+  if (!isRecord(rootManifest) || !isRecord(rootManifest.imports)) {
+    return ["Root deno.json must declare an imports map."];
+  }
+  const rootImports = rootManifest.imports;
+  const exportsByPackage = new Map<string, ReadonlySet<string>>();
+
+  for (const expected of expectedPackages) {
+    const manifest = manifests.get(expected.directory);
+    if (!isRecord(manifest)) continue;
+    if (!isRecord(manifest.exports)) {
+      failures.push(`${expected.name} must declare an exports record.`);
+      continue;
+    }
+    const keys = new Set<string>();
+    for (const [exportKey, target] of Object.entries(manifest.exports)) {
+      if (typeof target !== "string") {
+        failures.push(
+          `${expected.name} export ${exportKey} must be a string path.`,
+        );
+        continue;
+      }
+      if (exportKey !== "." && !exportKey.startsWith("./")) {
+        failures.push(
+          `${expected.name} export key ${exportKey} must be "." or start with "./".`,
+        );
+        continue;
+      }
+      keys.add(exportKey);
+      const subpath = exportKey === "." ? "" : exportKey.slice(1);
+      const expectedTarget = `./${expected.directory}/${
+        target.replace(/^\.\//, "")
+      }`;
+      const isJsxRuntime = expected.name === "@srdjan/hsx" &&
+        exportKey === "./jsx-runtime";
+      const rootAlias = isJsxRuntime
+        ? "hsx/jsx-runtime"
+        : `${expected.name}${subpath}`;
+      if (rootImports[rootAlias] !== expectedTarget) {
+        failures.push(
+          `Root import ${rootAlias} must map to ${expectedTarget}, found ${
+            String(rootImports[rootAlias])
+          }.`,
+        );
+      }
+      if (
+        isJsxRuntime &&
+        Object.hasOwn(rootImports, "@srdjan/hsx/jsx-runtime") &&
+        rootImports["@srdjan/hsx/jsx-runtime"] !== expectedTarget
+      ) {
+        failures.push(
+          `Root import @srdjan/hsx/jsx-runtime must map to ${expectedTarget}, found ${
+            String(rootImports["@srdjan/hsx/jsx-runtime"])
+          }.`,
+        );
+      }
+    }
+    exportsByPackage.set(expected.name, keys);
+  }
+
+  for (const expected of expectedPackages) {
+    const manifest = manifests.get(expected.directory);
+    if (!isRecord(manifest) || !isRecord(manifest.imports)) continue;
+    for (const [alias, value] of Object.entries(manifest.imports)) {
+      const match = typeof value === "string"
+        ? value.match(internalSpecifier)
+        : null;
+      if (!match) continue;
+      const targetPkg = match[1];
+      const jsrSubpath = match[3] ?? "";
+      const exportKey = jsrSubpath === "" ? "." : `.${jsrSubpath}`;
+      const targetExports = exportsByPackage.get(targetPkg);
+      if (targetExports && !targetExports.has(exportKey)) {
+        failures.push(
+          `${expected.name} import ${alias} references nonexistent export ${exportKey} of ${targetPkg}.`,
+        );
+      }
+      const canonical = canonicalAlias(alias);
+      if (
+        canonical &&
+        canonical.pkg === targetPkg &&
+        canonical.subpath !== jsrSubpath
+      ) {
+        failures.push(
+          `${expected.name} import ${alias} subpath "${
+            canonical.subpath || "."
+          }" does not match JSR subpath "${jsrSubpath || "."}".`,
+        );
+      }
+    }
+  }
+
+  return failures;
+}
 
 export function validateWorkspaceManifest(
   manifest: unknown,
@@ -465,6 +579,7 @@ const baselineVersions = async (
 };
 
 if (import.meta.main) {
+  const rootManifest = await readRootManifest();
   const manifests = await readManifests();
   const configuredReleaseTag = Deno.env.get("HSX_RELEASE_TAG") || undefined;
   const releaseTag = configuredReleaseTag ??
@@ -478,8 +593,9 @@ if (import.meta.main) {
     ? new Date(await git(["log", "-1", "--format=%cI", "HEAD"]))
     : undefined;
   const failures = [
-    ...validateWorkspaceManifest(await readRootManifest()),
+    ...validateWorkspaceManifest(rootManifest),
     ...validateReleaseManifests(manifests, changedDirectories),
+    ...validateWorkspaceExports(rootManifest, manifests),
     ...validateLicenseFiles((await git(["ls-files", "packages"])).split("\n")),
     ...(releaseTag ? await validateReleaseTag(releaseTag, manifests) : []),
     ...validateChangedPackageVersions(

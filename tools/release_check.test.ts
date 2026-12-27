@@ -7,6 +7,7 @@ import {
   validateLicenseFiles,
   validatePublishedVersions,
   validateReleaseManifests,
+  validateWorkspaceExports,
   validateWorkspaceManifest,
 } from "./release_check.ts";
 
@@ -254,4 +255,122 @@ Deno.test("published version validator fails closed on malformed metadata", asyn
   );
   assertEquals(failures.length, expectedPackages.length);
   assertStringIncludes(failures[0], "invalid JSR metadata");
+});
+
+const exportCensusFixture = (): {
+  rootManifest: Record<string, unknown>;
+  manifests: Map<string, unknown>;
+} => ({
+  rootManifest: {
+    imports: {
+      "@srdjan/hsx": "./packages/hsx/mod.ts",
+      "@srdjan/hsx/core": "./packages/hsx/core.ts",
+      "hsx/jsx-runtime": "./packages/hsx/jsx-runtime.ts",
+      "@srdjan/hsx-agent": "./packages/hsx-agent/mod.ts",
+      "@srdjan/hsx-agent/registry": "./packages/hsx-agent/registry-entry.ts",
+      "@srdjan/hsx-mcp": "./packages/hsx-mcp/mod.ts",
+    },
+  },
+  manifests: new Map<string, unknown>([
+    ["packages/hsx", {
+      name: "@srdjan/hsx",
+      version: "3.1.2",
+      exports: {
+        ".": "./mod.ts",
+        "./core": "./core.ts",
+        "./jsx-runtime": "./jsx-runtime.ts",
+      },
+    }],
+    ["packages/hsx-agent", {
+      name: "@srdjan/hsx-agent",
+      version: "0.7.2",
+      exports: {
+        ".": "./mod.ts",
+        "./registry": "./registry-entry.ts",
+      },
+      imports: {
+        hsx: "jsr:@srdjan/hsx@^3.1.2/core",
+        "hsx/jsx-runtime": "jsr:@srdjan/hsx@^3.1.2/jsx-runtime",
+      },
+    }],
+    ["packages/hsx-mcp", {
+      name: "@srdjan/hsx-mcp",
+      version: "0.5.2",
+      exports: { ".": "./mod.ts" },
+      imports: {
+        "@srdjan/hsx-agent/registry": "jsr:@srdjan/hsx-agent@^0.7.2/registry",
+      },
+    }],
+  ]),
+});
+
+Deno.test("workspace export census passes for matching root aliases and internal JSR subpaths", () => {
+  const { rootManifest, manifests } = exportCensusFixture();
+  assertEquals(validateWorkspaceExports(rootManifest, manifests), []);
+});
+
+Deno.test("workspace export census rejects dropped JSR subpaths and mispointed local aliases", () => {
+  // (a) Dropped JSR subpath on canonical alias
+  const dropped = exportCensusFixture();
+  dropped.manifests.set("packages/hsx-mcp", {
+    name: "@srdjan/hsx-mcp",
+    version: "0.5.2",
+    exports: { ".": "./mod.ts" },
+    imports: {
+      "@srdjan/hsx-agent/registry": "jsr:@srdjan/hsx-agent@^0.7.2",
+    },
+  });
+  assertStringIncludes(
+    validateWorkspaceExports(dropped.rootManifest, dropped.manifests).join(
+      "\n",
+    ),
+    "subpath",
+  );
+
+  // (b) Nonexistent export subpath in JSR specifier
+  const wrongExport = exportCensusFixture();
+  wrongExport.manifests.set("packages/hsx-mcp", {
+    name: "@srdjan/hsx-mcp",
+    version: "0.5.2",
+    exports: { ".": "./mod.ts" },
+    imports: {
+      "@srdjan/hsx-agent/registry": "jsr:@srdjan/hsx-agent@^0.7.2/wrong",
+    },
+  });
+  assertStringIncludes(
+    validateWorkspaceExports(wrongExport.rootManifest, wrongExport.manifests)
+      .join("\n"),
+    "./wrong",
+  );
+
+  // (c) Mispointed root local alias
+  const mispointed = exportCensusFixture();
+  mispointed.rootManifest = {
+    imports: {
+      ...(mispointed.rootManifest.imports as Record<string, string>),
+      "@srdjan/hsx-agent/registry": "./packages/hsx-agent/mod.ts",
+    },
+  };
+  assertStringIncludes(
+    validateWorkspaceExports(mispointed.rootManifest, mispointed.manifests)
+      .join("\n"),
+    "./packages/hsx-agent/registry-entry.ts",
+  );
+});
+
+Deno.test("workspace export census passes on the live repository manifests", async () => {
+  const root = new URL("../", import.meta.url);
+  const rootManifest = JSON.parse(
+    await Deno.readTextFile(new URL("deno.json", root)),
+  ) as unknown;
+  const manifests = new Map<string, unknown>();
+  for (const pkg of expectedPackages) {
+    manifests.set(
+      pkg.directory,
+      JSON.parse(
+        await Deno.readTextFile(new URL(`${pkg.directory}/deno.json`, root)),
+      ),
+    );
+  }
+  assertEquals(validateWorkspaceExports(rootManifest, manifests), []);
 });
