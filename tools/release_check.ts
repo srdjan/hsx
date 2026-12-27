@@ -179,6 +179,21 @@ export function validateReleaseManifests(
   return failures;
 }
 
+/**
+ * JSR requires a license file at the root of each package. `deno publish` adds
+ * the workspace LICENSE only to a package that has no license file in any
+ * folder, and its dry run does not report the missing file.
+ */
+export function validateLicenseFiles(
+  files: ReadonlyArray<string>,
+): ReadonlyArray<string> {
+  return files
+    .filter((file) => /^packages\/[^/]+\/.+\/licen[cs]e(\.\w+)?$/i.test(file))
+    .map((file) =>
+      `${file} keeps the workspace LICENSE out of the package. Rename it.`
+    );
+}
+
 export function validateChangedPackageVersions(
   manifests: ReadonlyMap<string, unknown>,
   baselineVersions: ReadonlyMap<string, string>,
@@ -465,6 +480,7 @@ if (import.meta.main) {
   const failures = [
     ...validateWorkspaceManifest(await readRootManifest()),
     ...validateReleaseManifests(manifests, changedDirectories),
+    ...validateLicenseFiles((await git(["ls-files", "packages"])).split("\n")),
     ...(releaseTag ? await validateReleaseTag(releaseTag, manifests) : []),
     ...validateChangedPackageVersions(
       manifests,

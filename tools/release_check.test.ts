@@ -4,6 +4,7 @@ import {
   selectBaselineVersionTag,
   selectHeadReleaseTag,
   validateChangedPackageVersions,
+  validateLicenseFiles,
   validatePublishedVersions,
   validateReleaseManifests,
   validateWorkspaceManifest,
@@ -126,6 +127,19 @@ Deno.test("release workspace validator requires exactly the published packages",
       .join("\n"),
     "must contain exactly",
   );
+});
+
+Deno.test("a vendored license must not replace the license of the package", () => {
+  assertEquals(
+    validateLicenseFiles([
+      "packages/hsx/LICENSE",
+      "packages/hsx-styles/vendor/kit-LICENSE",
+    ]),
+    [],
+  );
+  const failures = validateLicenseFiles(["packages/hsx-styles/vendor/LICENSE"]);
+  assertEquals(failures.length, 1);
+  assertStringIncludes(failures[0], "packages/hsx-styles/vendor/LICENSE");
 });
 
 Deno.test("release tag selection compares a tag at HEAD with its predecessor", () => {
