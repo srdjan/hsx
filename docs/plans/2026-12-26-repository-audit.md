@@ -1,9 +1,8 @@
 # Repository Audit
 
-Status: 43 of 56 findings fixed: 33 in code, 6 in documentation, 3 by removal of
-the embed path, and 1 in the JSR settings. W10 is partly fixed. Release `v3.1.0`
-is on JSR: `hsx` 3.1.0, `hsx-styles` 1.3.0, `hsx-widgets` and `hsx-lens` 0.3.1,
-and the other three packages at 0.4.0. Date: 2026-12-26. Commit: `ff4487e`
+Status: 50 of 56 findings fixed: 40 in code, 6 in documentation, 3 by removal of
+the embed path, and 1 in the JSR settings. A14, W10, and D6 are partly fixed.
+Releases `v3.1.0` and `v3.1.1` are on JSR. Date: 2026-12-26. Commit: `ff4487e`
 (`v2.0.0`). Scope: all seven packages, 14 examples, tools, CI, and
 documentation.
 
@@ -36,13 +35,14 @@ Effort is S, M, or L. Risk is the risk of the fix. Paths are relative to
 - **K13**: a Promise in a `<script>` or `<style>` is still dropped without an
   error.
 
-Two open findings have a documentation part that is fixed in `1263ad6`: K9 (the
-`pushUrl` table) and K21 (the `.hsx-hidden` rule).
+The open finding K21 has a documentation part that is fixed in `1263ad6` (the
+`.hsx-hidden` rule).
 
 Release `v3.1.0` contains the fixes for W1 to W6, W9, a part of W10, and the 16
 fixes from foundation step 3 (`511eb8a` to `3a7224b`). The fixes for K18 and K19
-came after that release. Commits `bb0368c` and `a208e0c` deleted the mini-book
-and five guides, so older paths in this ledger can be absent.
+came with `v3.1.1`. The fixes from `7765c21` to `f5c7d28` came after `v3.1.1`.
+Commits `bb0368c` and `a208e0c` deleted the mini-book and five guides, so older
+paths in this ledger can be absent.
 
 ## Baseline
 
@@ -97,9 +97,10 @@ risk LOW. `.github/workflows/publish.yml` is the only workflow. No run reports a
 problem such as R1 before a release. Fix: run `quality` on push and on a weekly
 schedule.
 
-**R5. HTMX is two patch releases behind.** Reproduced. Effort S, risk LOW. The
-vendored version is 4.0.0, and 4.0.2 is current. The 4.0.1 notes list fixes for
-`hx-sync` replace, history navigation, and filtered polling.
+**R5 (fixed in `7765c21`). HTMX is two patch releases behind.** Reproduced.
+Effort S, risk LOW. The vendored version is 4.0.0, and 4.0.2 is current. The
+4.0.1 notes list fixes for `hx-sync` replace, history navigation, and filtered
+polling.
 
 ## Core package
 
@@ -146,11 +147,11 @@ S, risk LOW. `hsx/hsx-types.ts:110`. The ID `..` in `/users/:id/edit` resolves
 to `/edit`, and an empty ID gives a URL that `match()` rejects. Fix: throw for
 these values.
 
-**K9. `pushUrl={false}` cannot stop a boosted push.** Reproduced. Effort S, risk
-LOW. `hsx/hsx-normalize.ts:158-166` says that absence means off, but
-`vendor/htmx/htmx.js` `#resolveHistoryAction` pushes by default for boosted
-links. `docs/HTMX_INTEGRATION.md:59` also states the wrong output. Two tests pin
-it.
+**K9 (fixed in `f1925e9`). `pushUrl={false}` cannot stop a boosted push.**
+Reproduced. Effort S, risk LOW. `hsx/hsx-normalize.ts:158-166` says that absence
+means off, but `vendor/htmx/htmx.js` `#resolveHistoryAction` pushes by default
+for boosted links. `docs/HTMX_INTEGRATION.md:59` also states the wrong output.
+Two tests pin it.
 
 **K10 (fixed in `723c047`). `hsxPage` rejects the project's own components.**
 Reproduced. Effort S-M, risk LOW. `hsx/hsx-page.ts:203, 230-236`. `<Loading/>`,
@@ -179,8 +180,9 @@ returns 404 for its own URL.
 Read. Effort S, risk LOW. `hsx/runtime/hsx-bus.js:291-293`. One test pins this
 output.
 
-**K16. `renderSSE` reports an error for a normal disconnect.** Read. Effort S,
-risk LOW. `hsx/sse.ts:135-164` has no cancelled flag.
+**K16 (fixed in `f2edc0b`). `renderSSE` reports an error for a normal
+disconnect.** Read. Effort S, risk LOW. `hsx/sse.ts:135-164` has no cancelled
+flag.
 
 **K17 (fixed in `6996c54`). A panel removed by a `delete` swap keeps its
 connection.** Scout. Effort S, risk LOW. `hsx/runtime/hsx-bus.js:410` cleans up
@@ -194,8 +196,8 @@ filter.
 **K19 (fixed in `092280c`). `data-hx-*` bypasses the manual attribute ban.**
 Reproduced. Effort S, risk LOW. `hsx/render.ts:168`.
 
-**K20. HEAD returns 405 for GET components.** Reproduced. Effort S, risk LOW.
-`hsx/hsx-component.ts:344`.
+**K20 (fixed in `f55e5fd`). HEAD returns 405 for GET components.** Reproduced.
+Effort S, risk LOW. `hsx/hsx-component.ts:344`.
 
 **K21. Some documented bus behaviour does nothing.** Scout, partly read. Effort
 S, risk LOW. `act="hide"` needs a `.hsx-hidden` rule that only the event-bus
@@ -254,23 +256,26 @@ sent a 50 MiB chat message and got 200.
 MED. `hsx-genui/conversation.ts:81-89`. The random ID alone gives read and write
 access.
 
-**A10. Parallel tool results are sent separately, without `is_error`.** Read.
-Effort S, risk LOW. `hsx-genui/providers/claude.ts:71-80`. The vendor
-documentation says that this shape reduces parallel tool use.
+**A10 (fixed in `5b2a63a`). Parallel tool results are sent separately, without
+`is_error`.** Read. Effort S, risk LOW. `hsx-genui/providers/claude.ts:71-80`.
+The vendor documentation says that this shape reduces parallel tool use.
 
-**A11. Common JSON Schema keywords are rejected.** Reproduced. Effort S, risk
-LOW. `hsx-agent/registry.ts:31-36`. `format: "email"` and `example` throw when
-the registry is created.
+**A11 (fixed in `197e179`). Common JSON Schema keywords are rejected.**
+Reproduced. Effort S, risk LOW. `hsx-agent/registry.ts:31-36`. `format: "email"`
+and `example` throw when the registry is created.
 
-**A12. Truncation can split an emoji.** Read. Effort S, risk LOW.
-`hsx-agent/app-agent.ts:69-71`, `hsx-mcp/protocol.ts:154-156`.
+**A12 (fixed in `fb79d74`). Truncation can split an emoji.** Read. Effort S,
+risk LOW. `hsx-agent/app-agent.ts:69-71`, `hsx-mcp/protocol.ts:154-156`.
 
 **A13. An expired conversation restarts without notice.** Read. Effort S, risk
 LOW. `hsx-genui/components.tsx:381-384`.
 
-**A14. Smaller items.** Scout. Effort S each. There is no retry for 429 or 529.
-`toRequest()` sends an array as one JSON string. A JSON body to the send route
-returns 500. The error reporter helper exists in seven copies.
+**A14 (partly fixed in `b0522bb`, `70e920a`, and `f5c7d28`). Smaller items.**
+Scout. Effort S each. There is no retry for 429 or 529. `toRequest()` sends an
+array as one JSON string. A JSON body to the send route returns 500. The error
+reporter helper exists in seven copies. Open part: the retry for 429 and 529.
+Five copies of the reporter helper remain: two in `hsx`, and one each in
+`hsx-genui`, `hsx-agent`, and `hsx-mcp`.
 
 ## Widgets, lens, and examples
 
