@@ -109,7 +109,7 @@ Deno.test("repository rejects invalid retention limits and pre-claim frames", as
   );
   const conversation = await repository.createConversation();
   const { turn } = await repository.createTurn(conversation.id, "hello");
-  assertThrows(
+  await assertRejects(
     () =>
       repository.appendFrame(conversation.id, turn.id, {
         event: "message",
@@ -158,7 +158,7 @@ Deno.test("repository rejects replay cursors newer than the stored turn", async 
   });
   await repository.completeTurn(conversation.id, turn.id);
 
-  assertThrows(
+  await assertRejects(
     () => repository.subscribe(conversation.id, turn.id, 2),
     FutureReplayCursorError,
     "newer than the stored turn",
@@ -227,7 +227,7 @@ Deno.test("conversation IDs and cursors reject invalid public values", async () 
   );
   const conversation = await repository.createConversation();
   const { turn } = await repository.createTurn(conversation.id, "hello");
-  assertThrows(
+  await assertRejects(
     () => repository.subscribe(conversation.id, turn.id, -1),
     TypeError,
     "Invalid frame cursor",
@@ -239,13 +239,13 @@ Deno.test("repository rejects duplicate IDs and missing records", async () => {
     ids: { conversation: () => "same", turn: () => "turn" },
   });
   const conversation = await duplicateConversation.createConversation();
-  assertThrows(
+  await assertRejects(
     () => duplicateConversation.createConversation(),
     TypeError,
     "Duplicate conversation ID",
   );
   await duplicateConversation.createTurn(conversation.id, "one");
-  assertThrows(
+  await assertRejects(
     () => duplicateConversation.createTurn(conversation.id, "two"),
     TypeError,
     "Duplicate turn ID",
@@ -253,7 +253,7 @@ Deno.test("repository rejects duplicate IDs and missing records", async () => {
 
   const missingConversation = asConversationId("missing");
   const missingTurn = asTurnId("missing");
-  assertThrows(
+  await assertRejects(
     () => duplicateConversation.createTurn(missingConversation, "none"),
     TypeError,
     "Conversation not found",
@@ -266,7 +266,7 @@ Deno.test("repository rejects duplicate IDs and missing records", async () => {
     await duplicateConversation.claimTurn(missingConversation, missingTurn),
     { tag: "not_found" },
   );
-  assertThrows(
+  await assertRejects(
     () =>
       duplicateConversation.appendFrame(missingConversation, missingTurn, {
         event: "message",
@@ -284,7 +284,7 @@ Deno.test("repository rejects work before claim and can atomically fail a pendin
   const conversation = await repository.createConversation();
   const { turn } = await repository.createTurn(conversation.id, "hello");
 
-  assertThrows(
+  await assertRejects(
     () =>
       repository.appendTranscript(conversation.id, turn.id, {
         role: "assistant",
@@ -293,7 +293,7 @@ Deno.test("repository rejects work before claim and can atomically fail a pendin
     TypeError,
     "running turn",
   );
-  assertThrows(
+  await assertRejects(
     () => repository.completeTurn(conversation.id, turn.id),
     TypeError,
     "Only a running turn",
@@ -306,7 +306,7 @@ Deno.test("repository rejects work before claim and can atomically fail a pendin
   assertEquals(failed.turn.frames.map((frame) => frame.data), [
     "failed before claim",
   ]);
-  assertThrows(
+  await assertRejects(
     () => repository.failTurn(conversation.id, turn.id),
     TypeError,
     "Only a pending or running turn",
@@ -321,7 +321,7 @@ Deno.test("repository rejects oversized frames before mutating replay state", as
   const conversation = await repository.createConversation();
   const { turn } = await repository.createTurn(conversation.id, "hello");
   await repository.claimTurn(conversation.id, turn.id);
-  assertThrows(
+  await assertRejects(
     () =>
       repository.appendFrame(conversation.id, turn.id, {
         event: "message",
@@ -352,7 +352,7 @@ Deno.test("repository reports a replay gap instead of returning a suffix", async
   }
   await repository.completeTurn(conversation.id, turn.id);
 
-  assertThrows(
+  await assertRejects(
     () => repository.subscribe(conversation.id, turn.id, 0),
     ReplayGapError,
     "outside the retained window",

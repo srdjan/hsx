@@ -460,23 +460,25 @@ export function buildInMemoryConversationRepository(
     return false;
   };
 
+  // Promise.try runs the body at once and turns a throw into a rejection.
   return {
-    createConversation(owner): Promise<Conversation> {
-      const now = clock();
-      cleanup(now);
-      const id = asConversationId(ids.conversation());
-      if (entries.has(id)) throw new TypeError("Duplicate conversation ID.");
-      const entry: ConversationEntry = {
-        id,
-        owner: owner,
-        turns: new Map(),
-        claimWaiters: new Set(),
-        createdAt: now,
-        updatedAt: now,
-      };
-      entries.set(id, entry);
-      return Promise.resolve(snapshotConversation(entry));
-    },
+    createConversation: (owner) =>
+      Promise.try((): Conversation => {
+        const now = clock();
+        cleanup(now);
+        const id = asConversationId(ids.conversation());
+        if (entries.has(id)) throw new TypeError("Duplicate conversation ID.");
+        const entry: ConversationEntry = {
+          id,
+          owner: owner,
+          turns: new Map(),
+          claimWaiters: new Set(),
+          createdAt: now,
+          updatedAt: now,
+        };
+        entries.set(id, entry);
+        return snapshotConversation(entry);
+      }),
 
     getConversation(id): Promise<Conversation | undefined> {
       cleanup(clock());
@@ -484,29 +486,32 @@ export function buildInMemoryConversationRepository(
       return Promise.resolve(entry ? snapshotConversation(entry) : undefined);
     },
 
-    createTurn(conversationId, userMessage): Promise<TurnLookup> {
-      const now = clock();
-      cleanup(now);
-      const conversation = entries.get(conversationId);
-      if (!conversation) throw new TypeError("Conversation not found.");
-      const id = asTurnId(ids.turn());
-      if (conversation.turns.has(id)) throw new TypeError("Duplicate turn ID.");
-      const turn: TurnEntry = {
-        id,
-        conversationId,
-        messages: [freezeMessage({ role: "user", content: userMessage })],
-        state: { tag: "pending" },
-        frames: [],
-        frameBytes: 0,
-        nextSequence: 1,
-        subscribers: new Set(),
-        createdAt: now,
-        updatedAt: now,
-      };
-      conversation.turns.set(id, turn);
-      conversation.updatedAt = now;
-      return Promise.resolve(lookupSnapshot(conversation, turn));
-    },
+    createTurn: (conversationId, userMessage) =>
+      Promise.try((): TurnLookup => {
+        const now = clock();
+        cleanup(now);
+        const conversation = entries.get(conversationId);
+        if (!conversation) throw new TypeError("Conversation not found.");
+        const id = asTurnId(ids.turn());
+        if (conversation.turns.has(id)) {
+          throw new TypeError("Duplicate turn ID.");
+        }
+        const turn: TurnEntry = {
+          id,
+          conversationId,
+          messages: [freezeMessage({ role: "user", content: userMessage })],
+          state: { tag: "pending" },
+          frames: [],
+          frameBytes: 0,
+          nextSequence: 1,
+          subscribers: new Set(),
+          createdAt: now,
+          updatedAt: now,
+        };
+        conversation.turns.set(id, turn);
+        conversation.updatedAt = now;
+        return lookupSnapshot(conversation, turn);
+      }),
 
     getTurn(conversationId, turnId): Promise<TurnLookup | undefined> {
       cleanup(clock());
@@ -545,125 +550,130 @@ export function buildInMemoryConversationRepository(
       }
     },
 
-    appendTranscript(conversationId, turnId, message): Promise<TurnLookup> {
-      const now = clock();
-      const { conversation, turn } = find(conversationId, turnId);
-      if (turn.state.tag !== "running") {
-        throw new TypeError(
-          "Transcript can only be appended to a running turn.",
-        );
-      }
-      turn.messages.push(freezeMessage(message));
-      conversation.updatedAt = now;
-      turn.updatedAt = now;
-      return Promise.resolve(lookupSnapshot(conversation, turn));
-    },
+    appendTranscript: (conversationId, turnId, message) =>
+      Promise.try((): TurnLookup => {
+        const now = clock();
+        const { conversation, turn } = find(conversationId, turnId);
+        if (turn.state.tag !== "running") {
+          throw new TypeError(
+            "Transcript can only be appended to a running turn.",
+          );
+        }
+        turn.messages.push(freezeMessage(message));
+        conversation.updatedAt = now;
+        turn.updatedAt = now;
+        return lookupSnapshot(conversation, turn);
+      }),
 
-    appendFrame(conversationId, turnId, draft): Promise<StoredFrame> {
-      const now = clock();
-      const { conversation, turn } = find(conversationId, turnId);
-      if (turn.state.tag !== "running") {
-        throw new TypeError("Frames can only be appended to a running turn.");
-      }
-      const [frame] = prepareFrames(turn, [draft], now);
-      storeFrames(turn, [frame], now);
-      turn.updatedAt = now;
-      conversation.updatedAt = now;
-      return Promise.resolve(frame);
-    },
+    appendFrame: (conversationId, turnId, draft) =>
+      Promise.try((): StoredFrame => {
+        const now = clock();
+        const { conversation, turn } = find(conversationId, turnId);
+        if (turn.state.tag !== "running") {
+          throw new TypeError("Frames can only be appended to a running turn.");
+        }
+        const [frame] = prepareFrames(turn, [draft], now);
+        storeFrames(turn, [frame], now);
+        turn.updatedAt = now;
+        conversation.updatedAt = now;
+        return frame;
+      }),
 
-    completeTurn(conversationId, turnId): Promise<TurnLookup> {
-      const now = clock();
-      const { conversation, turn } = find(conversationId, turnId);
-      if (turn.state.tag !== "running") {
-        throw new TypeError("Only a running turn can complete.");
-      }
-      turn.state = { tag: "completed", completedAt: now };
-      turn.updatedAt = now;
-      conversation.updatedAt = now;
-      notifyTerminal(turn);
-      wakeClaimers(conversation);
-      return Promise.resolve(lookupSnapshot(conversation, turn));
-    },
+    completeTurn: (conversationId, turnId) =>
+      Promise.try((): TurnLookup => {
+        const now = clock();
+        const { conversation, turn } = find(conversationId, turnId);
+        if (turn.state.tag !== "running") {
+          throw new TypeError("Only a running turn can complete.");
+        }
+        turn.state = { tag: "completed", completedAt: now };
+        turn.updatedAt = now;
+        conversation.updatedAt = now;
+        notifyTerminal(turn);
+        wakeClaimers(conversation);
+        return lookupSnapshot(conversation, turn);
+      }),
 
-    failTurn(conversationId, turnId, drafts = []): Promise<TurnLookup> {
-      const now = clock();
-      const { conversation, turn } = find(conversationId, turnId);
-      if (terminal(turn.state)) {
-        throw new TypeError("Only a pending or running turn can fail.");
-      }
-      const frames = prepareFrames(turn, drafts, now);
-      storeFrames(turn, frames, now);
-      turn.state = { tag: "failed", failedAt: now };
-      turn.updatedAt = now;
-      conversation.updatedAt = now;
-      notifyTerminal(turn);
-      wakeClaimers(conversation);
-      return Promise.resolve(lookupSnapshot(conversation, turn));
-    },
+    failTurn: (conversationId, turnId, drafts = []) =>
+      Promise.try((): TurnLookup => {
+        const now = clock();
+        const { conversation, turn } = find(conversationId, turnId);
+        if (terminal(turn.state)) {
+          throw new TypeError("Only a pending or running turn can fail.");
+        }
+        const frames = prepareFrames(turn, drafts, now);
+        storeFrames(turn, frames, now);
+        turn.state = { tag: "failed", failedAt: now };
+        turn.updatedAt = now;
+        conversation.updatedAt = now;
+        notifyTerminal(turn);
+        wakeClaimers(conversation);
+        return lookupSnapshot(conversation, turn);
+      }),
 
-    subscribe(conversationId, turnId, afterSequence) {
-      if (!Number.isSafeInteger(afterSequence) || afterSequence < 0) {
-        throw new TypeError("Invalid frame cursor.");
-      }
-      const now = clock();
-      const { turn } = find(conversationId, turnId);
-      trimFrames(turn, now);
-      const newestSequence = turn.nextSequence - 1;
-      if (afterSequence > newestSequence) {
-        throw new FutureReplayCursorError(
-          conversationId,
-          turnId,
-          newestSequence,
-        );
-      }
-      const oldestAvailableSequence = turn.frames[0]?.sequence ??
-        turn.nextSequence;
-      if (afterSequence < oldestAvailableSequence - 1) {
-        throw new ReplayGapError(
-          conversationId,
-          turnId,
-          oldestAvailableSequence,
-        );
-      }
-      const subscriber: Subscriber = {
-        replay: turn.frames.filter((frame) => frame.sequence > afterSequence),
-        replayIndex: 0,
-        queue: [],
-        terminal: terminal(turn.state),
-        closed: false,
-      };
-      if (!subscriber.terminal) turn.subscribers.add(subscriber);
+    subscribe: (conversationId, turnId, afterSequence) =>
+      Promise.try((): AsyncIterable<StoredFrame> => {
+        if (!Number.isSafeInteger(afterSequence) || afterSequence < 0) {
+          throw new TypeError("Invalid frame cursor.");
+        }
+        const now = clock();
+        const { turn } = find(conversationId, turnId);
+        trimFrames(turn, now);
+        const newestSequence = turn.nextSequence - 1;
+        if (afterSequence > newestSequence) {
+          throw new FutureReplayCursorError(
+            conversationId,
+            turnId,
+            newestSequence,
+          );
+        }
+        const oldestAvailableSequence = turn.frames[0]?.sequence ??
+          turn.nextSequence;
+        if (afterSequence < oldestAvailableSequence - 1) {
+          throw new ReplayGapError(
+            conversationId,
+            turnId,
+            oldestAvailableSequence,
+          );
+        }
+        const subscriber: Subscriber = {
+          replay: turn.frames.filter((frame) => frame.sequence > afterSequence),
+          replayIndex: 0,
+          queue: [],
+          terminal: terminal(turn.state),
+          closed: false,
+        };
+        if (!subscriber.terminal) turn.subscribers.add(subscriber);
 
-      const iterator: AsyncIterator<StoredFrame> = {
-        async next(): Promise<IteratorResult<StoredFrame>> {
-          while (true) {
-            if (subscriber.failure) throw subscriber.failure;
-            const replay = subscriber.replay[subscriber.replayIndex];
-            if (replay) {
-              subscriber.replayIndex++;
-              return { value: replay, done: false };
+        const iterator: AsyncIterator<StoredFrame> = {
+          async next(): Promise<IteratorResult<StoredFrame>> {
+            while (true) {
+              if (subscriber.failure) throw subscriber.failure;
+              const replay = subscriber.replay[subscriber.replayIndex];
+              if (replay) {
+                subscriber.replayIndex++;
+                return { value: replay, done: false };
+              }
+              const live = subscriber.queue.shift();
+              if (live) return { value: live, done: false };
+              if (subscriber.terminal || subscriber.closed) {
+                turn.subscribers.delete(subscriber);
+                return { value: undefined, done: true };
+              }
+              await new Promise<void>((resolve) => subscriber.wake = resolve);
+              subscriber.wake = undefined;
             }
-            const live = subscriber.queue.shift();
-            if (live) return { value: live, done: false };
-            if (subscriber.terminal || subscriber.closed) {
-              turn.subscribers.delete(subscriber);
-              return { value: undefined, done: true };
-            }
-            await new Promise<void>((resolve) => subscriber.wake = resolve);
-            subscriber.wake = undefined;
-          }
-        },
-        return(): Promise<IteratorResult<StoredFrame>> {
-          subscriber.closed = true;
-          turn.subscribers.delete(subscriber);
-          subscriber.wake?.();
-          return Promise.resolve({ value: undefined, done: true });
-        },
-      };
-      return Promise.resolve({
-        [Symbol.asyncIterator]: () => iterator,
-      });
-    },
+          },
+          return(): Promise<IteratorResult<StoredFrame>> {
+            subscriber.closed = true;
+            turn.subscribers.delete(subscriber);
+            subscriber.wake?.();
+            return Promise.resolve({ value: undefined, done: true });
+          },
+        };
+        return {
+          [Symbol.asyncIterator]: () => iterator,
+        };
+      }),
   };
 }
