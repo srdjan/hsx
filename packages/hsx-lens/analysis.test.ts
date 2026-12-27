@@ -456,6 +456,18 @@ Deno.test("findShadowedRoutes detects duplicate distinct components and percent-
     render: () => jsx("div", {}),
   });
   assertEquals(findShadowedRoutes([ShortRoute, LongRoute]), []);
+
+  const AlphaRoute = hsxComponent("/items/alpha", {
+    methods: ["GET"],
+    handler: () => ({}),
+    render: () => jsx("div", {}),
+  });
+  const BetaRoute = hsxComponent("/items/beta", {
+    methods: ["GET"],
+    handler: () => ({}),
+    render: () => jsx("div", {}),
+  });
+  assertEquals(findShadowedRoutes([AlphaRoute, BetaRoute]), []);
 });
 
 Deno.test("findShadowedRoutes flags non-agent dead HTTP routes with agentCallable false", () => {
