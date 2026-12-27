@@ -682,6 +682,7 @@ Deno.test("turn timeout aborts invocation.signal, lets a handler skip late mutat
     methods: ["POST"],
     describe: "Slowly add a todo item.",
     input: { schema: addTodoSchema },
+    reportError: () => {},
     async handler(req) {
       await new Promise<void>((resolve, reject) => {
         if (req.signal.aborted) {
@@ -833,4 +834,128 @@ Deno.test("aborting sourceRequest does not abort invocation.signal in createAppA
 
   assertEquals(req.signal.aborted, true);
   assertEquals(receivedSignal?.aborted !== true, true);
+});
+
+Deno.test("createAppAgent suppresses duplicate reportError when invokeTool rejects with signal.reason", async () => {
+  const makeProvider = (): AIProvider => ({
+    async *stream() {
+      yield {
+        tag: "tool_call",
+        call: { id: "abort-1", name: "post_todos", arguments: { text: "x" } },
+      };
+      yield { tag: "done" };
+    },
+  });
+
+  // 1. Direct handleTurn: deterministically executes app-agent's `case "failed"`
+  // guard so deleting `isTimeoutCancellation` immediately fails this test.
+  const directReported: unknown[] = [];
+  const controller = new AbortController();
+  const timeoutError = new DOMException(
+    "Agent turn exceeded its timeout.",
+    "TimeoutError",
+  );
+  const directAgent = createAppAgent({
+    components: [makeAddTodo([])],
+    provider: makeProvider(),
+    invokeTool: ({ signal }) => {
+      controller.abort(timeoutError);
+      return Promise.reject(signal?.reason);
+    },
+    reportError: (cause) => {
+      directReported.push(cause);
+    },
+  });
+  const directEvents = await collectTurn(directAgent.handleTurn({
+    turnId: asTurnId("turn-abort-dedup"),
+    message: "run",
+    history: [],
+    sourceRequest: sourceRequest(),
+    signal: controller.signal,
+  }));
+  assertEquals(directEvents.at(-1), {
+    tag: "failed",
+    error: { tag: "tool_failure", message: "Tool call failed." },
+  });
+  assertEquals(directReported, []);
+
+  // A distinct error thrown while signal is aborted must still be reported.
+  const distinctReported: unknown[] = [];
+  const distinctError = new Error("real bug during abort");
+  const distinctController = new AbortController();
+  const distinctAgent = createAppAgent({
+    components: [makeAddTodo([])],
+    provider: makeProvider(),
+    invokeTool: () => {
+      distinctController.abort(timeoutError);
+      return Promise.reject(distinctError);
+    },
+    reportError: (cause) => {
+      distinctReported.push(cause);
+    },
+  });
+  await collectTurn(distinctAgent.handleTurn({
+    turnId: asTurnId("turn-abort-distinct"),
+    message: "run",
+    history: [],
+    sourceRequest: sourceRequest(),
+    signal: distinctController.signal,
+  }));
+  assertEquals(distinctReported, [distinctError]);
+
+  // 2. End-to-end with createGenUIRoutes({ turnTimeoutMs: 10, reportError }):
+  // when invokeTool itself rejects with signal.reason, reportError fires once.
+  const routeReported: unknown[] = [];
+  const invokerSettled = Promise.withResolvers<void>();
+  const repository = createInMemoryConversationRepository({
+    ids: {
+      conversation: () => "conversation-reject-timeout",
+      turn: () => "turn-reject-1",
+    },
+  });
+  const routes = createGenUIRoutes({
+    handler: createAppAgent({
+      components: [makeAddTodo([])],
+      provider: makeProvider(),
+      invokeTool: ({ signal }) =>
+        new Promise<Response>((_resolve, reject) => {
+          const onAbort = () => {
+            invokerSettled.resolve();
+            reject(signal?.reason);
+          };
+          if (signal?.aborted) {
+            onAbort();
+            return;
+          }
+          signal?.addEventListener("abort", onAbort, { once: true });
+        }),
+      reportError: (cause) => {
+        routeReported.push(cause);
+      },
+    }),
+    repository,
+    turnTimeoutMs: 10,
+    reportError: (cause) => {
+      routeReported.push(cause);
+    },
+  });
+  const form = new FormData();
+  form.set("message", "run");
+  form.set("conversation_id", "conversation-reject-timeout");
+  await (await routes.send.handle(
+    new Request("http://localhost/genui/send", {
+      method: "POST",
+      body: form,
+    }),
+  )).text();
+  const body = await (await routes.stream.handle(
+    new Request(
+      "http://localhost/genui/stream/conversation-reject-timeout/turn-reject-1",
+    ),
+  )).text();
+  await invokerSettled.promise;
+  await new Promise((resolve) => setTimeout(resolve, 10));
+
+  assertStringIncludes(body, "Agent turn timed out.");
+  assertEquals(routeReported.length, 1);
 });
