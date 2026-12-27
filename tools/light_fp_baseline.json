@@ -64,7 +64,7 @@
     "light-fp/operator-forms": 5,
     "light-fp/record-forms": 2,
     "light-fp/statement-forms": 1,
-    "light-fp/type-forms": 5
+    "light-fp/type-forms": 4
   },
   "packages/hsx-genui/providers/claude.ts": {
     "light-fp/no-oo": 1

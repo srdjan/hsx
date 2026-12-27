@@ -32,7 +32,7 @@ type ToolBlock = {
   readonly id: string;
   readonly name: string;
   readonly initialInput: Record<string, unknown>;
-  readonly jsonChunks: ReadonlyArray<string>;
+  readonly json: string;
 };
 type ThinkingBlock = {
   readonly tag: "thinking";
@@ -51,13 +51,6 @@ type ContentBlock =
   | ThinkingBlock
   | RedactedBlock
   | UnknownBlock;
-
-const KNOWN_DELTA_TYPES: readonly string[] = [
-  "text_delta",
-  "input_json_delta",
-  "thinking_delta",
-  "signature_delta",
-];
 
 export type ClaudeCodecState = {
   readonly lineBuffer: string;
@@ -113,6 +106,11 @@ const invalidEvent = (message: string): Fail<ClaudeProtocolFailure> =>
 const invalidTransition = (message: string): Fail<ClaudeProtocolFailure> =>
   failure("invalid_transition", message);
 
+const andThen = <From, To>(
+  result: Decoded<From>,
+  next: (value: From) => Decoded<To>,
+): Decoded<To> => result.ok ? next(result.value) : result;
+
 const readRecord = (
   value: unknown,
   field: string,
@@ -165,38 +163,65 @@ const putBlock = (
 const invalidArguments = (message: string): Fail<ClaudeProtocolFailure> =>
   failure("invalid_tool_arguments", message);
 
-const parseToolCall = (block: ToolBlock): Decoded<ToolCall> => {
-  const json = block.jsonChunks.join("");
-  const args = json === ""
-    ? decoded(block.initialInput)
-    : parseJson(json, invalidArguments("Tool arguments are not valid JSON."));
-  if (!args.ok) return args;
-  return isRecord(args.value)
-    ? decoded({ id: block.id, name: block.name, arguments: args.value })
-    : invalidArguments("Tool arguments must be an object.");
-};
+const parseToolCall = (block: ToolBlock): Decoded<ToolCall> =>
+  andThen(
+    block.json === "" ? decoded(block.initialInput) : parseJson(
+      block.json,
+      invalidArguments("Tool arguments are not valid JSON."),
+    ),
+    (args) =>
+      isRecord(args)
+        ? decoded({ id: block.id, name: block.name, arguments: args })
+        : invalidArguments("Tool arguments must be an object."),
+  );
 
-/** A content block that is not text or a tool call. */
-const openBlock = (
-  blockType: string,
-  content: Record<string, unknown>,
-): Decoded<ContentBlock> => {
-  if (blockType === "thinking") {
-    const thinking = readString(content.thinking, "content_block.thinking");
-    if (!thinking.ok) return thinking;
-    const signature = readString(content.signature, "content_block.signature");
-    if (!signature.ok) return signature;
-    return decoded({
-      tag: "thinking",
-      start: content,
-      thinking: thinking.value,
-      signature: signature.value,
-    });
-  }
-  if (blockType === "redacted_thinking") {
-    return decoded({ tag: "redacted", start: content });
-  }
-  return decoded({ tag: "unknown" });
+const openBlock = (start: Record<string, unknown>): Decoded<ContentBlock> => {
+  const text = (name: string): Decoded<string> =>
+    readString(start[name], `content_block.${name}`);
+  return andThen(text("type"), (type): Decoded<ContentBlock> => {
+    switch (type) {
+      case "text":
+        return andThen(
+          text("text"),
+          (value) => decoded({ tag: "text", start: start, text: value }),
+        );
+      case "tool_use":
+        return andThen(
+          text("id"),
+          (id) =>
+            andThen(text("name"), (name) =>
+              andThen(
+                readRecord(start.input, "content_block.input"),
+                (input) =>
+                  decoded({
+                    tag: "tool",
+                    start: start,
+                    id: id,
+                    name: name,
+                    initialInput: input,
+                    json: "",
+                  }),
+              )),
+        );
+      case "thinking":
+        return andThen(
+          text("thinking"),
+          (thinking) =>
+            andThen(text("signature"), (signature) =>
+              decoded({
+                tag: "thinking",
+                start: start,
+                thinking: thinking,
+                signature: signature,
+              })),
+        );
+      case "redacted_thinking":
+        return decoded({ tag: "redacted", start: start });
+      // The API can add block types.
+      default:
+        return decoded({ tag: "unknown" });
+    }
+  });
 };
 
 /** The block as a later request sends it back. Empty text has no such form. */
@@ -236,218 +261,203 @@ const stopOf = (reason: string): ClaudeCodecState["stop"] => {
   return "truncated";
 };
 
-const consumeEvent = (
+const startBlock = (
   state: ClaudeCodecState,
   raw: Record<string, unknown>,
+): Decoded<ClaudeCodecResult> =>
+  andThen(
+    readIndex(raw.index),
+    (index) =>
+      state.blocks.has(index)
+        ? invalidTransition(`Content block ${index} was already started.`)
+        : andThen(readRecord(raw.content_block, "content_block"), (start) =>
+          andThen(openBlock(start), (block) =>
+            putBlock(
+              state,
+              index,
+              block,
+              block.tag === "text" && block.text !== ""
+                ? [{ tag: "text", content: block.text }]
+                : [],
+            ))),
+  );
+
+/** The block that an event names, which must be open. */
+const openBlockAt = (
+  state: ClaudeCodecState,
+  raw: Record<string, unknown>,
+): Decoded<readonly [number, ContentBlock]> =>
+  andThen(readIndex(raw.index), (index) => {
+    const block = state.blocks.get(index);
+    return block
+      ? decoded([index, block])
+      : invalidTransition(`Content block ${index} was not started.`);
+  });
+
+const extendBlock = (
+  state: ClaudeCodecState,
+  index: number,
+  block: ContentBlock,
+  delta: Record<string, unknown>,
 ): Decoded<ClaudeCodecResult> => {
-  const type = readString(raw.type, "type");
-  if (!type.ok) return type;
+  const text = (name: string): Decoded<string> =>
+    readString(delta[name], `delta.${name}`);
+  return andThen(text("type"), (type) => {
+    const mismatch = invalidTransition(
+      `Delta ${type} does not match content block ${index}.`,
+    );
+    if (block.tag === "unknown") return step(state, []);
+    switch (type) {
+      case "text_delta":
+        return block.tag !== "text"
+          ? mismatch
+          : andThen(text("text"), (more) =>
+            putBlock(state, index, { ...block, text: block.text + more }, [
+              { tag: "text", content: more },
+            ]));
+      case "input_json_delta":
+        return block.tag !== "tool"
+          ? mismatch
+          : andThen(text("partial_json"), (more) =>
+            putBlock(state, index, { ...block, json: block.json + more }, []));
+      case "thinking_delta":
+        return block.tag !== "thinking"
+          ? mismatch
+          : andThen(text("thinking"), (more) =>
+            putBlock(
+              state,
+              index,
+              { ...block, thinking: block.thinking + more },
+              [],
+            ));
+      case "signature_delta":
+        return block.tag !== "thinking"
+          ? mismatch
+          : andThen(text("signature"), (more) =>
+            putBlock(
+              state,
+              index,
+              { ...block, signature: block.signature + more },
+              [],
+            ));
+      // The API can add delta types.
+      default:
+        return step(state, []);
+    }
+  });
+};
+
+const stopBlock = (
+  state: ClaudeCodecState,
+  index: number,
+  block: ContentBlock,
+): Ok<ClaudeCodecResult> => {
+  const blocks = replaceBlock(state.blocks, index);
+  const call = block.tag === "tool" ? parseToolCall(block) : undefined;
+  // The API can cut a reply inside the arguments. The stop reason, which comes
+  // later, tells whether it did.
+  if (call && !call.ok) {
+    return step({ ...state, blocks: blocks, invalidCall: call }, []);
+  }
+  const sent = sentBlock(block, call?.value);
+  return step({
+    ...state,
+    blocks: blocks,
+    content: sent ? [...state.content, [index, sent]] : state.content,
+  }, call ? [{ tag: "tool_call", call: call.value }] : []);
+};
+
+const stopMessage = (state: ClaudeCodecState): Decoded<ClaudeCodecResult> => {
+  if (state.blocks.size > 0) {
+    return invalidTransition("message_stop preceded content_block_stop.");
+  }
+  if (state.invalidCall && !state.stop) return state.invalidCall;
+  const content = state.content.toSorted((a, b) => a[0] - b[0])
+    .map((entry) => entry[1]);
+  // The API accepts a reply with thinking only as it sent it.
+  const thought = content.some((block) =>
+    block.type === "thinking" || block.type === "redacted_thinking"
+  );
+  const done: StreamEvent = thought
+    ? { tag: "done", native: { provider: "anthropic", content: content } }
+    : { tag: "done" };
+  return step(
+    { ...state, phase: "stopped" },
+    [state.stop ? { ...done, stop: state.stop } : done],
+  );
+};
+
+/** The events that are legal only after message_start. */
+const STREAMING_EVENTS: readonly string[] = [
+  "content_block_start",
+  "content_block_delta",
+  "content_block_stop",
+  "message_delta",
+  "message_stop",
+];
+
+const transition = (
+  state: ClaudeCodecState,
+  type: string,
+  raw: Record<string, unknown>,
+): Decoded<ClaudeCodecResult> => {
   if (state.phase === "stopped") {
     return invalidTransition("An event followed message_stop.");
   }
-
-  switch (type.value) {
-    case "message_start": {
-      if (state.phase !== "awaiting_message") {
-        return invalidTransition("message_start was repeated.");
-      }
-      const message = readRecord(raw.message, "message");
-      if (!message.ok) return message;
-      return step({ ...state, phase: "streaming" }, []);
-    }
-
-    case "ping":
-      return step(state, []);
-
-    case "error": {
-      const error = readRecord(raw.error, "error");
-      if (!error.ok) return error;
-      const errorType = readString(error.value.type, "error.type");
-      if (!errorType.ok) return errorType;
-      return {
-        ok: false,
-        error: {
-          code: "api_error",
-          message: `Anthropic reported an error: ${errorType.value}.`,
-          errorType: errorType.value,
-        },
-      };
-    }
-
-    case "content_block_start": {
-      if (state.phase !== "streaming") {
-        return invalidTransition("content_block_start preceded message_start.");
-      }
-      const at = readIndex(raw.index);
-      if (!at.ok) return at;
-      const index = at.value;
-      if (state.blocks.has(index)) {
-        return invalidTransition(`Content block ${index} was already started.`);
-      }
-      const content = readRecord(raw.content_block, "content_block");
-      if (!content.ok) return content;
-      const start = content.value;
-      const blockType = readString(start.type, "content_block.type");
-      if (!blockType.ok) return blockType;
-      if (blockType.value === "text") {
-        const text = readString(start.text, "content_block.text");
-        if (!text.ok) return text;
-        return putBlock(
-          state,
-          index,
-          { tag: "text", start: start, text: text.value },
-          text.value === "" ? [] : [{ tag: "text", content: text.value }],
+  if (STREAMING_EVENTS.includes(type) && state.phase !== "streaming") {
+    return invalidTransition(`${type} preceded message_start.`);
+  }
+  switch (type) {
+    case "message_start":
+      return state.phase === "streaming"
+        ? invalidTransition("message_start was repeated.")
+        : andThen(
+          readRecord(raw.message, "message"),
+          () => step({ ...state, phase: "streaming" }, []),
         );
-      }
-      if (blockType.value === "tool_use") {
-        const id = readString(start.id, "content_block.id");
-        if (!id.ok) return id;
-        const name = readString(start.name, "content_block.name");
-        if (!name.ok) return name;
-        const input = readRecord(start.input, "content_block.input");
-        if (!input.ok) return input;
-        return putBlock(state, index, {
-          tag: "tool",
-          start: start,
-          id: id.value,
-          name: name.value,
-          initialInput: input.value,
-          jsonChunks: [],
-        }, []);
-      }
-      const block = openBlock(blockType.value, start);
-      return block.ok ? putBlock(state, index, block.value, []) : block;
-    }
-
-    case "content_block_delta": {
-      if (state.phase !== "streaming") {
-        return invalidTransition("content_block_delta preceded message_start.");
-      }
-      const at = readIndex(raw.index);
-      if (!at.ok) return at;
-      const index = at.value;
-      const block = state.blocks.get(index);
-      if (!block) {
-        return invalidTransition(`Content block ${index} was not started.`);
-      }
-      const delta = readRecord(raw.delta, "delta");
-      if (!delta.ok) return delta;
-      const typed = readString(delta.value.type, "delta.type");
-      if (!typed.ok) return typed;
-      const deltaType = typed.value;
-      if (block.tag === "unknown") return step(state, []);
-      if (block.tag === "text" && deltaType === "text_delta") {
-        const text = readString(delta.value.text, "delta.text");
-        if (!text.ok) return text;
-        return putBlock(
-          state,
-          index,
-          { ...block, text: block.text + text.value },
-          [{ tag: "text", content: text.value }],
-        );
-      }
-      if (block.tag === "tool" && deltaType === "input_json_delta") {
-        const json = readString(delta.value.partial_json, "delta.partial_json");
-        if (!json.ok) return json;
-        return putBlock(
-          state,
-          index,
-          { ...block, jsonChunks: [...block.jsonChunks, json.value] },
-          [],
-        );
-      }
-      if (block.tag === "thinking" && deltaType === "thinking_delta") {
-        const thinking = readString(delta.value.thinking, "delta.thinking");
-        if (!thinking.ok) return thinking;
-        return putBlock(
-          state,
-          index,
-          { ...block, thinking: block.thinking + thinking.value },
-          [],
-        );
-      }
-      if (block.tag === "thinking" && deltaType === "signature_delta") {
-        const signature = readString(delta.value.signature, "delta.signature");
-        if (!signature.ok) return signature;
-        return putBlock(
-          state,
-          index,
-          { ...block, signature: block.signature + signature.value },
-          [],
-        );
-      }
-      if (!KNOWN_DELTA_TYPES.includes(deltaType)) return step(state, []);
-      return invalidTransition(
-        `Delta ${deltaType} does not match content block ${index}.`,
+    case "error":
+      return andThen(
+        readRecord(raw.error, "error"),
+        (error) =>
+          andThen(readString(error.type, "error.type"), (errorType) => ({
+            ok: false,
+            error: {
+              code: "api_error",
+              message: `Anthropic reported an error: ${errorType}.`,
+              errorType: errorType,
+            },
+          })),
       );
-    }
-
-    case "content_block_stop": {
-      if (state.phase !== "streaming") {
-        return invalidTransition("content_block_stop preceded message_start.");
-      }
-      const at = readIndex(raw.index);
-      if (!at.ok) return at;
-      const index = at.value;
-      const block = state.blocks.get(index);
-      if (!block) {
-        return invalidTransition(`Content block ${index} was not started.`);
-      }
-      const call = block.tag === "tool" ? parseToolCall(block) : undefined;
-      if (call && !call.ok) {
-        // The API can cut a reply inside the arguments. The stop reason, which
-        // comes later, tells whether it did.
-        return step({
-          ...state,
-          blocks: replaceBlock(state.blocks, index),
-          invalidCall: call,
-        }, []);
-      }
-      const sent = sentBlock(block, call?.value);
-      return step({
-        ...state,
-        blocks: replaceBlock(state.blocks, index),
-        content: sent ? [...state.content, [index, sent]] : state.content,
-      }, call ? [{ tag: "tool_call", call: call.value }] : []);
-    }
-
-    case "message_delta": {
-      if (state.phase !== "streaming") {
-        return invalidTransition("message_delta preceded message_start.");
-      }
-      const delta = readRecord(raw.delta, "delta");
-      if (!delta.ok) return delta;
-      const given = delta.value.stop_reason;
-      if (given === undefined || given === null) return step(state, []);
-      const reason = readString(given, "delta.stop_reason");
-      if (!reason.ok) return reason;
-      return step({ ...state, stop: stopOf(reason.value) }, []);
-    }
-
-    case "message_stop": {
-      if (state.phase !== "streaming") {
-        return invalidTransition("message_stop preceded message_start.");
-      }
-      if (state.blocks.size > 0) {
-        return invalidTransition("message_stop preceded content_block_stop.");
-      }
-      if (state.invalidCall && !state.stop) return state.invalidCall;
-      const content = state.content.toSorted((a, b) => a[0] - b[0])
-        .map((entry) => entry[1]);
-      // The API accepts a reply with thinking only as it sent it.
-      const thought = content.some((block) =>
-        block.type === "thinking" || block.type === "redacted_thinking"
+    case "content_block_start":
+      return startBlock(state, raw);
+    case "content_block_delta":
+      return andThen(
+        openBlockAt(state, raw),
+        ([index, block]) =>
+          andThen(
+            readRecord(raw.delta, "delta"),
+            (delta) => extendBlock(state, index, block, delta),
+          ),
       );
-      const done: StreamEvent = thought
-        ? { tag: "done", native: { provider: "anthropic", content: content } }
-        : { tag: "done" };
-      return step(
-        { ...state, phase: "stopped" },
-        [state.stop ? { ...done, stop: state.stop } : done],
+    case "content_block_stop":
+      return andThen(
+        openBlockAt(state, raw),
+        ([index, block]) => stopBlock(state, index, block),
       );
-    }
-
-    // The API can add event types.
+    case "message_delta":
+      return andThen(
+        readRecord(raw.delta, "delta"),
+        (delta) =>
+          delta.stop_reason === undefined || delta.stop_reason === null
+            ? step(state, [])
+            : andThen(
+              readString(delta.stop_reason, "delta.stop_reason"),
+              (reason) => step({ ...state, stop: stopOf(reason) }, []),
+            ),
+      );
+    case "message_stop":
+      return stopMessage(state);
+    // A ping has no effect, and the API can add event types.
     default:
       return step(state, []);
   }
@@ -467,10 +477,16 @@ const consumeLine = (
     state.dataLines.join("\n"),
     failure("malformed_sse", "SSE data is not valid JSON."),
   );
-  if (!parsed.ok) return parsed;
-  const event = readRecord(parsed.value, "event");
-  if (!event.ok) return event;
-  return consumeEvent({ ...state, dataLines: [] }, event.value);
+  return andThen(
+    parsed,
+    (json) =>
+      andThen(
+        readRecord(json, "event"),
+        (raw) =>
+          andThen(readString(raw.type, "type"), (type) =>
+            transition({ ...state, dataLines: [] }, type, raw)),
+      ),
+  );
 };
 
 const splitLines = (
