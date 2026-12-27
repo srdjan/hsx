@@ -13,6 +13,7 @@
  */
 
 import type { Renderable } from "./jsx-runtime.ts";
+import { reportFailure } from "./report-failure.ts";
 import { isNullBodyStatus, render as renderResponse } from "./render.ts";
 import {
   type EventName,
@@ -211,10 +212,6 @@ export type HsxComponent<
    */
   handle(req: Request): Promise<Response>;
 
-  /**
-   * Match a pathname against this component's route.
-   * Returns extracted params if matched, null otherwise.
-   */
   /** The raw render component for testing or composition. */
   Component: (props: Props) => Renderable;
 
@@ -267,16 +264,6 @@ function assertAgentName(name: string): void {
         "/^[A-Za-z0-9_-]{1,64}$/.",
     );
   }
-}
-
-function reportFailure(
-  reporter: HsxErrorReporter | undefined,
-  cause: unknown,
-): void {
-  if (!reporter) return;
-  try {
-    void Promise.resolve(reporter(cause)).catch(() => {});
-  } catch { /* reporters cannot change public behavior */ }
 }
 
 const methodNotAllowed = (methods: readonly HttpMethod[]): Response =>
@@ -373,7 +360,7 @@ export function hsxComponent<
       return renderResponse(rendered, { status, headers });
     } catch (error) {
       if (error instanceof HsxHttpError) {
-        reportFailure(reportError, error.cause ?? error);
+        if (reportError) reportFailure(reportError, error.cause ?? error);
         return responseFromHsxHttpError(error);
       }
 

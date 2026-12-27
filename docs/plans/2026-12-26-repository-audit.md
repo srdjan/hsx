@@ -273,9 +273,8 @@ Read. Effort S, risk LOW. `hsx-genui/components.tsx:381-384`.
 **A14 (fixed in `b0522bb`, `70e920a`, `f5c7d28`, and `4e342cf`). Smaller
 items.** Scout. Effort S each. There is no retry for 429 or 529. `toRequest()`
 sends an array as one JSON string. A JSON body to the send route returns 500.
-The error reporter helper exists in seven copies. Five copies of the reporter
-helper remain: two in `hsx`, and one each in `hsx-genui`, `hsx-agent`, and
-`hsx-mcp`.
+The error reporter helper exists in seven copies. Four copies of the reporter
+helper remain: one each in `hsx`, `hsx-genui`, `hsx-agent`, and `hsx-mcp`.
 
 ## Widgets, lens, and examples
 

@@ -391,38 +391,23 @@ export function normalizeFormProps(
   ctx: RenderContext,
 ): Props {
   // Reject multiple HTTP verbs on a single form
-  let verbCount = 0;
-  const verbs: string[] = [];
-  for (const verb of HTTP_VERBS) {
-    if (props[verb] !== undefined) {
-      verbCount++;
-      verbs.push(verb);
-    }
-  }
-  if (verbCount > 1) {
+  const verbs = HTTP_VERBS.filter((verb) => props[verb] !== undefined);
+  if (verbs.length > 1) {
     throw new Error(
       `<form> cannot have multiple HTTP verb attributes. ` +
         `Found: ${verbs.join(", ")}. Use only one verb per form.`,
     );
   }
 
-  let next = baseNormalize(props, ctx);
+  const next = baseNormalize(props, ctx);
 
-  // Form-specific: normalize action/method for non-HTMX fallback
-  // This may require a copy even if baseNormalize didn't copy
-  if (next.action == null) {
-    const postUrl = next["hx-post"];
-    const getUrl = next["hx-get"];
-    if (postUrl || getUrl) {
-      // Need to copy if we haven't already
-      if (next === props) {
-        next = { ...props };
-      }
-      next.action = postUrl ?? getUrl;
-      if (next.method == null) {
-        next.method = postUrl ? "post" : "get";
-      }
-    }
+  // Without JavaScript, the form still sends its request. An hx-* verb is
+  // present only on the copy that baseNormalize made.
+  const postUrl = next["hx-post"];
+  const url = postUrl ?? next["hx-get"];
+  if (next.action == null && url) {
+    next.action = url;
+    if (next.method == null) next.method = postUrl ? "post" : "get";
   }
 
   return next;
@@ -438,11 +423,6 @@ export function normalizeAnchorProps(
 
   // Check if we need anchor-specific normalization
   const needsAnchorNorm = behavior !== undefined || hasRouteHref;
-
-  // Fast path: no HSX attrs and no anchor-specific attrs
-  if (!needsHsxNormalization(props) && !needsAnchorNorm) {
-    return props;
-  }
 
   // Get base normalization (may or may not copy)
   let next = baseNormalize(props, ctx);

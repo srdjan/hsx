@@ -77,10 +77,7 @@ export function createAgentRegistry(
     resolve(name: string, args: unknown): AgentToolResolution {
       const registered = byName.get(name);
       if (!registered) return { tag: "unknown_tool", name };
-      if (
-        args === null || typeof args !== "object" || Array.isArray(args) ||
-        !registered.validate(args)
-      ) {
+      if (!registered.validate(args)) {
         return { tag: "invalid_arguments", name };
       }
       return {

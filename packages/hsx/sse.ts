@@ -8,6 +8,7 @@
  * @module sse
  */
 
+import { reportFailure } from "./report-failure.ts";
 import type { Renderable } from "./jsx-runtime.ts";
 import { renderHtml, type RenderHtmlOptions } from "./render.ts";
 
@@ -44,15 +45,6 @@ function assertEventName(event: string): void {
 
 const TEXT_ENCODER = new TextEncoder();
 const PUBLIC_STREAM_ERROR = "Stream failed.";
-
-function reportFailure(
-  reporter: NonNullable<SSEOptions["reportError"]>,
-  cause: unknown,
-): void {
-  try {
-    void Promise.resolve(reporter(cause)).catch(() => {});
-  } catch { /* reporting cannot change stream behavior */ }
-}
 
 /**
  * Terminal frame name. A browser `EventSource` reconnects whenever the server

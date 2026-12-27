@@ -195,17 +195,15 @@ export function createCatalog(
     widgetMap.set(widget.tag, widget);
   }
 
-  const frozenMap: ReadonlyMap<string, ErasedGenUIWidget> = widgetMap;
-
   return {
-    widgets: frozenMap,
+    widgets: widgetMap,
 
     toTools(): ReadonlyArray<ToolDefinition> {
-      return [...frozenMap.values()].map(widgetToToolDefinition);
+      return [...widgetMap.values()].map(widgetToToolDefinition);
     },
 
     render(tag: string, rawProps: unknown): Result<string, GenUIError> {
-      const widget = frozenMap.get(tag);
+      const widget = widgetMap.get(tag);
       if (!widget) {
         return fail({ tag: "unknown_widget", widgetTag: tag });
       }
@@ -213,7 +211,7 @@ export function createCatalog(
     },
 
     guidelines(): string {
-      return generateGuidelines(frozenMap, options.designSystem);
+      return generateGuidelines(widgetMap, options.designSystem);
     },
   };
 }

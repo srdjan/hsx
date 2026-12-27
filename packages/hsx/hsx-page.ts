@@ -161,14 +161,10 @@ function childrenOf(node: VNode): Renderable[] {
   return Array.isArray(c) ? c : [c];
 }
 
-function pathString(
+const pathString = (
   ancestors: ReadonlyArray<string>,
-  current?: string,
-): string {
-  const parts = [...ancestors];
-  if (current) parts.push(current);
-  return parts.length ? parts.join(" > ") : "<root>";
-}
+  current: string,
+): string => [...ancestors, current].join(" > ");
 
 function assertHtmlSkeleton(root: VNode): void {
   if (root.type !== "html") {
