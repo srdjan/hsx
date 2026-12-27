@@ -1,4 +1,9 @@
-import type { PageRenderable, Renderable, VNode } from "./jsx-runtime.ts";
+import type {
+  ComponentType,
+  JsxProps,
+  PageRenderable,
+  Renderable,
+} from "./jsx-runtime.ts";
 import { Fragment, isPageRenderable, isVNode } from "./jsx-runtime.ts";
 import {
   normalizeAnchorProps,
@@ -7,6 +12,7 @@ import {
   type Props,
   type RenderContext,
 } from "./hsx-normalize.ts";
+import { isObject } from "./is-object.ts";
 
 const VOID_ELEMENTS = new Set([
   "area",
@@ -103,7 +109,7 @@ function camelToKebab(m: string): string {
   return "-" + m.toLowerCase();
 }
 
-function styleObjectToCss(style: Record<string, string | number>): string {
+function styleObjectToCss(style: Props): string {
   let result = "";
   for (const k of Object.keys(style)) {
     const v = style[k];
@@ -155,13 +161,8 @@ function propsToAttrs(props: Props): string {
       continue;
     }
 
-    if (
-      key === "style" && value && typeof value === "object" &&
-      !Array.isArray(value)
-    ) {
-      result += ` style="${
-        escapeHtml(styleObjectToCss(value as Record<string, string | number>))
-      }"`;
+    if (key === "style" && isObject(value) && !Array.isArray(value)) {
+      result += ` style="${escapeHtml(styleObjectToCss(value))}"`;
       continue;
     }
 
@@ -237,18 +238,20 @@ function normalizeProps(tag: string, props: Props, ctx: RenderContext): Props {
 /**
  * Render a function component (including Fragment).
  */
-function renderComponent(node: VNode, ctx: RenderContext): string {
+function renderComponent(
+  component: ComponentType,
+  props: JsxProps,
+  ctx: RenderContext,
+): string {
   ctx.depth++;
   try {
-    if (node.type === Fragment) {
-      return renderNode(node.props.children, ctx);
+    if (component === Fragment) {
+      return renderNode(props.children, ctx);
     }
-    const component = node.type as (props: unknown) => Renderable;
-    const rendered = component(node.props);
+    const rendered = component(props);
 
     if (rendered instanceof Promise) {
-      const name = (component as { name?: string }).name ||
-        "(anonymous component)";
+      const name = component.name || "(anonymous component)";
       throw new Error(
         `Async components are not supported in SSR rendering. ` +
           `Component "${name}" returned a Promise. ` +
@@ -266,7 +269,7 @@ function renderComponent(node: VNode, ctx: RenderContext): string {
  * Render raw text content (for script/style elements) without HTML escaping.
  * Only accepts string/number children - other types are ignored.
  */
-function renderRawText(node: Renderable): string {
+function renderRawText(node: unknown): string {
   if (node === null || node === undefined || typeof node === "boolean") {
     return "";
   }
@@ -285,10 +288,11 @@ function renderRawText(node: Renderable): string {
 /**
  * Render a native HTML element.
  */
-function renderElement(node: VNode, ctx: RenderContext): string {
-  const tag = node.type as string;
-  const rawProps = (node.props ?? {}) as Props;
-
+function renderElement(
+  tag: string,
+  rawProps: Props,
+  ctx: RenderContext,
+): string {
   if (!ELEMENT_NAME_RE.test(tag)) {
     return fail(`Invalid HTML element name: "${tag}"`);
   }
@@ -298,7 +302,7 @@ function renderElement(node: VNode, ctx: RenderContext): string {
 
   // Validation callback (used by hsxPage to validate during render)
   if (ctx.onElement) {
-    ctx.onElement(tag, rawProps as Record<string, unknown>, ctx.ancestors);
+    ctx.onElement(tag, rawProps, ctx.ancestors);
   }
 
   let props = normalizeProps(tag, rawProps, ctx);
@@ -308,7 +312,7 @@ function renderElement(node: VNode, ctx: RenderContext): string {
     props = { ...rest, children: value };
   }
   const attrs = propsToAttrs(props);
-  const children = props.children as Renderable;
+  const children = props.children;
 
   // Void elements have no children or closing tag
   if (VOID_ELEMENTS.has(tag)) {
@@ -382,7 +386,7 @@ function renderPage(page: PageRenderable, ctx: RenderContext): string {
 /**
  * Render a node (element, component, or primitive) to an HTML string.
  */
-function renderNode(node: Renderable, ctx: RenderContext): string {
+function renderNode(node: unknown, ctx: RenderContext): string {
   enforceLimits(ctx);
 
   // Primitives: null, undefined, boolean render as empty
@@ -416,11 +420,11 @@ function renderNode(node: Renderable, ctx: RenderContext): string {
 
   // Function components
   if (typeof node.type === "function") {
-    return renderComponent(node, ctx);
+    return renderComponent(node.type, node.props, ctx);
   }
 
   // Native HTML elements
-  return renderElement(node, ctx);
+  return renderElement(node.type, node.props ?? {}, ctx);
 }
 
 /**

@@ -3,6 +3,8 @@
  * @module hsx-types
  */
 
+import { isObject } from "./is-object.ts";
+
 type SegmentParam<Segment extends string> = Segment extends `:${infer Name}`
   ? Name extends "" ? never : Name
   : never;
@@ -97,9 +99,7 @@ function bindPath(
   names: readonly string[],
   raw: unknown,
 ): string {
-  const params = raw !== null && typeof raw === "object"
-    ? raw as Record<string, unknown>
-    : {};
+  const params: Record<string, unknown> = isObject(raw) ? raw : {};
   const keys = Object.keys(params);
   const missing = names.filter((name) => !Object.hasOwn(params, name));
   const extra = keys.filter((name) => !names.includes(name));
@@ -158,7 +158,7 @@ export function route<Path extends string>(path: Path): Route<Path> {
 export type Id<Name extends string> = `#${Name}` & { readonly __idBrand: Name };
 
 export function id<Name extends string>(name: Name): Id<Name> {
-  return (`#${name}` as unknown) as Id<Name>;
+  return `#${name}` as Id<Name>;
 }
 
 const isBareNameOf = <Name extends string>(

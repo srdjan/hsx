@@ -156,7 +156,7 @@ const ALLOWED_TAGS = new Set<string>([
 ]);
 
 function childrenOf(node: VNode): Renderable[] {
-  const c = (node.props as Record<string, unknown>).children as Renderable;
+  const c = node.props.children;
   if (c === null || c === undefined || c === false || c === true) return [];
   return Array.isArray(c) ? c : [c];
 }
@@ -254,9 +254,8 @@ function hasHtmxConfig(node: Renderable): boolean {
   if (Array.isArray(node)) return node.some(hasHtmxConfig);
   if (!isVNode(node)) return false;
   if (node.type === HtmxConfig) return true;
-  const props = node.props as Record<string, unknown>;
-  if (node.type === "meta" && props.name === HTMX_CONFIG_META) return true;
-  return hasHtmxConfig(props.children as Renderable);
+  if (node.type === "meta" && node.props.name === HTMX_CONFIG_META) return true;
+  return hasHtmxConfig(node.props.children);
 }
 
 /**
@@ -269,15 +268,15 @@ function hasHtmxConfig(node: Renderable): boolean {
  */
 function withHtmxConfig(root: VNode): VNode {
   const kids = childrenOf(root);
-  const head = kids.find((k) => isVNode(k) && k.type === "head");
+  const head = kids.filter(isVNode).find((k) => k.type === "head");
   if (!head || hasHtmxConfig(head)) return root;
 
   const newHead = jsx("head", {
-    ...(head as VNode).props,
+    ...head.props,
     // Appended, not prepended: HTMX reads the FIRST htmx-config meta in
     // document order, so a config this cannot detect - one a child component
     // renders - still wins over the default.
-    children: [...childrenOf(head as VNode), HtmxConfig()],
+    children: [...childrenOf(head), HtmxConfig()],
   });
   return jsx(root.type, {
     ...root.props,

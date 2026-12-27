@@ -2,26 +2,16 @@
 
 import type { Message, ToolCall } from "./provider.ts";
 
-declare const conversationIdBrand: unique symbol;
-declare const turnIdBrand: unique symbol;
-
 export type ConversationId = string & {
-  readonly [conversationIdBrand]: "ConversationId";
+  readonly __conversationIdBrand: unique symbol;
 };
-export type TurnId = string & { readonly [turnIdBrand]: "TurnId" };
+export type TurnId = string & { readonly __turnIdBrand: unique symbol };
 
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._~-]{0,127}$/;
 
-const asId = <Id extends string>(value: string, label: string): Id => {
-  if (!ID_PATTERN.test(value)) throw new TypeError(`Invalid ${label}.`);
-  return value as Id;
+const invalidId = (label: string): never => {
+  throw new TypeError(`Invalid ${label}.`);
 };
-
-export const asConversationId = (value: string): ConversationId =>
-  asId<ConversationId>(value, "conversation ID");
-
-export const asTurnId = (value: string): TurnId =>
-  asId<TurnId>(value, "turn ID");
 
 export const parseConversationId = (
   value: string,
@@ -30,6 +20,12 @@ export const parseConversationId = (
 
 export const parseTurnId = (value: string): TurnId | undefined =>
   ID_PATTERN.test(value) ? value as TurnId : undefined;
+
+export const asConversationId = (value: string): ConversationId =>
+  parseConversationId(value) ?? invalidId("conversation ID");
+
+export const asTurnId = (value: string): TurnId =>
+  parseTurnId(value) ?? invalidId("turn ID");
 
 export type TurnState =
   | { readonly tag: "pending" }

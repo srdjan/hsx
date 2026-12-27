@@ -21,7 +21,7 @@ export type AgentRegistry = {
 
 type RegisteredAgentTool = {
   readonly component: AgentComponent;
-  readonly validate: ValidateFunction;
+  readonly validate: ValidateFunction<Record<string, unknown>>;
 };
 
 /** Discover, compile, and index every agent-callable component once. */
@@ -45,9 +45,9 @@ export function createAgentRegistry(
     if (byName.has(agent.name)) {
       throw new Error(`Duplicate agent tool name: ${agent.name}`);
     }
-    let validate: ValidateFunction;
+    let validate: RegisteredAgentTool["validate"];
     try {
-      validate = ajv.compile(agent.schema);
+      validate = ajv.compile<Record<string, unknown>>(agent.schema);
     } catch (cause) {
       throw new TypeError(`Invalid schema for agent tool ${agent.name}`, {
         cause,
@@ -85,7 +85,7 @@ export function createAgentRegistry(
       }
       return {
         tag: "ready",
-        args: args as Record<string, unknown>,
+        args: args,
         component: registered.component,
       };
     },

@@ -1,4 +1,4 @@
-import type { BoundRoute, Urlish } from "./hsx-types.ts";
+import type { BoundRoute } from "./hsx-types.ts";
 
 export interface RenderContext {
   depth: number;
@@ -411,8 +411,8 @@ export function normalizeFormProps(
   // Form-specific: normalize action/method for non-HTMX fallback
   // This may require a copy even if baseNormalize didn't copy
   if (next.action == null) {
-    const postUrl = next["hx-post"] as string | undefined;
-    const getUrl = next["hx-get"] as string | undefined;
+    const postUrl = next["hx-post"];
+    const getUrl = next["hx-get"];
     if (postUrl || getUrl) {
       // Need to copy if we haven't already
       if (next === props) {
@@ -432,8 +432,8 @@ export function normalizeAnchorProps(
   props: Props,
   ctx: RenderContext,
 ): Props {
-  const behavior = props.behavior as string | undefined;
-  const href = props.href as Urlish | undefined;
+  const behavior = props.behavior;
+  const href = props.href;
   const hasRouteHref = href !== undefined && typeof href !== "string";
 
   // Check if we need anchor-specific normalization
