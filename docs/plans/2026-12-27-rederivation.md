@@ -1,6 +1,31 @@
 # Rederivation plan: 2026-12-27
 
-Status: proposal. No phase of this plan is applied to the repository.
+Status: phases 0, 1, 2, and 4 are complete on local `main`. They are not
+released. Phase 3 waits for the next breaking hsx-genui version, and the owner
+approved that delay on 2026-12-27.
+
+| Phase                            | Commit    | Result                                               |
+| -------------------------------- | --------- | ---------------------------------------------------- |
+| 0: tests for the gaps            | `d45e9aa` | 5 new tests, and new rows in 5 existing tests        |
+| 1: M3, the small cleanups        | `0cb0343` | 1,307 branches                                       |
+| 2: M1, the decoder               | `798427b` | 1,241 branches, and complexity 12 in place of 66     |
+| 3: M2, the shared turn loop      | waits     | `2-turn-projection.patch` still applies              |
+| 4: D1, D2, and D3                | `f6690b4` | 3 fixes, each with a test that failed before the fix |
+| Section 7, item 1: the benchmark | `b21140b` | The owner decided to delete it                       |
+
+After phase 4, the source has 7,526 lines, 1,241 branches, and 979 lint
+findings. The gate runs 532 unit tests and 27 browser tests.
+
+Two parts of the plan were wrong or incomplete:
+
+- **M1, speed.** A fourth run gave 10.9 to 3.4 ms for 4,000 tool deltas. The
+  gain thus depends on the load of the computer: between 3 and 17 times in four
+  runs.
+- **Section 4, item 3.** A handler that ends without a terminal event now has a
+  test. The forced condition in line 206 still survives, because the caller sees
+  the same failure.
+
+The rest of this file is the plan as it was written.
 
 All line numbers and measurements refer to commit `bf49e95`, unless the text
 names a different commit. The patches, scripts, and raw results are in
