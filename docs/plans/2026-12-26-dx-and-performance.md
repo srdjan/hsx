@@ -1,6 +1,26 @@
 # Developer Experience and Performance Proposal
 
-Status: proposal. No unit is approved or started.
+Status: all six units are committed on local `main`. None is released.
+
+| Unit | Commit    | Result                                                            |
+| ---- | --------- | ----------------------------------------------------------------- |
+| U1   | `f4f7d84` | `hsxComponent()` and `renderSSE()` log unexpected failures        |
+| U2   | `9c798e3` | 11 examples and the quick start use `serveComponents()`           |
+| U3   | `eb0d1bf` | A second page load transfers 300 B for each file                  |
+| U4   | `dbe26e9` | HTMX arrives as 13 KB with Brotli, down from 104 KB               |
+| U5   | `3ac5ef9` | 1000 HTMX rows render in 1.9 ms, down from 3.4 ms                 |
+| U6   | `fa846b1` | A misspelled attribute is a type error. This is a breaking change |
+
+Two parts of the proposal were wrong or incomplete:
+
+- **U6.** Many element types did not declare the HSX attributes, although the
+  renderer accepts them on each element. The types now declare them everywhere.
+- **U1.** `hsx-genui`, `hsx-agent`, and `hsx-mcp` still write nothing without
+  `reportError`. The Light FP baseline does not permit a `console` call in
+  `handler.ts`, `app-agent.ts`, and `protocol.ts`. A higher count needs
+  approval.
+
+The rest of this file is the proposal as it was written.
 
 Measured on 2026-12-26 at commit `af25d81`, with Deno 2.9.10 on an Apple M5 Max.
 The scripts and the prototype patch are local, in
