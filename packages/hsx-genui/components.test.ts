@@ -850,6 +850,27 @@ Deno.test("hidden conversation field is reusable by custom forms", () => {
 
 // The body arrives as a stream with a false Content-Length, so only the bytes
 // that are read can bound it.
+Deno.test("send answers 400 for a body that is not form data", async () => {
+  const routes = createGenUIRoutes({
+    handler: completeHandler(),
+    repository: createRepository(),
+  });
+  const status = async (contentType: string, body: string): Promise<number> => {
+    const response = await routes.send.handle(
+      new Request("http://localhost/genui/send", {
+        method: "POST",
+        headers: { "content-type": contentType },
+        body,
+      }),
+    );
+    await response.text();
+    return response.status;
+  };
+
+  assertEquals(await status("application/json", '{"message":"hello"}'), 400);
+  assertEquals(await status("multipart/form-data; boundary=x", "cut"), 400);
+});
+
 Deno.test("send answers 413 above the body limit and starts no turn", async () => {
   let turns = 0;
   const routes = createGenUIRoutes({

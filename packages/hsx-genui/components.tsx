@@ -336,6 +336,15 @@ const originAllowed = (
     new URL(origin).host === target.host;
 };
 
+const readForm = async (request: Request): Promise<FormData> => {
+  try {
+    return await request.formData();
+  } catch (cause) {
+    if (cause instanceof HsxHttpError) throw cause;
+    throw new HsxHttpError(400, "Send the message as form data.", { cause });
+  }
+};
+
 const parseCursor = (request: Request, turnId: TurnId): number | undefined => {
   const value = request.headers.get("last-event-id");
   if (value === null || value === "") return 0;
@@ -477,7 +486,7 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
       if (options.owner && caller === undefined) {
         throw new HsxHttpError(401, "Authentication is required.");
       }
-      const form = await limitBody(request, maxBodyBytes).formData();
+      const form = await readForm(limitBody(request, maxBodyBytes));
       const rawMessage = form.get("message");
       const message = typeof rawMessage === "string" ? rawMessage.trim() : "";
       if (message === "") throw new HsxHttpError(400, "Message is required.");
