@@ -223,6 +223,26 @@ Deno.test("two sends retain one conversation and render one placeholder per turn
   assertEquals(conversation?.turns.length, 2);
 });
 
+Deno.test("send tells the user when the earlier conversation has ended", async () => {
+  const notice = "The earlier conversation has ended. This is a new one.";
+  const routes = createGenUIRoutes({
+    handler: completeHandler(),
+    repository: createRepository(),
+  });
+
+  const first = await send(routes.send, "one");
+  const second = await send(
+    routes.send,
+    "two",
+    streamIds(first.html).conversationId,
+  );
+  const expired = await send(routes.send, "three", "conversation-expired");
+
+  assertEquals(first.html.includes(notice), false);
+  assertEquals(second.html.includes(notice), false);
+  assertStringIncludes(expired.html, notice);
+});
+
 Deno.test("queued turns execute even when no earlier stream is requested", async () => {
   const calls: string[] = [];
   const handler: GenUIHandler = {

@@ -103,6 +103,7 @@ const CHAT_STYLES = `
 .genui-input { flex:1; padding:.625rem .875rem; border:1px solid var(--border,#e5e7eb); border-radius:.5rem; }
 .genui-submit { padding:.625rem 1.25rem; border:0; border-radius:.5rem; background:var(--primary,#4f46e5); color:#fff; }
 .genui-user-message { align-self:flex-end; background:var(--primary,#4f46e5); color:#fff; padding:.5rem .875rem; border-radius:1rem 1rem .25rem 1rem; max-width:80%; }
+.genui-notice { color:var(--text-muted,#6b7280); text-align:center; }
 .genui-error { color:var(--color-error,#dc2626); }
 `;
 
@@ -501,11 +502,19 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
         message,
         conversationId: conversation.id,
         turnId: created.turn.id,
+        restarted: requestedId !== undefined && conversation !== existing,
       };
     },
-    render({ message, conversationId, turnId }): Renderable {
+    render({ message, conversationId, turnId, restarted }): Renderable {
       return (
         <div class="genui-turn" id={`genui-turn-${turnId}`}>
+          {restarted
+            ? (
+              <p class="genui-notice">
+                The earlier conversation has ended. This is a new one.
+              </p>
+            )
+            : null}
           <div class="genui-user-message">{message}</div>
           <div
             id={assistantPlaceholderId(turnId)}

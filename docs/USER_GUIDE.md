@@ -962,6 +962,12 @@ repository must store the `owner` argument of `createConversation` and return it
 as `Conversation.owner`. Without the `owner` option, the conversation ID alone
 gives access.
 
+The repository can delete an old conversation: the in-memory adapter keeps one
+for 30 minutes after its last change. The next message then starts a new
+conversation without the earlier messages. The chat shows "The earlier
+conversation has ended. This is a new one." above that message, in an element
+with the class `genui-notice`.
+
 Each frame of reply text appends only the new text to the element with the class
 `genui-text` of that turn. Style the reply through this class.
 
