@@ -21,6 +21,13 @@
   }
 
   [data-theme~="dark"] {
+    --primary-l: revert-layer;
+    --bg: revert-layer;
+    --surface: revert-layer;
+    --surface-raised: revert-layer;
+    --border-strong: revert-layer;
+    --text: revert-layer;
+    --text-muted: revert-layer;
     --gray-10: oklch(18% 0.01 var(--hue-primary));
     --gray-11: oklch(13% 0.008 var(--hue-primary));
     --gray-12: oklch(9% 0.006 var(--hue-primary));
@@ -30,6 +37,13 @@
 
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme]) {
+      --primary-l: revert-layer;
+      --bg: revert-layer;
+      --surface: revert-layer;
+      --surface-raised: revert-layer;
+      --border-strong: revert-layer;
+      --text: revert-layer;
+      --text-muted: revert-layer;
       --gray-10: oklch(18% 0.01 var(--hue-primary));
       --gray-11: oklch(13% 0.008 var(--hue-primary));
       --gray-12: oklch(9% 0.006 var(--hue-primary));
