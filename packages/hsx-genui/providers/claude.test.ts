@@ -540,6 +540,73 @@ Deno.test("claudeProvider aborts its request when the signal aborts", async () =
   clearTimeout(timer);
 });
 
+// Answers each request with the next status, and the last status from then on.
+const answering = (
+  statuses: ReadonlyArray<number>,
+  headers?: Record<string, string>,
+) => {
+  const state = { requests: 0 };
+  const provider = claudeProvider({
+    getEnv: () => "test-key",
+    fetch: () => {
+      const status = statuses[state.requests++] ?? statuses.at(-1);
+      return Promise.resolve(
+        status === 200
+          ? responseFromChunks([encode(fixture())])
+          : new Response("busy", { status, headers }),
+      );
+    },
+  });
+  const run = async (signal?: AbortSignal): Promise<string> => {
+    try {
+      const events: StreamEvent[] = [];
+      for await (const event of provider.stream([], [], signal)) {
+        events.push(event);
+      }
+      assertEquals(events, expected);
+      return "completed";
+    } catch (error) {
+      assertInstanceOf(error, ClaudeProviderError);
+      return `${error.code} ${error.status}`;
+    }
+  };
+  return { state, run };
+};
+
+Deno.test("claudeProvider tries a busy API again, at most two times", async () => {
+  const now = { "retry-after": "0" };
+  const recovers = answering([429, 529, 200], now);
+  assertEquals(await recovers.run(), "completed");
+  assertEquals(recovers.state.requests, 3);
+
+  const stays = answering([529], now);
+  assertEquals(await stays.run(), "http_failure 529");
+  assertEquals(stays.state.requests, 3);
+});
+
+Deno.test("claudeProvider fails at once for a long wait or another error", async () => {
+  const long = answering([429], { "retry-after": "31" });
+  assertEquals(await long.run(), "http_failure 429");
+  assertEquals(long.state.requests, 1);
+
+  const broken = answering([500], { "retry-after": "0" });
+  assertEquals(await broken.run(), "http_failure 500");
+  assertEquals(broken.state.requests, 1);
+});
+
+Deno.test("claudeProvider waits without a retry-after header, until the signal aborts", async () => {
+  const controller = new AbortController();
+  const busy = answering([429, 200]);
+  let settled = false;
+  const outcome = busy.run(controller.signal).finally(() => settled = true);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assertEquals(settled, false);
+
+  controller.abort();
+  assertEquals(await outcome, "transport_failure undefined");
+  assertEquals(busy.state.requests, 1);
+});
+
 Deno.test("claudeProvider ignores event, block, and delta types that it does not know", async () => {
   const delta = (index: number, value: Record<string, unknown>) =>
     frame({ type: "content_block_delta", index, delta: value });

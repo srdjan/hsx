@@ -122,6 +122,32 @@ const convertMessages = (
   return system ? { system, messages: converted } : { messages: converted };
 };
 
+const MAX_RETRIES = 2;
+const MAX_RETRY_AFTER_SECONDS = 30;
+
+/** The wait before the next attempt, or undefined when there must be none. */
+const retryDelayMs = (
+  response: Response,
+  retries: number,
+): number | undefined => {
+  const busy = response.status === 429 || response.status === 529;
+  if (!busy || retries >= MAX_RETRIES) return undefined;
+  const seconds = Number(response.headers.get("retry-after") ?? Number.NaN);
+  if (!(seconds >= 0)) return 1_000 * 2 ** retries;
+  return seconds <= MAX_RETRY_AFTER_SECONDS ? seconds * 1_000 : undefined;
+};
+
+/** Rejects when the signal aborts, so a wait cannot outlive its turn. */
+const pause = (ms: number, signal: AbortSignal | undefined): Promise<void> =>
+  new Promise((resolve, reject) => {
+    signal?.throwIfAborted();
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener("abort", () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    }, { once: true });
+  });
+
 export function claudeProvider(
   options: ClaudeProviderOptions = {},
 ): AIProvider {
@@ -157,9 +183,8 @@ export function claudeProvider(
         }));
       }
 
-      let response: Response;
-      try {
-        response = await fetchCapability(`${baseUrl}/v1/messages`, {
+      const request = () =>
+        fetchCapability(`${baseUrl}/v1/messages`, {
           method: "POST",
           headers: {
             "content-type": "application/json",
@@ -169,6 +194,16 @@ export function claudeProvider(
           body: JSON.stringify(body),
           signal: signal,
         });
+      let response: Response;
+      try {
+        response = await request();
+        for (let retries = 0; !response.ok; retries++) {
+          const delay = retryDelayMs(response, retries);
+          if (delay === undefined) break;
+          await response.body?.cancel();
+          await pause(delay, signal);
+          response = await request();
+        }
       } catch {
         throw new ClaudeProviderError(
           "transport_failure",

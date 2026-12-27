@@ -856,6 +856,11 @@ environment unless you pass `apiKey`; `model` defaults to `claude-sonnet-4-6`
 and `maxTokens` to `4096`. Implement the same interface to plug in another
 model.
 
+When the API is busy (HTTP 429 or 529), `claudeProvider()` sends the request
+again, at most two times. It waits as long as the `retry-after` header says, or
+1 and then 2 seconds without the header. A wait of more than 30 seconds, or
+another error status, fails the turn at once.
+
 `claudeProvider()` skips stream events and content blocks that it does not know.
 An `error` event from the API throws `ClaudeProtocolError` with the code
 `api_error` and the API error type in `errorType`. The turn then fails.

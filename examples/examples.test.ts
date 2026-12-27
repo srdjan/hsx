@@ -309,6 +309,7 @@ Deno.test("todos-copilot: the chat clears the finished todos", async () => {
     delta: { stop_reason: reason },
   });
   const replies = [
+    () => new Response(null, { status: 529, headers: { "retry-after": "0" } }),
     () =>
       sse(
         start(0, { type: "thinking", thinking: "", signature: "" }),
@@ -376,8 +377,9 @@ Deno.test("todos-copilot: the chat clears the finished todos", async () => {
     await twin.shutdown();
   }
 
-  assertEquals(requests.length, 2);
-  assertEquals(requests[1].messages.slice(1), [{
+  assertEquals(requests.length, 3);
+  assertEquals(requests[1], requests[0]);
+  assertEquals(requests[2].messages.slice(1), [{
     role: "assistant",
     content: [
       { type: "thinking", thinking: "Clear them.", signature: "signed" },
