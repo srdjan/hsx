@@ -1,6 +1,7 @@
 # HSX is love, HSX is life
 
-What the hack does HSX stand for? anything you want, I prefer: **H**TMX **S**laps **X**tremely :)
+What the hack does HSX stand for? anything you want, I prefer: **H**TMX
+**S**laps **X**tremely :)
 
 SSR-only JSX/TSX renderer for Deno that hides HTMX-style attributes away during
 the rendering process, and compiles them to `hx-*` attributes.
