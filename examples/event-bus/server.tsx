@@ -38,7 +38,6 @@ li[data-done="true"] { text-decoration: line-through; color: #9ca3af; }
 .add { display: flex; gap: 0.5rem; }
 .add input { flex: 1; }
 .stats { color: #6b7280; font-size: 0.9rem; }
-.hsx-hidden { display: none; }
 #toasts { position: fixed; bottom: 1rem; right: 1rem; display: grid; gap: 0.5rem; }
 .toast { background: #111827; color: #fff; padding: 0.5rem 0.8rem; border-radius: 0.5rem; animation: toast-fade 3.5s forwards; }
 @keyframes toast-fade { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }

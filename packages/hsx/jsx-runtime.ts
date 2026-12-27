@@ -210,8 +210,8 @@ type HsxAttrs = {
   on?: EventName<string, unknown> | string;
   /** Declarative client action(s) to run when the subscribed event fires. Maps to data-hsx-act. */
   act?: string;
-  /** Override the DOM event that triggers a publish (click/submit/change/custom). Maps to data-hsx-trigger. */
-  busTrigger?: HsxTrigger;
+  /** Override the DOM event that triggers a publish. It must bubble; `load`, `revealed`, and `every 5s` never fire. Maps to data-hsx-trigger. */
+  busTrigger?: string;
 };
 
 /**
@@ -531,7 +531,10 @@ export namespace JSX {
     a:
       & AnchorAttrs
       & HsxAttrs
-      & { behavior?: "boost" | "link" }
+      & {
+        /** `boost` loads the page through HTMX. `link` turns an inherited boost off. Maps to hx-boost. */
+        behavior?: "boost" | "link";
+      }
       & ExtensibleAttrs;
 
     // Div with HSX support (common HTMX target)

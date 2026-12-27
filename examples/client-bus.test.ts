@@ -272,3 +272,52 @@ Deno.test("htmx: a boosted link with pushUrl false keeps the address", () =>
       assertEquals(new URL(page.url()).pathname, "/loud");
     },
   ));
+
+Deno.test("client bus: hide and show need no stylesheet rule", () =>
+  withPage(
+    [
+      jsx("button", { type: "button", emit: "panel:close", children: "Close" }),
+      jsx("button", { type: "button", emit: "panel:open", children: "Open" }),
+      jsx("section", { id: "panel", children: "Panel" }),
+      jsx("i", { on: "panel:close", act: "hide on #panel" }),
+      jsx("i", { on: "panel:open", act: "show on #panel" }),
+    ],
+    {},
+    async (page) => {
+      await page.getByRole("button", { name: "Close" }).click();
+      await expect(page.locator("#panel")).toBeHidden();
+
+      await page.getByRole("button", { name: "Open" }).click();
+      await expect(page.locator("#panel")).toBeVisible();
+    },
+  ));
+
+Deno.test("htmx: behavior link loads a new document inside a boosted container", () =>
+  withPage(
+    jsx("nav", {
+      boostInherited: true,
+      children: [
+        jsx("a", { href: "/next", target: "#main", children: "Boosted" }),
+        jsx("a", { href: "/next", behavior: "link", children: "Plain" }),
+        jsx("main", { id: "main" }),
+      ],
+    }),
+    {
+      "/next": () =>
+        new Response("<output>Next page</output>", {
+          headers: { "content-type": "text/html; charset=utf-8" },
+        }),
+    },
+    async (page) => {
+      const marked = () => page.evaluate(() => "marked" in globalThis);
+      await page.evaluate(() => Object.assign(globalThis, { marked: true }));
+
+      await page.getByRole("link", { name: "Boosted" }).click();
+      await expect(page.locator("#main output")).toHaveText("Next page");
+      assertEquals(await marked(), true);
+
+      await page.getByRole("link", { name: "Plain" }).click();
+      await expect(page.locator("body > output")).toHaveText("Next page");
+      assertEquals(await marked(), false);
+    },
+  ));

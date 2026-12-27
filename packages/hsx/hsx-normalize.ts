@@ -468,6 +468,8 @@ export function normalizeAnchorProps(
         if (next["hx-boost"] == null) {
           next["hx-boost"] = "true";
         }
+      } else if (behavior === "link") {
+        next["hx-boost"] = "false";
       }
     }
 

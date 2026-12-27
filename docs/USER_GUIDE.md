@@ -166,6 +166,7 @@ values, but it accepts an unknown name, so a misspelled name gives no error.
 | `ignore`            | `hx-ignore`              | Stop HTMX processing this element and its subtree                                        |
 | `historyElt`        | `hx-history-elt`         | Mark the element HTMX snapshots for history                                              |
 | `behavior="boost"`  | `hx-boost="true"`        | Anchor boost mode                                                                        |
+| `behavior="link"`   | `hx-boost="false"`       | Normal link inside a container with `boostInherited`                                     |
 
 `true` on `pushUrl`, `replaceUrl`, and `swapOob` is emitted as the literal
 string `"true"`, not as a bare attribute, because HTMX treats a valueless
@@ -565,7 +566,7 @@ Elements can react to each other without a request to the server:
 | ------------- | ------------------ | ---------------------------------------------------------------------------- |
 | `emit`        | `data-hsx-emit`    | Event to publish. The default trigger is click, submit, or change by element |
 | `emitDetail`  | `data-hsx-detail`  | JSON payload. A form control adds its current `value`                        |
-| `busTrigger`  | `data-hsx-trigger` | Another DOM event that publishes, such as `dblclick`                         |
+| `busTrigger`  | `data-hsx-trigger` | Another DOM event that publishes, such as `dblclick`. The event must bubble  |
 | `on`          | `data-hsx-on`      | Event to listen for                                                          |
 | `act`         | `data-hsx-act`     | Action to run; separate several actions with `;`                             |
 
@@ -583,7 +584,7 @@ const todoChanged = event<{ id: number }>("todo:changed");
 | `toggle-class`, `add-class`, `remove-class` `<class>` | Change one class                                                                         |
 | `set-attr <name>=<value>`, `remove-attr <name>`       | Change one attribute                                                                     |
 | `set-text <text>`                                     | Set the text content                                                                     |
-| `show`, `hide`                                        | Remove or add the `hsx-hidden` class; `show` also removes `hidden`                       |
+| `show`, `hide`                                        | Remove or add the `hidden` attribute and the `hsx-hidden` class                          |
 | `remove`                                              | Remove the element                                                                       |
 | `clone-template #<id> into <selector>`                | Copy a `<template>` to the end of the selected element; add `as prepend` to put it first |
 
@@ -592,8 +593,10 @@ to change other elements. `$detail.<key>` reads one payload value in `set-text`
 and `set-attr`. A cloned element with `data-hsx-ttl="<ms>"` is removed after
 that time.
 
-`hide` only adds a class, so your stylesheet needs this rule:
-`.hsx-hidden { display: none; }`.
+If your stylesheet sets `display` on an element that you hide, also add this
+rule: `[hidden] { display: none !important; }`. The HTMX triggers `load`,
+`revealed`, and `every 5s` are not DOM events, so they do nothing in
+`busTrigger`.
 
 The bus publishes on `<body>`, so an HTMX element can react with
 `trigger="todo:changed from:body"`. `<HsxBus root="#app" debug />` in `<head>`

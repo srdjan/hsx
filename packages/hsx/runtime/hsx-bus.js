@@ -164,6 +164,7 @@
             break;
           case "hide":
             el.classList.add("hsx-hidden");
+            el.setAttribute("hidden", "");
             break;
           case "remove":
             el.remove();
