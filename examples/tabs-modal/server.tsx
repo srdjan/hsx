@@ -8,108 +8,12 @@ type Tab = "overview" | "details" | "settings";
 type VoidProps = Record<string, never>;
 
 const TABS_MODAL_STYLES = `
-  :root {
-    --primary: #8b5cf6;
-    --primary-hover: #7c3aed;
-    --primary-subtle: #ede9fe;
-    --bg: #faf5ff;
-    --surface: #ffffff;
-    --surface-raised: #f5f3ff;
-    --border: #ddd6fe;
-    --text: #581c87;
-    --text-muted: #7e22ce;
-  }
-
-  .tabs nav {
-    display: flex;
-    gap: var(--space-2);
-    flex-wrap: wrap;
-  }
-
-  .tab {
-    border-radius: var(--radius-full);
-  }
-
-  .tab[aria-selected="true"] {
-    background: var(--primary);
-    color: #fff;
-    border-color: transparent;
-    box-shadow: var(--shadow-sm);
-  }
-
-  .paragraph,
-  .bullets,
-  .notification {
-    color: var(--text-muted);
-  }
-
-  .card-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-3);
-  }
-
-  .card-grid > div {
-    min-height: 100%;
-  }
-
-  .btn-group {
-    display: flex;
-    gap: var(--space-3);
-    flex-wrap: wrap;
-  }
-
-  .form-group {
-    display: grid;
-    gap: var(--space-2);
-  }
-
-  .toggle-group {
-    grid-template-columns: auto 1fr;
-    align-items: center;
-  }
-
-  .modal-overlay {
-    position: fixed;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    padding: var(--space-4);
-    background: rgb(15 23 42 / 0.45);
-    backdrop-filter: blur(10px);
-  }
-
-  .modal {
-    width: min(100%, 28rem);
-    padding: var(--space-6);
-    border-radius: var(--radius-lg);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    box-shadow: var(--shadow-xl);
-    display: grid;
-    gap: var(--space-4);
-  }
-
-  .notification {
-    position: fixed;
-    inset-inline-end: var(--space-4);
-    inset-block-end: var(--space-4);
-    padding: var(--space-3) var(--space-4);
-    border-radius: var(--radius-md);
-    background: color-mix(in oklch, var(--color-success) 18%, white);
-    color: var(--color-success);
-    border: 1px solid color-mix(in oklch, var(--color-success) 35%, var(--border));
-    box-shadow: var(--shadow-md);
-  }
-
-  @media (max-width: 640px) {
-    .card-grid {
-      grid-template-columns: 1fr;
-    }
+  [data-page-panel] {
+    padding: var(--space-5);
   }
 `;
 
-function TabButton(props: { tab: Tab; current: Tab; label: string }) {
+function TabLink(props: { tab: Tab; current: Tab; label: string }) {
   const isActive = props.tab === props.current;
   const routeMap = {
     overview: TabOverview,
@@ -117,17 +21,15 @@ function TabButton(props: { tab: Tab; current: Tab; label: string }) {
     settings: TabSettings,
   } as const;
   return (
-    <button
-      type="button"
-      class="tab"
-      data-variant="ghost"
+    <a
+      href={routeMap[props.tab].bind()}
       get={routeMap[props.tab].bind()}
       target={ids.tabs}
       swap="outerHTML"
-      aria-selected={isActive ? "true" : "false"}
+      aria-current={isActive ? "page" : undefined}
     >
       {props.label}
-    </button>
+    </a>
   );
 }
 
@@ -139,15 +41,15 @@ function Tabs(props: { current: Tab }) {
   } as const;
   const Content = contentMap[props.current];
   return (
-    <div id="tabs" class="tabs" data-layout="stack" data-gap="6">
-      <nav role="tablist">
-        <TabButton tab="overview" current={props.current} label="Overview" />
-        <TabButton tab="details" current={props.current} label="Details" />
-        <TabButton tab="settings" current={props.current} label="Settings" />
+    <div id="tabs" class="tabs">
+      <nav aria-label="Dashboard">
+        <TabLink tab="overview" current={props.current} label="Overview" />
+        <TabLink tab="details" current={props.current} label="Details" />
+        <TabLink tab="settings" current={props.current} label="Settings" />
       </nav>
-      <div class="tab-content" data-surface="card">
+      <section class="stack" data-page-panel>
         <Content />
-      </div>
+      </section>
     </div>
   );
 }
@@ -156,34 +58,43 @@ function OverviewContent() {
   return (
     <>
       <h2>Overview</h2>
-      <div class="paragraph">
-        <p>Quick summary of your account.</p>
-      </div>
-      <div class="card-grid">
-        <div data-surface="card" data-layout="stack" data-gap="2">
-          <h3>Projects</h3>
-          <p>12</p>
+      <p>Quick summary of your account.</p>
+      <dl class="stats">
+        <div>
+          <dt>Projects</dt>
+          <dd>
+            <data value="12">12</data>
+          </dd>
         </div>
-        <div data-surface="card" data-layout="stack" data-gap="2">
-          <h3>Tasks</h3>
-          <p>48</p>
+        <div>
+          <dt>Tasks</dt>
+          <dd>
+            <data value="48">48</data>
+          </dd>
         </div>
-        <div data-surface="card" data-layout="stack" data-gap="2">
-          <h3>Completed</h3>
-          <p>36</p>
+        <div>
+          <dt>Completed</dt>
+          <dd>
+            <data value="36">36</data>
+          </dd>
         </div>
-        <div data-surface="card" data-layout="stack" data-gap="2">
-          <h3>In Progress</h3>
-          <p>12</p>
+        <div>
+          <dt>In Progress</dt>
+          <dd>
+            <data value="12">12</data>
+          </dd>
         </div>
-      </div>
-      <div class="btn-group">
+      </dl>
+      <div class="cluster">
         <button
           type="button"
-          data-variant="solid"
+          data-variant="primary"
+          aria-haspopup="dialog"
+          commandfor="modal"
+          command="show-modal"
           get={ModalOpen.bind()}
-          target="body"
-          swap="beforeend"
+          target={ids.modal}
+          swap="innerHTML"
         >
           Open Modal
         </button>
@@ -197,13 +108,11 @@ function DetailsContent() {
     <>
       <h2>Details</h2>
       <p>Detailed information about recent activity.</p>
-      <div class="bullets">
-        <ul>
-          <li>Completed task "Update documentation"</li>
-          <li>Created project "Q4 Planning"</li>
-          <li>Added team member "Alex"</li>
-        </ul>
-      </div>
+      <ul>
+        <li>Completed task "Update documentation"</li>
+        <li>Created project "Q4 Planning"</li>
+        <li>Added team member "Alex"</li>
+      </ul>
     </>
   );
 }
@@ -212,58 +121,64 @@ function SettingsContent() {
   return (
     <>
       <h2>Settings</h2>
-      <div class="form-group">
-        <label>Display Name</label>
-        <input type="text" value="John Doe" />
+      <div>
+        <label htmlFor="display-name">Display Name</label>
+        <input type="text" id="display-name" value="John Doe" />
       </div>
-      <div class="form-group">
-        <label>Email</label>
-        <input type="email" value="john@example.com" />
+      <div>
+        <label htmlFor="email">Email</label>
+        <input type="email" id="email" value="john@example.com" />
       </div>
-      <div class="form-group toggle-group">
-        <input type="checkbox" id="notif" checked />
-        <label htmlFor="notif">Notifications</label>
-      </div>
-      <div class="btn-group">
-        <button type="button" data-variant="solid">Save</button>
+      <label>
+        <input type="checkbox" role="switch" checked /> Notifications
+      </label>
+      <div class="cluster">
+        <button type="button" data-variant="primary">Save</button>
       </div>
     </>
   );
 }
 
-function ModalDialog() {
+function ModalContent() {
   return (
-    <div class="modal-overlay" id="modal-overlay">
-      <div class="modal">
-        <h2>Confirm Action</h2>
+    <section>
+      <header>
+        <h2 id="modal-title">Confirm Action</h2>
+      </header>
+      <div>
         <p>Are you sure you want to proceed?</p>
-        <div class="btn-group">
-          <button
-            type="button"
-            data-variant="ghost"
-            get={ModalClose.bind()}
-            target="#modal-overlay"
-            swap="outerHTML"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            data-variant="solid"
-            post={ModalConfirm.bind()}
-            target="#modal-overlay"
-            swap="outerHTML"
-          >
-            Confirm
-          </button>
-        </div>
       </div>
-    </div>
+      <footer>
+        <button
+          type="button"
+          data-variant="ghost"
+          commandfor="modal"
+          command="close"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          data-variant="primary"
+          post={ModalConfirm.bind()}
+          target={ids.confirmResult}
+          swap="innerHTML"
+          commandfor="modal"
+          command="close"
+        >
+          Confirm
+        </button>
+      </footer>
+    </section>
   );
 }
 
 function Notification(props: { message: string }) {
-  return <div class="notification">{props.message}</div>;
+  return (
+    <div class="callout" data-tone="success">
+      <p>{props.message}</p>
+    </div>
+  );
 }
 
 // HSX Components
@@ -289,13 +204,7 @@ const TabSettings = hsxComponent("/tabs/settings", {
 const ModalOpen = hsxComponent("/modal/open", {
   methods: ["GET"],
   handler: () => ({} as VoidProps),
-  render: () => <ModalDialog />,
-});
-
-const ModalClose = hsxComponent("/modal/close", {
-  methods: ["GET"],
-  handler: () => ({} as VoidProps),
-  render: () => null,
+  render: () => <ModalContent />,
 });
 
 const ModalConfirm = hsxComponent("/modal/confirm", {
@@ -318,12 +227,15 @@ const Page = hsxPage(() => (
       <style>{TABS_MODAL_STYLES}</style>
     </head>
     <body>
-      <main data-layout="container stack" data-gap="6">
-        <header>
+      <div class="shell">
+        <main class="center stack" data-width="narrow">
           <h1>Dashboard</h1>
-        </header>
-        <Tabs current="overview" />
-      </main>
+          <Tabs current="overview" />
+          <div id="confirm-result" role="status"></div>
+          <dialog id="modal" closedby="any" aria-labelledby="modal-title">
+          </dialog>
+        </main>
+      </div>
     </body>
   </html>
 ));
@@ -342,7 +254,6 @@ Deno.serve({ automaticCompression: true }, (req) => {
     TabDetails,
     TabSettings,
     ModalOpen,
-    ModalClose,
     ModalConfirm,
   ];
 

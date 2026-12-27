@@ -5,8 +5,8 @@
 import { id } from "@srdjan/hsx";
 
 export const ids = {
-  usernameError: id("username-error"),
-  emailError: id("email-error"),
-  passwordError: id("password-error"),
+  usernameField: id("username-field"),
+  emailField: id("email-field"),
+  passwordField: id("password-field"),
   formResult: id("form-result"),
 };

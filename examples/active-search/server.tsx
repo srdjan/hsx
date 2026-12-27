@@ -71,76 +71,11 @@ function escapeRegExp(value: string): string {
 }
 
 const ACTIVE_SEARCH_STYLES = `
-  :root {
-    --primary: #2563eb;
-    --primary-hover: #1d4ed8;
-    --primary-subtle: #dbeafe;
+  [data-page-indicator] {
+    visibility: hidden;
   }
-
-  .search-shell {
-    display: grid;
-    gap: var(--space-4);
-  }
-
-  .search-form {
-    display: grid;
-    grid-template-columns: auto 1fr auto;
-    align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--surface);
-  }
-
-  .search-form input {
-    border: 0;
-    padding-inline: 0;
-    background: transparent;
-    box-shadow: none;
-  }
-
-  .search-form input:focus {
-    border: 0;
-    box-shadow: none;
-  }
-
-  .search-icon,
-  .indicator {
-    color: var(--text-muted);
-  }
-
-  .indicator {
-    opacity: 0;
-    transition: opacity var(--transition-fast);
-  }
-
-  .htmx-request + .indicator,
-  .htmx-request .indicator,
-  .indicator.htmx-request {
-    opacity: 1;
-  }
-
-  .spinner {
-    display: inline-block;
-    inline-size: 0.95rem;
-    block-size: 0.95rem;
-    border: 0.15rem solid currentColor;
-    border-block-start-color: transparent;
-    border-inline-start-color: transparent;
-    border-radius: 9999px;
-    animation: active-search-spin 0.7s linear infinite;
-  }
-
-  .no-results {
-    padding: var(--space-4);
-    border-radius: var(--radius-md);
-    background: var(--surface-raised);
-    color: var(--text-muted);
-  }
-
-  @keyframes active-search-spin {
-    to { transform: rotate(1turn); }
+  .htmx-request + [data-page-indicator] {
+    visibility: visible;
   }
 `;
 
@@ -152,7 +87,7 @@ function SearchResults(props: { contacts: Contact[]; query: string }) {
   const { contacts, query } = props;
 
   if (contacts.length === 0) {
-    return <div class="no-results">No contacts found for "{query}"</div>;
+    return <p>No contacts found for "{query}"</p>;
   }
 
   // Highlight matching text
@@ -223,30 +158,35 @@ const Page = hsxPage(() => (
       <style>{ACTIVE_SEARCH_STYLES}</style>
     </head>
     <body>
-      <main data-layout="container stack" data-gap="6">
-        <h1>Contact Search</h1>
-        <div class="search-shell" data-surface="card">
-          <div class="search-form">
-            <span class="search-icon">🔍</span>
-            <input
-              type="search"
-              name="q"
-              placeholder="Search contacts..."
-              get={Search.bind()}
-              trigger="keyup changed delay:300ms, search"
-              target={ids.results}
-              swap="innerHTML"
-              autofocus
-            />
-            <span class="indicator">
-              <span class="spinner" />
-            </span>
+      <div class="shell">
+        <main class="center stack" data-width="narrow">
+          <h1>Contact Search</h1>
+          <div class="card stack">
+            <div>
+              <input
+                type="search"
+                name="q"
+                aria-label="Search contacts"
+                placeholder="Search contacts..."
+                get={Search.bind()}
+                trigger="keyup changed delay:300ms, search"
+                target={ids.results}
+                swap="innerHTML"
+                autofocus
+              />
+              <small data-page-indicator>Searching...</small>
+            </div>
+            <div
+              id="search-results"
+              role="region"
+              aria-label="Contacts"
+              tabIndex={0}
+            >
+              <SearchResults contacts={contacts} query="" />
+            </div>
           </div>
-          <div id="search-results">
-            <SearchResults contacts={contacts} query="" />
-          </div>
-        </div>
-      </main>
+        </main>
+      </div>
     </body>
   </html>
 ));

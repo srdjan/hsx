@@ -169,13 +169,13 @@ export const bgcheckWidget: Widget<BgCheckProps> = {
 
     if (status === "none") {
       return (
-        <div class="bgcheck-form">
+        <div class="cluster">
           <p>
             Run a background check for <strong>{candidateName}</strong>
           </p>
           <button
             type="button"
-            class="bgcheck-action"
+            data-variant="primary"
             post={`/bgcheck/${candidateId}/initiate`}
             target="closest hsx-bgcheck"
             swap="outerHTML"
@@ -189,12 +189,14 @@ export const bgcheckWidget: Widget<BgCheckProps> = {
     if (status === "pending" || status === "in_progress") {
       const statusLabel = status === "pending" ? "Pending" : "In Progress";
       return (
-        <div class="bgcheck-progress">
-          <div class="bgcheck-status-row">
-            <span class={`bgcheck-status-dot bgcheck-status-${status}`} />
-            <strong>{statusLabel}</strong>
-          </div>
-          <p class="bgcheck-detail">{details}</p>
+        <div class="cluster">
+          <span
+            class="badge"
+            data-tone={status === "pending" ? "neutral" : "info"}
+          >
+            {statusLabel}
+          </span>
+          <p>{details}</p>
         </div>
       );
     }
@@ -206,13 +208,15 @@ export const bgcheckWidget: Widget<BgCheckProps> = {
       : "N/A";
 
     return (
-      <div class="bgcheck-result">
-        <div class="bgcheck-status-row">
-          <span class={`bgcheck-status-dot bgcheck-status-${status}`} />
-          <strong>{statusLabel}</strong>
-        </div>
-        <p class="bgcheck-detail">{details}</p>
-        <p class="bgcheck-completed">Completed: {completedDate}</p>
+      <div class="cluster">
+        <span
+          class="badge"
+          data-tone={status === "passed" ? "success" : "danger"}
+        >
+          {statusLabel}
+        </span>
+        <p>{details}</p>
+        <small>Completed: {completedDate}</small>
       </div>
     );
   },

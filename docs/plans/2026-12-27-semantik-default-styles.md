@@ -1,6 +1,8 @@
 # Semantik as the default styles
 
-Status: proposal. No code changed. The decisions in section 5 are open.
+Status: implemented on local `main`, not released. The owner chose option A for
+each decision in section 5. Before the release, vendor the kit again from a
+pushed Semantik tag. The current files are from commit `55b83a1`.
 
 Semantik can replace Auras in `@srdjan/hsx-styles`, but only as a breaking
 version with migrated markup. The two kits share almost no vocabulary, so a

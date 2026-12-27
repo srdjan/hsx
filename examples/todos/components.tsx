@@ -60,18 +60,8 @@ function TodoItem(props: { todo: Todo; filter: Filter; key?: number }) {
   const inputId = `todo-${todo.id}`;
 
   return (
-    <li
-      data-layout="row"
-      data-align="center"
-      data-justify="between"
-      data-gap="3"
-    >
-      <label
-        htmlFor={inputId}
-        data-layout="row"
-        data-align="center"
-        data-gap="3"
-      >
+    <li class="cluster" data-page-row>
+      <label htmlFor={inputId}>
         <input
           type="checkbox"
           id={inputId}
@@ -109,7 +99,7 @@ function TodoListView(props: ViewState) {
   });
 
   return (
-    <ul id="todo-list" data-layout="stack" data-gap="2">
+    <ul id="todo-list" class="stack" role="list">
       {filtered.map((t) => <TodoItem key={t.id} todo={t} filter={filter} />)}
     </ul>
   );
@@ -132,14 +122,13 @@ function TodoFilters(props: { current: Filter }) {
   return (
     <nav
       id="todo-filters"
+      class="cluster"
       aria-label="Filter todos"
-      data-layout="row"
-      data-gap="2"
     >
       {filters.map((f) => (
         <button
           type="button"
-          data-variant={f === current ? "solid" : "ghost"}
+          data-variant={f === current ? "primary" : "ghost"}
           get={TodoList.bind()}
           target={ids.app}
           swap="outerHTML"
@@ -176,11 +165,12 @@ export function TodoApp(props: ViewState) {
   return (
     <section
       id="todo-app"
+      class="card stack"
       aria-label="Todo list"
-      data-layout="stack"
-      data-gap="4"
     >
       <form
+        class="cluster"
+        data-page-add
         post={TodoList.bind()}
         vals={{ filter }}
         target={ids.app}
@@ -189,23 +179,18 @@ export function TodoApp(props: ViewState) {
         <input
           type="text"
           name="text"
+          aria-label="New todo"
           placeholder="What needs to be done?"
           required
           autofocus
         />
-        <button type="submit">Add</button>
+        <button type="submit" data-variant="primary">Add</button>
       </form>
 
       <TodoListView items={items} filter={filter} />
 
       {items.length > 0 && (
-        <footer
-          data-layout="row"
-          data-align="center"
-          data-justify="between"
-          data-gap="3"
-          data-stack="mobile"
-        >
+        <footer class="cluster" data-page-row>
           <TodoCount items={items} />
           <TodoFilters current={filter} />
           <ClearCompleted items={items} filter={filter} />

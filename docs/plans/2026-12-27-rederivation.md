@@ -328,10 +328,7 @@ The review found three defects at the boundaries. I reproduced each one with
 
 1. `tools/assets.bench.ts` has no reference in the repository. The owner must
    decide if it stays.
-2. `packages/hsx-styles`: 14 `revert-layer` lines can go if seven light values
-   move to `@layer tokens`. This changes the order of the styles for an
-   application with its own layer rules, so it is not in a phase.
-3. The packages genui, agent, lens, and mcp have unreleased internal changes in
+2. The packages genui, agent, lens, and mcp have unreleased internal changes in
    `7330812` and `4368e54`. The release check requires a new version for each
    changed package.
 

@@ -2,7 +2,6 @@
 import { hsxComponent, hsxPage, serveComponents } from "@srdjan/hsx";
 import { serveAssets } from "@srdjan/hsx/assets";
 import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
-import { Card, Subtitle, UserList } from "./components.tsx";
 
 // =============================================================================
 // Helpers
@@ -11,125 +10,18 @@ import { Card, Subtitle, UserList } from "./components.tsx";
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const LAZY_LOADING_STYLES = `
-  :root {
-    --primary: #10b981;
-    --primary-hover: #059669;
-    --primary-subtle: #d1fae5;
-    --bg: #f0fdf4;
-    --surface: #ffffff;
-    --surface-raised: #ecfdf5;
-    --border: #a7f3d0;
-    --text: #064e3b;
-    --text-muted: #047857;
-  }
-
-  .stats {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-3);
-  }
-
-  .stat {
-    padding: var(--space-4);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--surface-raised);
-  }
-
-  .stat-value {
-    font-size: var(--text-xl);
-    font-weight: 700;
-  }
-
-  .stat-label {
-    color: var(--text-muted);
-    font-size: var(--text-sm);
-  }
-
-  .skeleton {
-    border-radius: var(--radius-md);
-    background: linear-gradient(90deg, var(--surface-raised), color-mix(in oklch, var(--primary) 18%, white), var(--surface-raised));
-    background-size: 200% 100%;
-    animation: lazy-loading-pulse 1.3s ease-in-out infinite;
-  }
-
-  .skeleton-stat {
-    min-height: 4.5rem;
-  }
-
-  .skeleton-chart {
-    min-height: 12rem;
-  }
-
-  .skeleton-text {
-    min-height: 1rem;
-  }
-
-  .chart {
+  [data-page-chart] {
     display: flex;
     align-items: end;
     gap: var(--space-2);
-    min-height: 12rem;
-    padding-block-start: var(--space-4);
+    block-size: 12rem;
   }
 
-  .bar {
+  [data-page-chart] > div {
     flex: 1;
-    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-    background: linear-gradient(180deg, color-mix(in oklch, var(--primary) 75%, white), var(--primary));
-  }
-
-  #user-list {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-  }
-
-  .user-row {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-3);
-    border: 1px solid color-mix(in oklch, var(--border) 80%, transparent);
-    border-radius: var(--radius-md);
-    background: color-mix(in oklch, var(--surface) 90%, var(--primary-subtle));
-  }
-
-  .avatar {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    inline-size: 2.5rem;
-    block-size: 2.5rem;
-    border-radius: 9999px;
-    background: var(--primary-subtle);
-    color: var(--text);
-    font-weight: 700;
-  }
-
-  .user-name {
-    font-weight: 600;
-  }
-
-  .user-email,
-  .load-more {
-    color: var(--text-muted);
-  }
-
-  .load-more {
-    padding: var(--space-4);
-    text-align: center;
-  }
-
-  @media (max-width: 640px) {
-    .stats {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  @keyframes lazy-loading-pulse {
-    from { background-position: 0% 0; }
-    to { background-position: 200% 0; }
+    block-size: var(--bar);
+    border-radius: var(--radius-4) var(--radius-4) 0 0;
+    background: var(--color-primary-1);
   }
 `;
 
@@ -137,56 +29,37 @@ const LAZY_LOADING_STYLES = `
 // Components (render-only)
 // =============================================================================
 
-function LoadingSkeleton(props: { type: "stats" | "chart" | "text" }) {
-  if (props.type === "stats") {
-    return (
-      <div class="stats">
-        <div class="stat">
-          <div class="skeleton skeleton-stat" />
-        </div>
-        <div class="stat">
-          <div class="skeleton skeleton-stat" />
-        </div>
-        <div class="stat">
-          <div class="skeleton skeleton-stat" />
-        </div>
-      </div>
-    );
-  }
-  if (props.type === "chart") return <div class="skeleton skeleton-chart" />;
-  return (
-    <>
-      <div class="skeleton skeleton-text" />
-      <div class="skeleton skeleton-text" style={{ width: "40%" }} />
-    </>
-  );
-}
-
 function StatsContent() {
   return (
-    <div class="stats">
-      <div class="stat">
-        <div class="stat-value">1,234</div>
-        <div class="stat-label">Users</div>
+    <dl class="stats">
+      <div>
+        <dt>Users</dt>
+        <dd>
+          <data value="1234">1,234</data>
+        </dd>
       </div>
-      <div class="stat">
-        <div class="stat-value">567</div>
-        <div class="stat-label">Active</div>
+      <div>
+        <dt>Active</dt>
+        <dd>
+          <data value="567">567</data>
+        </dd>
       </div>
-      <div class="stat">
-        <div class="stat-value">89%</div>
-        <div class="stat-label">Retention</div>
+      <div>
+        <dt>Retention</dt>
+        <dd>
+          <data value="89">89%</data>
+        </dd>
       </div>
-    </div>
+    </dl>
   );
 }
 
 function ChartContent() {
   const heights = [40, 65, 45, 80, 55, 90, 70, 85, 60, 95, 75, 88];
   return (
-    <div class="chart">
+    <div data-page-chart>
       {heights.map((h, index) => (
-        <div key={index} class="bar" style={{ height: `${h}%` }} />
+        <div key={index} style={{ "--bar": `${h}%` }} />
       ))}
     </div>
   );
@@ -195,13 +68,12 @@ function ChartContent() {
 function UserItem(props: { key?: string; name: string; email: string }) {
   const initials = props.name.split(" ").map((n) => n[0]).join("");
   return (
-    <li>
-      <div class="user-row">
-        <div class="avatar">{initials}</div>
-        <div class="user-info">
-          <div class="user-name">{props.name}</div>
-          <div class="user-email">{props.email}</div>
-        </div>
+    <li class="cluster">
+      <span class="avatar">{initials}</span>
+      <div>
+        <strong>{props.name}</strong>
+        <br />
+        <small>{props.email}</small>
       </div>
     </li>
   );
@@ -209,15 +81,14 @@ function UserItem(props: { key?: string; name: string; email: string }) {
 
 function LoadMoreTrigger(props: { page: number }) {
   return (
-    <div
-      class="load-more"
+    <li
       get={LoadMore.bind()}
       vals={{ page: props.page }}
       trigger="revealed"
       swap="outerHTML"
     >
-      Loading more users...
-    </div>
+      <small>Loading more users...</small>
+    </li>
   );
 }
 
@@ -248,7 +119,7 @@ const Stats = hsxComponent("/content/stats", {
   },
   render: () => (
     <>
-      <h2>Statistics</h2>
+      <h2 id="stats-title">Statistics</h2>
       <StatsContent />
     </>
   ),
@@ -262,7 +133,7 @@ const Chart = hsxComponent("/content/chart", {
   },
   render: () => (
     <>
-      <h2>Activity</h2>
+      <h2 id="chart-title">Activity</h2>
       <ChartContent />
     </>
   ),
@@ -303,27 +174,50 @@ const Page = hsxPage(() => (
       <style>{LAZY_LOADING_STYLES}</style>
     </head>
     <body>
-      <main data-layout="container stack" data-gap="6">
-        <h1>Dashboard</h1>
-        <Subtitle>Content loads lazily as it appears in viewport</Subtitle>
-        <Card get={Stats.bind()} trigger="load" swap="innerHTML">
-          <h2>Statistics</h2>
-          <LoadingSkeleton type="stats" />
-        </Card>
-        <Card get={Chart.bind()} trigger="load" swap="innerHTML">
-          <h2>Activity</h2>
-          <LoadingSkeleton type="chart" />
-        </Card>
-        <Card>
-          <h2>Team Members</h2>
-          <UserList>
-            <UserItem name="Alice Johnson" email="alice@example.com" />
-            <UserItem name="Bob Smith" email="bob@example.com" />
-            <UserItem name="Carol Williams" email="carol@example.com" />
-            <LoadMoreTrigger page={2} />
-          </UserList>
-        </Card>
-      </main>
+      <div class="shell">
+        <main class="center stack" data-width="narrow">
+          <h1>Dashboard</h1>
+          <p>Content loads lazily as it appears in viewport</p>
+          <section
+            class="card stack"
+            aria-labelledby="stats-title"
+            get={Stats.bind()}
+            trigger="load"
+            swap="innerHTML"
+          >
+            <h2 id="stats-title">Statistics</h2>
+            <dl class="stats" aria-busy="true" inert>
+              {["Users", "Active", "Retention"].map((label) => (
+                <div>
+                  <dt>{label}</dt>
+                  <dd>
+                    <data>000</data>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+          <section
+            class="card stack"
+            aria-labelledby="chart-title"
+            get={Chart.bind()}
+            trigger="load"
+            swap="innerHTML"
+          >
+            <h2 id="chart-title">Activity</h2>
+            <div data-page-chart data-skeleton="whole" aria-busy="true" inert />
+          </section>
+          <section class="card stack" aria-labelledby="team-title">
+            <h2 id="team-title">Team Members</h2>
+            <ul id="user-list" class="stack" role="list">
+              <UserItem name="Alice Johnson" email="alice@example.com" />
+              <UserItem name="Bob Smith" email="bob@example.com" />
+              <UserItem name="Carol Williams" email="carol@example.com" />
+              <LoadMoreTrigger page={2} />
+            </ul>
+          </section>
+        </main>
+      </div>
     </body>
   </html>
 ));

@@ -6,4 +6,6 @@ import { id } from "@srdjan/hsx";
 
 export const ids = {
   tabs: id("tabs"),
+  modal: id("modal"),
+  confirmResult: id("confirm-result"),
 };

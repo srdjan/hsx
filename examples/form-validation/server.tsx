@@ -2,7 +2,7 @@
 import { hsxComponent, hsxPage, serveComponents } from "@srdjan/hsx";
 import { serveAssets } from "@srdjan/hsx/assets";
 import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
-import { Card, Subtitle } from "./components.tsx";
+import { type Check, Field } from "./components.tsx";
 import { ids } from "./ids.ts";
 
 // Simulated taken usernames and emails
@@ -10,109 +10,84 @@ const takenUsernames = ["admin", "user", "john", "jane"];
 const takenEmails = ["admin@example.com", "user@example.com"];
 
 const FORM_VALIDATION_STYLES = `
-  :root {
-    --primary: #0ea5e9;
-    --primary-hover: #0284c7;
-    --primary-subtle: #dbeafe;
-    --bg: #f0f9ff;
-    --surface: #ffffff;
-    --surface-raised: #e0f2fe;
-    --border: #bae6fd;
-    --text: #0c4a6e;
-    --text-muted: #0369a1;
+  [data-page-field] p {
+    min-block-size: var(--space-6);
   }
 
-  form {
-    display: grid;
-    gap: var(--space-4);
-  }
-
-  .form-group {
-    display: grid;
-    gap: var(--space-2);
-  }
-
-  .field-feedback {
-    min-height: 1.5rem;
-  }
-
-  .error-msg,
-  .success-msg {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    font-size: var(--text-sm);
-  }
-
-  .error-msg {
-    color: var(--color-error);
-  }
-
-  .success-msg {
-    color: var(--color-success);
-  }
-
-  .password-strength {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-2);
-    margin-top: var(--space-2);
-  }
-
-  .strength-bar {
-    min-height: 0.5rem;
-    border-radius: var(--radius-full);
-    background: var(--surface-raised);
-  }
-
-  .strength-bar.weak { background: var(--color-error); }
-  .strength-bar.medium { background: var(--color-warning); }
-  .strength-bar.strong { background: var(--color-success); }
-
-  .result {
-    padding: var(--space-3) var(--space-4);
-    border-radius: var(--radius-md);
-    border: 1px solid var(--border);
-    background: var(--surface-raised);
-  }
-
-  .result.success {
-    border-color: color-mix(in oklch, var(--color-success) 45%, var(--border));
-    color: var(--color-success);
-  }
-
-  .result.error {
-    border-color: color-mix(in oklch, var(--color-error) 45%, var(--border));
-    color: var(--color-error);
+  [data-page-strength] {
+    --color-primary-1: var(--tone-fg);
   }
 `;
 
-function ErrorMessage(props: { message: string }) {
-  return <span class="error-msg">⚠ {props.message}</span>;
-}
-
-function SuccessMessage(props: { message: string }) {
-  return <span class="success-msg">✓ {props.message}</span>;
-}
+const STRENGTH_TONES = ["danger", "danger", "info", "success"];
 
 function PasswordStrength(props: { level: number }) {
-  const levels = ["", "weak", "medium", "strong"];
   return (
-    <div class="password-strength">
-      {[1, 2, 3].map((i) => (
-        <div
-          class={`strength-bar ${i <= props.level ? levels[props.level] : ""}`}
-        />
-      ))}
-    </div>
+    <meter
+      min={0}
+      max={3}
+      value={props.level}
+      aria-label="Strength"
+      data-tone={STRENGTH_TONES[props.level]}
+      data-page-strength
+    />
   );
 }
 
 function FormResult(props: { success: boolean; message: string }) {
   return (
-    <div class={`result ${props.success ? "success" : "error"}`}>
-      {props.message}
+    <div class="callout" data-tone={props.success ? "success" : "danger"}>
+      <p>{props.message}</p>
     </div>
+  );
+}
+
+function UsernameField(props: { check?: Check }) {
+  return (
+    <Field
+      field={ids.usernameField}
+      name="username"
+      label="Username"
+      type="text"
+      placeholder="Choose a username"
+      minLength={3}
+      validate={ValidateUsername.bind()}
+      trigger="blur changed delay:300ms"
+      check={props.check}
+    />
+  );
+}
+
+function EmailField(props: { check?: Check }) {
+  return (
+    <Field
+      field={ids.emailField}
+      name="email"
+      label="Email"
+      type="email"
+      placeholder="you@example.com"
+      validate={ValidateEmail.bind()}
+      trigger="blur changed delay:300ms"
+      check={props.check}
+    />
+  );
+}
+
+function PasswordField(props: { check?: Check }) {
+  return (
+    <Field
+      field={ids.passwordField}
+      name="password"
+      label="Password"
+      type="password"
+      placeholder="At least 8 characters"
+      minLength={8}
+      validate={ValidatePassword.bind()}
+      trigger="keyup changed delay:200ms"
+      check={props.check}
+    >
+      {props.check && <PasswordStrength level={props.check.strength ?? 0} />}
+    </Field>
   );
 }
 
@@ -180,10 +155,7 @@ const ValidateUsername = hsxComponent("/validate/username", {
     const result = validateUsername(String(form.get("username") ?? ""));
     return result;
   },
-  render: (result) =>
-    result.valid
-      ? <SuccessMessage message={result.message} />
-      : <ErrorMessage message={result.message} />,
+  render: (result) => <UsernameField check={result} />,
 });
 
 const ValidateEmail = hsxComponent("/validate/email", {
@@ -194,10 +166,7 @@ const ValidateEmail = hsxComponent("/validate/email", {
     const result = validateEmail(String(form.get("email") ?? ""));
     return result;
   },
-  render: (result) =>
-    result.valid
-      ? <SuccessMessage message={result.message} />
-      : <ErrorMessage message={result.message} />,
+  render: (result) => <EmailField check={result} />,
 });
 
 const ValidatePassword = hsxComponent("/validate/password", {
@@ -209,14 +178,7 @@ const ValidatePassword = hsxComponent("/validate/password", {
       return result;
     });
   },
-  render: (result) => (
-    <>
-      {result.valid
-        ? <SuccessMessage message={result.message} />
-        : <ErrorMessage message={result.message} />}
-      <PasswordStrength level={result.strength} />
-    </>
-  ),
+  render: (result) => <PasswordField check={result} />,
 });
 
 const Register = hsxComponent("/register", {
@@ -252,69 +214,24 @@ const Page = hsxPage(() => (
       <style>{FORM_VALIDATION_STYLES}</style>
     </head>
     <body>
-      <main data-layout="container stack" data-gap="6">
-        <header>
+      <div class="shell">
+        <main class="center stack" data-width="narrow">
           <h1>Create Account</h1>
-        </header>
-        <Subtitle>Real-time validation as you type</Subtitle>
-        <Card>
+          <p>Real-time validation as you type</p>
           <form
+            class="card stack"
             post={Register.bind()}
             target={ids.formResult}
             swap="innerHTML"
           >
-            <div class="form-group">
-              <label htmlFor="username">Username</label>
-              <input
-                type="text"
-                id="username"
-                name="username"
-                placeholder="Choose a username"
-                required
-                minLength={3}
-                post={ValidateUsername.bind()}
-                trigger="blur changed delay:300ms"
-                target={ids.usernameError}
-                swap="innerHTML"
-              />
-              <div class="field-feedback" id="username-error"></div>
-            </div>
-            <div class="form-group">
-              <label htmlFor="email">Email</label>
-              <input
-                type="email"
-                id="email"
-                name="email"
-                placeholder="you@example.com"
-                required
-                post={ValidateEmail.bind()}
-                trigger="blur changed delay:300ms"
-                target={ids.emailError}
-                swap="innerHTML"
-              />
-              <div class="field-feedback" id="email-error"></div>
-            </div>
-            <div class="form-group">
-              <label htmlFor="password">Password</label>
-              <input
-                type="password"
-                id="password"
-                name="password"
-                placeholder="At least 8 characters"
-                required
-                minLength={8}
-                post={ValidatePassword.bind()}
-                trigger="keyup changed delay:200ms"
-                target={ids.passwordError}
-                swap="innerHTML"
-              />
-              <div class="field-feedback" id="password-error"></div>
-            </div>
-            <button type="submit" data-variant="solid">Create Account</button>
-            <div id="form-result"></div>
+            <UsernameField />
+            <EmailField />
+            <PasswordField />
+            <button type="submit" data-variant="primary">Create Account</button>
+            <div id="form-result" role="status"></div>
           </form>
-        </Card>
-      </main>
+        </main>
+      </div>
     </body>
   </html>
 ));

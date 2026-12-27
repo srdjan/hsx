@@ -28,17 +28,29 @@ const Page = hsxPage(() => (
       <meta name="viewport" content="width=device-width, initial-scale=1" />
       <title>Todos - HSX Example</title>
       <link rel="stylesheet" href={HSX_STYLES_PATH} />
+      <style>
+        {`
+        [data-page-add] input {
+          flex: 1;
+          inline-size: auto;
+          min-inline-size: 0;
+        }
+        [data-page-row] {
+          justify-content: space-between;
+        }
+        li[data-page-row] {
+          flex-wrap: nowrap;
+        }
+      `}
+      </style>
     </head>
     <body>
-      <main data-layout="container stack" data-gap="6">
-        <header>
+      <div class="shell">
+        <main class="center stack" data-width="narrow">
           <h1>todos</h1>
-        </header>
-
-        <div data-surface="card">
           <TodoApp items={todos} filter="all" />
-        </div>
-      </main>
+        </main>
+      </div>
     </body>
   </html>
 ));

@@ -1,0 +1,9 @@
+/* The names that the other HSX packages read. */
+@layer hsx {
+  :root {
+    --primary: var(--color-primary-1);
+    --text-muted: var(--color-text-muted);
+    --border: var(--color-border-subtle);
+    --color-error: var(--ink-red-dark-1, var(--color-red-dark-1));
+  }
+}

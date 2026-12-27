@@ -116,7 +116,7 @@ The browser receives plain HTML with HTMX attributes:
 | Package               | Use                                                         |
 | --------------------- | ----------------------------------------------------------- |
 | `@srdjan/hsx`         | Renderer, routes, components, pages, and Server-Sent Events |
-| `@srdjan/hsx-styles`  | Optional stylesheet, based on Auras                         |
+| `@srdjan/hsx-styles`  | Optional stylesheet, based on Semantik                      |
 | `@srdjan/hsx-widgets` | Widgets with validated props, and the catalog for AI models |
 | `@srdjan/hsx-genui`   | A chat in which an AI model selects your widgets            |
 | `@srdjan/hsx-agent`   | An AI agent that operates your real components              |

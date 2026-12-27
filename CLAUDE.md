@@ -59,7 +59,7 @@ HSX is a monorepo with seven packages:
   `event()`, `emitProps()`, `Fragment`, `hsxComponent()`, `serveComponents()`,
   `hsxPage()`, `Loading`
 - `@srdjan/hsx-styles` (packages/hsx-styles/) - `hsxStyles`, `HSX_STYLES_PATH`
-  (Auras Elements + HSX brand layer)
+  (Semantik kit, vendored from `../semantik` at a commit, + its dark theme)
 - `@srdjan/hsx-widgets` (packages/hsx-widgets/) - Widget protocol,
   `widgetToHsxComponent()`, `collectWidgetStyles()`, Declarative Shadow DOM SSR,
   `GenUIWidget`, `createCatalog()`, `formatForAI()`

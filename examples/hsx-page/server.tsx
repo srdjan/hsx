@@ -41,7 +41,7 @@ const TodoList = hsxComponent("/todos", {
 
   render({ todos }) {
     return (
-      <ul id="todo-list">
+      <ul id="todo-list" class="stack" role="list">
         {todos.map((t) => (
           <li>
             <label>
@@ -68,31 +68,31 @@ const Page = hsxPage(() => (
       <link rel="stylesheet" href={HSX_STYLES_PATH} />
     </head>
     <body>
-      <div data-layout="container stack" data-gap="6">
-        <header>
+      <div class="shell">
+        <main class="center stack" data-width="narrow">
           <h1>hsxPage</h1>
           <p>Semantic layout + CSS in &lt;style&gt; + HSX components.</p>
-        </header>
-        <main>
-          <section>
-            <div data-surface="card" data-layout="stack" data-gap="4">
-              <h2>Todos</h2>
-              <form post={TodoList.bind()} target={ids.list} swap="outerHTML">
-                <input
-                  type="text"
-                  name="text"
-                  placeholder="Add a task"
-                  required
-                />
-                <button type="submit">Add</button>
-              </form>
-              <TodoList.Component todos={todos} />
-            </div>
+          <section class="card stack" aria-labelledby="todos-title">
+            <h2 id="todos-title">Todos</h2>
+            <form
+              class="stack"
+              post={TodoList.bind()}
+              target={ids.list}
+              swap="outerHTML"
+            >
+              <input
+                type="text"
+                name="text"
+                aria-label="New task"
+                placeholder="Add a task"
+                required
+              />
+              <button type="submit" data-variant="primary">Add</button>
+            </form>
+            <TodoList.Component todos={todos} />
           </section>
-        </main>
-        <footer>
           <small>hsxPage enforces semantic structure and clean styling.</small>
-        </footer>
+        </main>
       </div>
     </body>
   </html>

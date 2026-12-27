@@ -116,6 +116,15 @@ const STATUS_LABELS: Record<CandidateStatus, string> = {
   rejected: "Rejected",
 };
 
+const STATUS_TONES: Record<CandidateStatus, string> = {
+  applied: "info",
+  screening: "neutral",
+  interview: "accent",
+  offer: "success",
+  hired: "success",
+  rejected: "danger",
+};
+
 const PIPELINE_STEPS: CandidateStatus[] = [
   "applied",
   "screening",
@@ -127,6 +136,14 @@ const PIPELINE_STEPS: CandidateStatus[] = [
 // =============================================================================
 // Background Check Widget SSR Wrapper
 // =============================================================================
+
+function StatusBadge({ status }: { status: CandidateStatus }) {
+  return (
+    <span class="badge" data-tone={STATUS_TONES[status]}>
+      {STATUS_LABELS[status]}
+    </span>
+  );
+}
 
 /**
  * Render the bgcheck widget inside its custom element tag.
@@ -181,22 +198,24 @@ const CandidateList = hsxComponent("/candidates", {
   methods: ["GET"],
   handler: () => ({ candidates }),
   render: ({ candidates: items }) => (
-    <div id={idName(ids.candidateList)} class="ats-candidate-list">
+    <ul id={idName(ids.candidateList)} role="list">
       {items.map((c) => (
-        <a
-          class="ats-candidate-card"
-          get={`/candidates/${c.id}`}
-          target={ids.candidateDetail}
-          swap="innerHTML"
-        >
-          <span class="ats-candidate-name">{c.name}</span>
-          <span class="ats-candidate-role">{c.role}</span>
-          <span class={`ats-status-badge ats-status-${c.status}`}>
-            {STATUS_LABELS[c.status]}
-          </span>
-        </a>
+        <li>
+          <button
+            type="button"
+            data-variant="ghost"
+            data-page-candidate
+            get={`/candidates/${c.id}`}
+            target={ids.candidateDetail}
+            swap="innerHTML"
+          >
+            <strong>{c.name}</strong>
+            <small>{c.role}</small>
+            <StatusBadge status={c.status} />
+          </button>
+        </li>
       ))}
-    </div>
+    </ul>
   ),
 });
 
@@ -208,32 +227,32 @@ const CandidateDetail = hsxComponent("/candidates/:id", {
     return { candidate };
   },
   render: ({ candidate }) => (
-    <div class="ats-detail-content">
-      <div class="ats-detail-header">
+    <div class="stack">
+      <div class="cluster">
         <h2>{candidate.name}</h2>
-        <span class={`ats-status-badge ats-status-${candidate.status}`}>
-          {STATUS_LABELS[candidate.status]}
-        </span>
+        <StatusBadge status={candidate.status} />
       </div>
 
-      <dl class="ats-detail-fields">
+      <dl class="card" data-page-facts>
         <dt>Email</dt>
         <dd>{candidate.email}</dd>
         <dt>Role</dt>
         <dd>{candidate.role}</dd>
         <dt>Applied</dt>
-        <dd>{candidate.appliedAt}</dd>
+        <dd>
+          <time datetime={candidate.appliedAt}>{candidate.appliedAt}</time>
+        </dd>
       </dl>
 
-      <div class="ats-pipeline">
-        <h3>Pipeline</h3>
-        <div class="ats-pipeline-steps">
+      <section class="card" aria-labelledby="pipeline-title">
+        <h3 id="pipeline-title">Pipeline</h3>
+        <div class="cluster" style="--gap: var(--space-2)">
           {PIPELINE_STEPS.map((step) => (
             <button
               type="button"
-              class={`ats-pipeline-step ${
-                step === candidate.status ? "active" : ""
-              }`}
+              data-size="sm"
+              data-variant={step === candidate.status ? "primary" : "secondary"}
+              aria-pressed={step === candidate.status ? "true" : "false"}
               post={`/candidates/${candidate.id}/status`}
               vals={{ status: step }}
               target={ids.candidateDetail}
@@ -244,9 +263,11 @@ const CandidateDetail = hsxComponent("/candidates/:id", {
           ))}
           <button
             type="button"
-            class={`ats-pipeline-step ats-pipeline-reject ${
-              candidate.status === "rejected" ? "active" : ""
-            }`}
+            data-size="sm"
+            data-variant={candidate.status === "rejected"
+              ? "danger"
+              : "secondary"}
+            aria-pressed={candidate.status === "rejected" ? "true" : "false"}
             post={`/candidates/${candidate.id}/status`}
             vals={{ status: "rejected" }}
             target={ids.candidateDetail}
@@ -255,12 +276,12 @@ const CandidateDetail = hsxComponent("/candidates/:id", {
             Reject
           </button>
         </div>
-      </div>
+      </section>
 
-      <div class="ats-bgcheck-section">
-        <h3>Background Check</h3>
+      <section class="card" aria-labelledby="bgcheck-title">
+        <h3 id="bgcheck-title">Background Check</h3>
         <BgCheckElement candidateId={candidate.id} />
-      </div>
+      </section>
     </div>
   ),
 });
@@ -316,263 +337,58 @@ const Page = hsxPage(() => (
       <link rel="stylesheet" href={HSX_STYLES_PATH} />
       <style>
         {`
-        :root {
-          --primary: #2563eb;
-          --primary-hover: #1d4ed8;
-          --primary-subtle: #dbeafe;
-        }
-
-        /* ATS Layout */
-        .ats-layout {
+        [data-page-ats] {
           display: grid;
-          grid-template-columns: 320px 1fr;
-          gap: 0;
-          min-height: 100vh;
+          grid-template-columns: 20rem minmax(0, 1fr);
+          align-items: start;
+          gap: var(--space-6);
         }
-
-        .ats-sidebar {
-          border-right: 1px solid var(--border, #e2e8f0);
-          background: var(--bg, #f8fafc);
-          overflow-y: auto;
-        }
-
-        .ats-sidebar-header {
-          padding: 1rem 1.25rem;
-          margin: 0;
-          font-size: 0.875rem;
-          font-weight: 700;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
-          color: var(--text-muted, #64748b);
-          border-bottom: 1px solid var(--border, #e2e8f0);
-        }
-
-        .ats-detail {
-          padding: 2rem;
-          overflow-y: auto;
-        }
-
-        .ats-empty-state {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          height: 100%;
-          color: var(--text-muted, #64748b);
-          font-style: italic;
-        }
-
-        /* Candidate List */
-        .ats-candidate-list {
-          list-style: none;
-          margin: 0;
-          padding: 0;
-        }
-
-        .ats-candidate-card {
-          display: flex;
+        [data-page-candidate] {
           flex-direction: column;
-          gap: 0.25rem;
-          padding: 0.75rem 1.25rem;
-          border-bottom: 1px solid var(--border, #e2e8f0);
-          cursor: pointer;
-          text-decoration: none;
-          color: inherit;
+          align-items: start;
+          gap: var(--space-1);
+          inline-size: 100%;
+          block-size: auto;
+          padding-block: var(--space-3);
         }
-
-        .ats-candidate-card:hover {
-          background: rgba(0, 0, 0, 0.03);
+        [data-page-candidate]::before {
+          content: none;
         }
-
-        .ats-candidate-name {
-          font-weight: 600;
-          color: var(--text, #1e293b);
-        }
-
-        .ats-candidate-role {
-          font-size: 0.875rem;
-          color: var(--text-muted, #64748b);
-        }
-
-        /* Status Badges */
-        .ats-status-badge {
-          display: inline-block;
-          font-size: 0.75rem;
-          font-weight: 500;
-          padding: 0.125rem 0.5rem;
-          border-radius: 9999px;
-          width: fit-content;
-        }
-
-        .ats-status-applied    { background: #e0f2fe; color: #0369a1; }
-        .ats-status-screening  { background: #fef3c7; color: #92400e; }
-        .ats-status-interview  { background: #ede9fe; color: #6d28d9; }
-        .ats-status-offer      { background: #d1fae5; color: #065f46; }
-        .ats-status-hired      { background: #bbf7d0; color: #166534; }
-        .ats-status-rejected   { background: #fee2e2; color: #991b1b; }
-
-        /* Candidate Detail */
-        .ats-detail-content { max-width: 640px; }
-
-        .ats-detail-header {
-          display: flex;
-          align-items: center;
-          gap: 1rem;
-          margin-bottom: 1.5rem;
-        }
-
-        .ats-detail-header h2 {
-          margin: 0;
-          font-size: 1.5rem;
-        }
-
-        .ats-detail-fields {
+        [data-page-facts] {
           display: grid;
-          grid-template-columns: 100px 1fr;
-          gap: 0.5rem 1rem;
-          margin-bottom: 2rem;
+          grid-template-columns: auto minmax(0, 1fr);
+          gap: var(--space-2) var(--space-4);
         }
-
-        .ats-detail-fields dt {
-          font-weight: 500;
-          color: var(--text-muted, #64748b);
-          font-size: 0.875rem;
+        [data-page-facts] dt {
+          color: var(--color-text-muted);
         }
-
-        .ats-detail-fields dd {
-          margin: 0;
+        [data-page-facts] dd {
+          overflow-wrap: anywhere;
         }
-
-        /* Pipeline */
-        .ats-pipeline { margin-bottom: 2rem; }
-
-        .ats-pipeline h3 {
-          font-size: 0.875rem;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
-          color: var(--text-muted, #64748b);
-          margin: 0 0 0.75rem 0;
-        }
-
-        .ats-pipeline-steps {
-          display: flex;
-          gap: 0.25rem;
-          flex-wrap: wrap;
-        }
-
-        .ats-pipeline-step {
-          padding: 0.375rem 0.75rem;
-          border: 1px solid var(--border, #e2e8f0);
-          border-radius: 0.375rem;
-          background: white;
-          cursor: pointer;
-          font-size: 0.8125rem;
-          color: var(--text, #1e293b);
-          transition: background 0.15s, border-color 0.15s;
-        }
-
-        .ats-pipeline-step:hover { background: #f1f5f9; }
-
-        .ats-pipeline-step.active {
-          background: var(--primary, #3b82f6);
-          color: white;
-          border-color: var(--primary, #3b82f6);
-        }
-
-        .ats-pipeline-reject.active {
-          background: #ef4444;
-          border-color: #ef4444;
-        }
-
-        /* Background Check Widget (host styles for <hsx-bgcheck>) */
-        hsx-bgcheck {
-          display: block;
-          border: 1px solid var(--border, #e2e8f0);
-          border-radius: 0.5rem;
-          padding: 1rem;
-          margin-top: 0.5rem;
-          background: white;
-        }
-
-        .bgcheck-form p { margin: 0 0 0.75rem 0; }
-
-        .bgcheck-action {
-          padding: 0.5rem 1rem;
-          background: var(--primary, #3b82f6);
-          color: white;
-          border: none;
-          border-radius: 0.375rem;
-          cursor: pointer;
-          font-size: 0.875rem;
-          font-weight: 500;
-        }
-
-        .bgcheck-action:hover { opacity: 0.9; }
-
-        .bgcheck-progress,
-        .bgcheck-result {
-          display: flex;
-          flex-direction: column;
-          gap: 0.5rem;
-        }
-
-        .bgcheck-status-row {
-          display: flex;
-          align-items: center;
-          gap: 0.5rem;
-        }
-
-        .bgcheck-status-dot {
-          display: inline-block;
-          width: 10px;
-          height: 10px;
-          border-radius: 50%;
-        }
-
-        .bgcheck-status-none       { background: #94a3b8; }
-        .bgcheck-status-pending     { background: #f59e0b; }
-        .bgcheck-status-in_progress { background: #3b82f6; animation: pulse 1.5s infinite; }
-        .bgcheck-status-passed      { background: #22c55e; }
-        .bgcheck-status-failed      { background: #ef4444; }
-
-        @keyframes pulse {
-          0%, 100% { opacity: 1; }
-          50% { opacity: 0.4; }
-        }
-
-        .bgcheck-detail {
-          margin: 0;
-          font-size: 0.875rem;
-          color: var(--text-muted, #64748b);
-        }
-
-        .bgcheck-completed {
-          margin: 0;
-          font-size: 0.8125rem;
-          color: var(--text-muted, #64748b);
-        }
-
-        /* Background Check Section */
-        .ats-bgcheck-section h3 {
-          font-size: 0.875rem;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
-          color: var(--text-muted, #64748b);
-          margin: 0 0 0.5rem 0;
+        @media (width < 769px) {
+          [data-page-ats] {
+            grid-template-columns: minmax(0, 1fr);
+          }
         }
       `}
       </style>
     </head>
     <body>
-      <div class="ats-layout">
-        <div class="ats-sidebar">
-          <div class="ats-sidebar-header">Candidates</div>
-          <CandidateList.Component candidates={candidates} />
-        </div>
-        <div class="ats-detail" id={idName(ids.candidateDetail)}>
-          <div class="ats-empty-state">
-            Select a candidate to view details
+      <div class="shell">
+        <main class="center stack">
+          <h1>Candidates</h1>
+          <div data-page-ats>
+            <div class="card">
+              <CandidateList.Component candidates={candidates} />
+            </div>
+            <section
+              id={idName(ids.candidateDetail)}
+              aria-label="Selected candidate"
+            >
+              <p>Select a candidate to view details</p>
+            </section>
           </div>
-        </div>
+        </main>
       </div>
     </body>
   </html>

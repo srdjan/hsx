@@ -44,11 +44,11 @@ const Page = hsxPage(() => (
       <link rel="stylesheet" href={HSX_STYLES_PATH} />
     </head>
     <body>
-      <main data-layout="container stack" data-gap="6">
-        <h1>HSX Widget Demo</h1>
+      <div class="shell">
+        <main class="center stack" data-width="narrow">
+          <h1>HSX Widget Demo</h1>
 
-        <div data-surface="card" data-layout="stack" data-gap="4">
-          <p>
+          <p class="card">
             These widgets are rendered server-side through the HSX pipeline.
             Try: <a href="/widgets/greeting/World">/widgets/greeting/World</a>
             {" "}
@@ -57,8 +57,8 @@ const Page = hsxPage(() => (
               /widgets/status/Build%20Healthy?tone=ok
             </a>
           </p>
-        </div>
-      </main>
+        </main>
+      </div>
     </body>
   </html>
 ));

@@ -25,13 +25,14 @@ export type DesignGuidelines = {
 // Defaults
 // =============================================================================
 
-const DEFAULT_COLORS = `Use Auras-style CSS custom properties for all colors:
-- --text: Main text color
-- --text-muted: Secondary/muted text
-- --bg: Page background
-- --surface: Card and field background
-- --border: Default border color
-- --primary: Primary accent/action color
+const DEFAULT_COLORS = `Use the hsx-styles CSS custom properties for all colors:
+- --color-text-primary: Main text color
+- --color-text-muted: Secondary/muted text
+- --color-bg-base: Page background
+- --color-bg-raised: Card and field background
+- --color-border-subtle: Default border color
+- --color-primary-1: Primary accent/action color
+- --color-on-primary: Text on the primary color
 Prefer deriving variants from tokens instead of hardcoding extra colors.
 All colors must work in both light and dark modes.`;
 
@@ -50,9 +51,10 @@ const DEFAULT_SPACING = `Use consistent spacing scale:
 - 3xl: 3rem (48px)`;
 
 const DEFAULT_COMPONENTS =
-  `Layout: prefer semantic HTML plus data-layout and data-gap attributes
-Cards: use data-surface="card" or match its token model (surface, border, radius, padding)
-Buttons: prefer native buttons with data-variant="solid|soft|ghost" when possible
+  `Layout: prefer semantic HTML plus the classes stack, cluster, and grid
+Cards: use class="card" or match its token model (surface, border, radius, padding)
+Buttons: prefer native buttons with data-variant="primary|secondary|ghost|danger"
+Status: use class="badge" or class="callout" with data-tone="info|success|danger|neutral"
 Tables: border-collapse, clear headers, and restrained decoration`;
 
 const DEFAULT_CONSTRAINTS =

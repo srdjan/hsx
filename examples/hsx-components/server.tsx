@@ -50,16 +50,11 @@ const TodoList = hsxComponent("/todos", {
   render({ todos }) {
     const remaining = todos.filter((t) => !t.done).length;
     return (
-      <div id="todo-list" data-layout="stack" data-gap="4">
-        <ul data-layout="stack" data-gap="2">
+      <div id="todo-list" class="stack">
+        <ul class="stack" role="list">
           {todos.map((t) => (
-            <li
-              data-layout="row"
-              data-align="center"
-              data-justify="between"
-              data-gap="3"
-            >
-              <label data-layout="row" data-align="center" data-gap="3">
+            <li class="cluster" data-page-row>
+              <label>
                 <input
                   type="checkbox"
                   checked={t.done}
@@ -120,23 +115,47 @@ const Page = hsxPage(() => (
       <meta name="viewport" content="width=device-width, initial-scale=1" />
       <title>HSX Components Example</title>
       <link rel="stylesheet" href={HSX_STYLES_PATH} />
+      <style>
+        {`
+        [data-page-add] input {
+          flex: 1;
+          inline-size: auto;
+          min-inline-size: 0;
+        }
+        [data-page-row] {
+          justify-content: space-between;
+        }
+        li[data-page-row] {
+          flex-wrap: nowrap;
+        }
+      `}
+      </style>
     </head>
     <body>
-      <main data-layout="container stack" data-gap="6">
-        <h1>HSX Components Demo</h1>
-        <div data-surface="card" data-layout="stack" data-gap="4">
-          <form post={TodoList.bind()} target={ids.list} swap="outerHTML">
-            <input
-              type="text"
-              name="text"
-              placeholder="What needs to be done?"
-              required
-            />
-            <button type="submit">Add</button>
-          </form>
-          <TodoList.Component todos={todos} />
-        </div>
-      </main>
+      <div class="shell">
+        <main class="center stack" data-width="narrow">
+          <h1>HSX Components Demo</h1>
+          <div class="card stack">
+            <form
+              class="cluster"
+              data-page-add
+              post={TodoList.bind()}
+              target={ids.list}
+              swap="outerHTML"
+            >
+              <input
+                type="text"
+                name="text"
+                aria-label="New todo"
+                placeholder="What needs to be done?"
+                required
+              />
+              <button type="submit" data-variant="primary">Add</button>
+            </form>
+            <TodoList.Component todos={todos} />
+          </div>
+        </main>
+      </div>
     </body>
   </html>
 ));

@@ -17,10 +17,6 @@ The 1,155 findings are in 34 files. The five largest are `jsx-runtime.ts` (277),
 `conversation.ts` (219), `render.ts` (105), `hsx-normalize.ts` (84), and
 `manifest.ts` (66).
 
-`packages/hsx-styles/mod.ts` has no header, although it is a package entry
-point. A change to that file requires a new `hsx-styles` version. Add the header
-in the next `hsx-styles` release, and remove its 3 findings from the baseline.
-
 The autofix is not safe here. It marks the mutable state of the renderer and of
 the conversation repository as `readonly`, and `deno check` then fails.
 

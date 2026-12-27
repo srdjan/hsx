@@ -458,7 +458,7 @@ function Card(props: {
 }) {
   return (
     <div
-      data-surface="card"
+      class="card"
       get={props.get}
       trigger={props.trigger}
       swap={props.swap}
@@ -511,7 +511,7 @@ export const Page = hsxPage(() => (
       </header>
       <main>
         <section>
-          <div data-surface="card">
+          <div class="card">
             <Stats.Component total={42} />
           </div>
         </section>
@@ -678,8 +678,8 @@ changes the root element and logs each event.
 
 ## Styles
 
-`@srdjan/hsx-styles` is an optional stylesheet: the Auras elements and a small
-HSX layer.
+`@srdjan/hsx-styles` is an optional stylesheet: the
+[Semantik](https://github.com/srdjan/semantic) kit with its dark theme.
 
 ```tsx
 import { serveAssets } from "@srdjan/hsx/assets";
@@ -695,27 +695,57 @@ serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles });
 The package needs no read permission, because its CSS is part of the module
 graph.
 
-- Layout via data attributes:
-  `data-layout="row|col|stack|cluster|grid|container"`, `data-gap`,
-  `data-align`, `data-justify`, `data-grid-min`
-- Surfaces via attributes: `data-surface="card"` and `data-surface="notice"`
-- Button variants via `data-variant="solid|soft|ghost"`
-- Theme controls via `data-theme="dark"`, `data-contrast="more"`, and
-  `data-motion="reduce"`
+Elements have a style without a class. The kit adds these names:
 
-**Customization:** Override CSS variables in your page:
+- Page: `<div class="shell"><main class="center">`, with `data-width="narrow"`
+  for a narrow column
+- Layout: the classes `stack`, `cluster`, and `grid`. Each one reads `--gap`
+- Components: the classes `card`, `callout`, `badge`, `avatar`, `stats`,
+  `steps`, `tabs`, and `choices`
+- Buttons: `data-variant="primary|secondary|ghost|danger"` and
+  `data-size="sm|lg"`
+- Status: `data-tone="accent|info|success|danger|neutral"`
+
+The
+[vocabulary reference](https://github.com/srdjan/semantic/blob/main/docs/reference.md)
+shows the markup of each part.
+
+**Dark mode:** the page follows the device. To set the theme, use
+`data-theme="dark"` or `data-theme="light"` on `<html>`.
+
+**Customization:** set the kit tokens in your page. Your CSS wins, because the
+kit is in cascade layers:
 
 ```tsx
 <style>
-  {`:root { --primary: #10b981; --bg: #f0fdf4; --border: #a7f3d0; }`}
+  {`:root { --brand-primary-1: #0f766e; --control-radius: 8px; }`}
 </style>;
 ```
 
-Core tokens include `--primary`, `--primary-hover`, `--primary-subtle`, `--bg`,
-`--surface`, `--surface-raised`, `--border`, `--text`, `--text-muted`, spacing
-(`--space-*`), radius (`--radius-*`), typography (`--font-display`, `--text-*`,
-`--leading-*`), shadows (`--shadow-*`), and layout tokens such as
-`--container-max`.
+**Migration from version 1:** version 2 replaces the Auras kit, so a page needs
+new markup and new token names.
+
+| Version 1                               | Version 2                                       |
+| --------------------------------------- | ----------------------------------------------- |
+| `data-layout="container"`               | `class="center"`                                |
+| `data-layout="stack"`, `"col"`          | `class="stack"`                                 |
+| `data-layout="row"`, `"cluster"`        | `class="cluster"`                               |
+| `data-layout="grid"`, `data-grid-min`   | `class="grid"`, `--grid-min`                    |
+| `data-gap="4"`                          | `--gap: var(--space-4)` in `style`              |
+| `data-align`, `data-justify`            | Page CSS                                        |
+| `data-surface="card"`, `"notice"`       | `class="card"`, `"callout"`                     |
+| `data-variant="solid"`, `"soft"`        | `data-variant="primary"`, `"secondary"`         |
+| `data-status="error"`, `"warning"`      | `data-tone="danger"`, `"info"`                  |
+| `data-nav="inline"`                     | `class="cluster"`                               |
+| `data-visually-hidden`                  | `class="visually-hidden"`                       |
+| `data-contrast`, `data-motion`          | No equivalent. Motion follows the device        |
+| `--primary`                             | `--brand-primary-1` to set it                   |
+| `--bg`, `--surface`, `--surface-raised` | `--color-bg-base`, `-raised`, `-sunken`         |
+| `--text`, `--border-strong`             | `--color-text-primary`, `--color-border-strong` |
+| `--radius-md`, `--text-sm`              | `--radius-8`, `--font-size-body-2`              |
+
+The names `--primary`, `--text-muted`, `--border`, and `--color-error` stay
+readable, because the other HSX packages use them.
 
 ## Widgets
 

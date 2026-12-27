@@ -4,7 +4,13 @@
  * Run with: deno test --allow-read --allow-net packages/hsx-widgets/catalog.test.ts
  */
 
-import { assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertStringIncludes,
+  assertThrows,
+} from "@std/assert";
+import { hsxStyles } from "@srdjan/hsx-styles";
 import { jsx } from "hsx/jsx-runtime";
 
 import { fail, ok } from "./result.ts";
@@ -183,9 +189,16 @@ Deno.test("catalog.guidelines includes widget descriptions", () => {
 
 Deno.test("createDesignGuidelines uses defaults", () => {
   const guidelines = createDesignGuidelines();
-  assertStringIncludes(guidelines.colors, "--text");
   assertStringIncludes(guidelines.typography, "system-ui");
   assertStringIncludes(guidelines.constraints, "Streaming-safe");
+});
+
+Deno.test("the default guidelines name only tokens that hsx-styles sets", () => {
+  const tokens = formatForAI(createDesignGuidelines()).match(/--[a-z][\w-]*/g);
+  assert(tokens);
+  for (const token of tokens) {
+    assert(hsxStyles.includes(`${token}:`), `hsx-styles does not set ${token}`);
+  }
 });
 
 Deno.test("createDesignGuidelines accepts overrides", () => {
