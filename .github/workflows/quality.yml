@@ -25,7 +25,11 @@ jobs:
           deno-version: v2.x
 
       - name: Get the lint plugin
-        run: git clone --depth 1 https://github.com/srdjan/light-fp-lint ../light-fp-lint
+        run: >-
+          git init ../light-fp-lint &&
+          git -C ../light-fp-lint remote add origin https://github.com/srdjan/light-fp-lint &&
+          git -C ../light-fp-lint fetch --depth 1 origin 35e859385c9e445b3796ca02c71105836191a8c5 &&
+          git -C ../light-fp-lint checkout FETCH_HEAD
 
       - name: Quality gate
         run: deno task quality
