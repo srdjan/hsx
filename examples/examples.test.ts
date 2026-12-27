@@ -39,7 +39,6 @@ async function withExample(
   const server = new Deno.Command(Deno.execPath(), {
     args: [
       "run",
-      "--allow-read",
       "--allow-net=127.0.0.1",
       ...flags,
       `examples/${name}/server.tsx`,
@@ -98,6 +97,18 @@ async function advanceUntil(
     await assertion();
   }).toPass({ timeout: 15_000 });
 }
+
+/** The network size and the full size of each browser file on the page. */
+const staticFiles = (page: Page) =>
+  page.evaluate(() =>
+    performance.getEntriesByType("resource")
+      .filter((entry) => new URL(entry.name).pathname.startsWith("/static/"))
+      .map((entry) => {
+        const { name, transferSize, encodedBodySize, decodedBodySize } =
+          entry as PerformanceResourceTiming;
+        return { name, transferSize, encodedBodySize, decodedBodySize };
+      })
+  );
 
 // =============================================================================
 // Tests
@@ -545,4 +556,25 @@ Deno.test("todos: changes keep the Active filter and one todo list", () =>
     await expect(count).toHaveText(["1 item left"]);
     await expect(active).toHaveAttribute("aria-pressed", "true");
     await expect(app).toHaveCount(1);
+  }));
+
+Deno.test("hsx-components: a second page load transfers no browser file", () =>
+  withExample("hsx-components", async (page, url) => {
+    await page.goto(url);
+    const first = await staticFiles(page);
+    assertEquals(first.length, 2);
+
+    await page.goto(url);
+    const second = await staticFiles(page);
+
+    assertEquals(second.length, 2);
+    for (const file of second) {
+      // The headers of a 304 response are all that arrives.
+      assert(file.transferSize < 1000, JSON.stringify(file));
+    }
+    // The browser runs the copy that it kept.
+    await page.getByPlaceholder("What needs to be done?").fill("Water plants");
+    await page.getByRole("button", { name: "Add" }).click();
+    await expect(page.getByText("Water plants")).toBeVisible();
+    assertEquals(new URL(page.url()).pathname, "/");
   }));

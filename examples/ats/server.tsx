@@ -17,6 +17,7 @@ declare module "hsx/jsx-runtime" {
 }
 
 import { hsxComponent, hsxPage, id, serveComponents } from "@srdjan/hsx";
+import { serveAssets } from "@srdjan/hsx/assets";
 import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
 import {
   bgcheckWidget,
@@ -592,37 +593,14 @@ const components = [
   BgCheckInitiate,
 ];
 
-Deno.serve(async (req) => {
+Deno.serve((req) => {
   const url = new URL(req.url);
   const { pathname } = url;
 
   if (pathname === "/favicon.ico") return new Response(null, { status: 204 });
   if (pathname === "/") return Page.render();
 
-  const response = serveComponents(components, req);
-  if (response) return response;
-
-  if (pathname === "/static/htmx.js") {
-    try {
-      const js = await Deno.readTextFile(
-        new URL("../../vendor/htmx/htmx.js", import.meta.url),
-      );
-      return new Response(js, {
-        headers: { "content-type": "text/javascript; charset=utf-8" },
-      });
-    } catch {
-      return new Response("// htmx.js not found", {
-        status: 500,
-        headers: { "content-type": "text/javascript" },
-      });
-    }
-  }
-
-  if (pathname === HSX_STYLES_PATH) {
-    return new Response(hsxStyles, {
-      headers: { "content-type": "text/css; charset=utf-8" },
-    });
-  }
-
-  return new Response("Not found", { status: 404 });
+  return serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
+    serveComponents(components, req) ??
+    new Response("Not found", { status: 404 });
 });

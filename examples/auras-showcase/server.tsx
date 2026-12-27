@@ -1,5 +1,6 @@
 // @light-fp adapter -- example app
 import { hsxComponent, hsxPage, id } from "@srdjan/hsx";
+import { serveAssets } from "@srdjan/hsx/assets";
 import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
 
 // =============================================================================
@@ -1481,37 +1482,12 @@ function getPage(state: PageState) {
 // Server
 // =============================================================================
 
-Deno.serve(async (req) => {
+Deno.serve((req) => {
   const url = new URL(req.url);
   const { pathname } = url;
 
   if (pathname === "/favicon.ico") {
     return new Response(null, { status: 204 });
-  }
-
-  if (pathname === HSX_STYLES_PATH) {
-    return new Response(hsxStyles, {
-      headers: {
-        "content-type": "text/css; charset=utf-8",
-        "cache-control": "public, max-age=3600",
-      },
-    });
-  }
-
-  if (pathname === "/static/htmx.js") {
-    try {
-      const js = await Deno.readTextFile(
-        new URL("../../vendor/htmx/htmx.js", import.meta.url),
-      );
-      return new Response(js, {
-        headers: { "content-type": "text/javascript; charset=utf-8" },
-      });
-    } catch {
-      return new Response("// htmx.js not found", {
-        status: 500,
-        headers: { "content-type": "text/javascript" },
-      });
-    }
   }
 
   if (pathname === Playground.path) {
@@ -1522,5 +1498,6 @@ Deno.serve(async (req) => {
     return getPage(parseState(url)).render();
   }
 
-  return new Response("Not found", { status: 404 });
+  return serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
+    new Response("Not found", { status: 404 });
 });

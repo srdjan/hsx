@@ -142,7 +142,9 @@ const typeOnlySources = new Set([
   "packages/hsx-widgets/genui-widget.ts",
   "packages/hsx-widgets/widget.ts",
 ]);
-const nonPublishedSourcePrefixes = [
+/** Files that the repository does not publish, or that a third party owns. */
+const excludedSourcePrefixes = [
+  `packages${path.SEPARATOR}hsx${path.SEPARATOR}vendor${path.SEPARATOR}`,
   `packages${path.SEPARATOR}hsx-widgets${path.SEPARATOR}build${path.SEPARATOR}`,
   `packages${path.SEPARATOR}hsx-widgets${path.SEPARATOR}examples${path.SEPARATOR}`,
 ];
@@ -163,7 +165,7 @@ const discoverSources = async (
         !/_test\.(?:ts|tsx|js)$/.test(entry.name) &&
         !entry.name.endsWith(".d.ts");
       const relative = path.relative(root, absolute);
-      const published = !nonPublishedSourcePrefixes.some((prefix) =>
+      const published = !excludedSourcePrefixes.some((prefix) =>
         relative.startsWith(prefix)
       );
       if (source && published && !typeOnlySources.has(relative)) {

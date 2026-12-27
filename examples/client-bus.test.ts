@@ -13,18 +13,11 @@ import {
   renderHtml,
   renderSSE,
 } from "@srdjan/hsx";
+import { serveAssets } from "@srdjan/hsx/assets";
 
 // =============================================================================
 // Helper
 // =============================================================================
-
-const SCRIPTS: Readonly<Record<string, URL>> = {
-  "/static/htmx.js": new URL("../vendor/htmx/htmx.js", import.meta.url),
-  "/static/hsx-bus.js": new URL(
-    "../packages/hsx/runtime/hsx-bus.js",
-    import.meta.url,
-  ),
-};
 
 /**
  * Serves a page with the given body, the browser scripts, and the given routes.
@@ -45,16 +38,12 @@ async function withPage(
   );
   const server = Deno.serve(
     { hostname: "127.0.0.1", port: 0, onListen: () => {} },
-    async (request) => {
+    (request) => {
       const { pathname } = new URL(request.url);
       const route = routes[pathname];
       if (route) return route();
-      const script = SCRIPTS[pathname];
-      if (script) {
-        return new Response(await Deno.readTextFile(script), {
-          headers: { "content-type": "text/javascript; charset=utf-8" },
-        });
-      }
+      const asset = serveAssets(request);
+      if (asset) return asset;
       if (pathname === "/favicon.ico") {
         return new Response(null, { status: 204 });
       }

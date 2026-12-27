@@ -11,6 +11,7 @@
  */
 
 import { HsxBus, hsxPage, serveComponents } from "@srdjan/hsx";
+import { serveAssets } from "@srdjan/hsx/assets";
 import { events } from "./events.ts";
 import { ids } from "./ids.ts";
 import { Stats } from "./components.tsx";
@@ -168,37 +169,13 @@ const Page = hsxPage(() => (
   </html>
 ));
 
-// Keep async so synchronous route failures become rejected handler promises.
-// deno-lint-ignore require-await
-Deno.serve(async (req) => {
+Deno.serve((req) => {
   const { pathname } = new URL(req.url);
 
   if (pathname === "/favicon.ico") return new Response(null, { status: 204 });
   if (pathname === "/") return Page.render();
 
-  const response = serveComponents([Stats], req);
-  if (response) return response;
-
-  if (pathname === "/static/htmx.js") {
-    return serveAsset("../../vendor/htmx/htmx.js");
-  }
-  if (pathname === "/static/hsx-bus.js") {
-    return serveAsset("../../packages/hsx/runtime/hsx-bus.js");
-  }
-
-  return new Response("Not found", { status: 404 });
+  return serveAssets(req) ??
+    serveComponents([Stats], req) ??
+    new Response("Not found", { status: 404 });
 });
-
-async function serveAsset(relPath: string): Promise<Response> {
-  try {
-    const js = await Deno.readTextFile(new URL(relPath, import.meta.url));
-    return new Response(js, {
-      headers: { "content-type": "text/javascript; charset=utf-8" },
-    });
-  } catch {
-    return new Response(`// asset not found: ${relPath}\n`, {
-      status: 500,
-      headers: { "content-type": "text/javascript; charset=utf-8" },
-    });
-  }
-}

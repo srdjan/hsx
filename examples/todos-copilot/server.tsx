@@ -15,6 +15,7 @@
  */
 
 import { hsxPage, serveComponents } from "@srdjan/hsx";
+import { serveAssets } from "@srdjan/hsx/assets";
 import { createAppAgent, toRequest } from "@srdjan/hsx-agent";
 import type { AgentToolInvoker } from "@srdjan/hsx-agent";
 import {
@@ -174,30 +175,7 @@ Deno.serve({ hostname: "127.0.0.1" }, (req) => {
   const mcpResponse = mcp.handle(req);
   if (mcpResponse) return mcpResponse;
 
-  const response = serveComponents(todoComponents, req);
-  if (response) return response;
-
-  if (pathname === "/static/htmx.js") {
-    return serveAsset("../../vendor/htmx/htmx.js");
-  }
-  // The copilot streams its reply over SSE, which the client bus drives.
-  if (pathname === "/static/hsx-bus.js") {
-    return serveAsset("../../packages/hsx/runtime/hsx-bus.js");
-  }
-
-  return new Response("Not found", { status: 404 });
+  return serveAssets(req) ??
+    serveComponents(todoComponents, req) ??
+    new Response("Not found", { status: 404 });
 });
-
-async function serveAsset(relPath: string): Promise<Response> {
-  try {
-    const js = await Deno.readTextFile(new URL(relPath, import.meta.url));
-    return new Response(js, {
-      headers: { "content-type": "text/javascript; charset=utf-8" },
-    });
-  } catch {
-    return new Response(`// ${relPath} not found\n`, {
-      status: 500,
-      headers: { "content-type": "text/javascript; charset=utf-8" },
-    });
-  }
-}

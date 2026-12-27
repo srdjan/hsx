@@ -67,37 +67,37 @@ You can also set it in one file, with `/** @jsxImportSource jsr:@srdjan/hsx */`.
 The types for all HTML elements come with the runtime.
 
 Two smaller entry points exist: `@srdjan/hsx/core` has rendering, routes, and
-IDs, and `@srdjan/hsx/components` has `hsxComponent` and `hsxPage`.
+IDs, and `@srdjan/hsx/components` has `hsxComponent` and `hsxPage`. A third one,
+`@srdjan/hsx/assets`, has the files for the browser.
 
 ### Serve the browser files
 
-HSX adds script tags, and your server supplies the files:
+HSX adds script tags, and `serveAssets()` supplies the files:
 
 | File                 | Added when a page uses                |
 | -------------------- | ------------------------------------- |
 | `/static/htmx.js`    | Any HSX attribute that becomes `hx-*` |
 | `/static/hsx-bus.js` | `emit`, `on`, `act`, or `sseConnect`  |
 
-The files are not part of the JSR module graph. Download them once, and use the
-version that you installed:
+```tsx
+import { serveAssets } from "@srdjan/hsx/assets";
 
-```bash
-mkdir -p vendor/htmx
-curl -fo vendor/htmx/htmx.js https://raw.githubusercontent.com/srdjan/hsx/v3.3.0/vendor/htmx/htmx.js
-curl -fo vendor/hsx-bus.js https://jsr.io/@srdjan/hsx/3.3.0/runtime/hsx-bus.js
+Deno.serve((req) => serveAssets(req) ?? Page.render());
 ```
 
-Serve each file from its path:
+The files are part of the package, so they need no download and no read
+permission. `serveAssets()` returns `null` for each other request. The browser
+keeps its copy and asks on each page load if it is current, so a package upgrade
+takes effect at once.
+
+To serve your own stylesheets and scripts in the same way, pass their text by
+path:
 
 ```ts
-if (url.pathname === "/static/htmx.js") {
-  return new Response(await Deno.readTextFile("./vendor/htmx/htmx.js"), {
-    headers: { "content-type": "text/javascript; charset=utf-8" },
-  });
-}
+serveAssets(req, { "/static/app.css": appCss });
 ```
 
-HSX is made for the vendored HTMX 4.0.2. To use another path or version, turn
+The package has the minified HTMX 4.0.2. To use another path or version, turn
 off the automatic script with `injectHtmx: false`, and add your own tag.
 
 ## Attributes
@@ -633,14 +633,11 @@ changes the root element and logs each event.
 HSX layer.
 
 ```tsx
+import { serveAssets } from "@srdjan/hsx/assets";
 import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
 
 // In the server. The path is /static/hsx.css.
-if (url.pathname === HSX_STYLES_PATH) {
-  return new Response(hsxStyles, {
-    headers: { "content-type": "text/css; charset=utf-8" },
-  });
-}
+serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles });
 
 // In the page <head>
 <link rel="stylesheet" href={HSX_STYLES_PATH} />;

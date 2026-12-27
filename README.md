@@ -41,13 +41,8 @@ Set the JSX runtime in `deno.json`:
 }
 ```
 
-HSX injects `<script src="/static/htmx.js">` when a page needs it, and your
-server supplies the file. Download it once:
-
-```bash
-mkdir -p vendor/htmx
-curl -fo vendor/htmx/htmx.js https://raw.githubusercontent.com/srdjan/hsx/v3.3.0/vendor/htmx/htmx.js
-```
+HSX injects `<script src="/static/htmx.js">` when a page needs it.
+`serveAssets()` supplies the file from the package.
 
 ## Quick Start
 
@@ -55,6 +50,7 @@ Save this as `app.tsx`:
 
 ```tsx
 import { hsxComponent, hsxPage, id, serveComponents } from "@srdjan/hsx";
+import { serveAssets } from "@srdjan/hsx/assets";
 
 const todos = ["Read the user guide"];
 const list = id("todo-list");
@@ -93,21 +89,15 @@ const Page = hsxPage(() => (
   </html>
 ));
 
-Deno.serve(async (req) => {
-  const { pathname } = new URL(req.url);
-  if (pathname === "/static/htmx.js") {
-    return new Response(await Deno.readTextFile("./vendor/htmx/htmx.js"), {
-      headers: { "content-type": "text/javascript; charset=utf-8" },
-    });
-  }
-  return serveComponents([TodoList], req) ?? Page.render();
-});
+Deno.serve((req) =>
+  serveAssets(req) ?? serveComponents([TodoList], req) ?? Page.render()
+);
 ```
 
 Run it, and open `http://localhost:8000`:
 
 ```bash
-deno run --allow-net --allow-read app.tsx
+deno run --allow-net app.tsx
 ```
 
 The browser receives plain HTML with HTMX attributes:

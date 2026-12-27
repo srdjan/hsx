@@ -31,7 +31,7 @@ deno task example:todos      # Todos example on port 8000
 deno task example:hsx-components  # HSX Components example
 
 # Run any server file directly
-deno run --allow-net --allow-read examples/todos/server.tsx
+deno run --allow-net examples/todos/server.tsx
 ```
 
 **Light FP lint:** `tools/light_fp_baseline.json` records the permitted
@@ -144,6 +144,8 @@ import { createMcpHandler } from "@srdjan/hsx-mcp";
 - `@srdjan/hsx/core` - render, renderSSE, escapeHtml, route, id, Fragment
   (smaller bundle)
 - `@srdjan/hsx/components` - hsxComponent, hsxPage only
+- `@srdjan/hsx/assets` - serveAssets, the HTMX and client-bus files for the
+  browser
 
 **GenUI (packages/hsx-genui/):**
 
@@ -261,7 +263,7 @@ const ids = { list: id("todo-list") };  // Type: Id<"todo-list"> = "#todo-list"
 - `<a behavior="boost">` → `hx-boost="true"`
 
 **HTMX script injection** - Automatic when any HSX attribute is used; served
-from `/static/htmx.js` (you must serve vendored HTMX).
+from `/static/htmx.js` by `serveAssets(req)` from `@srdjan/hsx/assets`.
 
 ## JSX Configuration
 

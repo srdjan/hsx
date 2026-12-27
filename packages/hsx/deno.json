@@ -5,7 +5,8 @@
     ".": "./mod.ts",
     "./jsx-runtime": "./jsx-runtime.ts",
     "./core": "./core.ts",
-    "./components": "./components.ts"
+    "./components": "./components.ts",
+    "./assets": "./assets.ts"
   },
   "publish": {
     "exclude": [

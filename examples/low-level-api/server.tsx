@@ -5,6 +5,7 @@
  * Demonstrates manual use of render/renderHtml without hsxPage/hsxComponent.
  */
 import { HtmxConfig, id, render, renderHtml, route } from "@srdjan/hsx";
+import { serveAssets } from "@srdjan/hsx/assets";
 
 const routes = {
   time: route("/time"),
@@ -83,7 +84,7 @@ function handleJoke(): Response {
   });
 }
 
-Deno.serve(async (req) => {
+Deno.serve((req) => {
   const url = new URL(req.url);
   if (url.pathname === "/favicon.ico") {
     return new Response(null, { status: 204 });
@@ -97,21 +98,6 @@ Deno.serve(async (req) => {
   if (url.pathname === routes.time.path) return handleTime();
   if (url.pathname === routes.joke.path) return handleJoke();
 
-  if (url.pathname === "/static/htmx.js") {
-    try {
-      const js = await Deno.readTextFile(
-        new URL("../../vendor/htmx/htmx.js", import.meta.url),
-      );
-      return new Response(js, {
-        headers: { "content-type": "text/javascript; charset=utf-8" },
-      });
-    } catch {
-      return new Response("// htmx.js not found", {
-        status: 500,
-        headers: { "content-type": "text/javascript" },
-      });
-    }
-  }
-
-  return new Response("Not found", { status: 404 });
+  return serveAssets(req) ??
+    new Response("Not found", { status: 404 });
 });

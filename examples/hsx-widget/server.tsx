@@ -8,6 +8,7 @@
  */
 
 import { hsxPage } from "@srdjan/hsx";
+import { serveAssets } from "@srdjan/hsx/assets";
 import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
 import { widgetToHsxComponent } from "@srdjan/hsx-widgets/ssr";
 import { greetingWidget } from "../../packages/hsx-widgets/examples/greeting-widget.tsx";
@@ -74,29 +75,6 @@ Deno.serve((req) => {
     return new Response(null, { status: 204 });
   }
 
-  // Static assets
-  if (pathname === "/static/htmx.js") {
-    return Deno.readTextFile(
-      new URL("../../vendor/htmx/htmx.js", import.meta.url),
-    ).then(
-      (js) =>
-        new Response(js, {
-          headers: { "content-type": "text/javascript; charset=utf-8" },
-        }),
-      () =>
-        new Response("// htmx.js not found", {
-          status: 500,
-          headers: { "content-type": "text/javascript" },
-        }),
-    );
-  }
-
-  if (pathname === HSX_STYLES_PATH) {
-    return new Response(hsxStyles, {
-      headers: { "content-type": "text/css; charset=utf-8" },
-    });
-  }
-
   // Home page
   if (pathname === "/") {
     return Page.render();
@@ -110,5 +88,6 @@ Deno.serve((req) => {
     return StatusRoute.handle(req).then(asPage);
   }
 
-  return new Response("Not Found", { status: 404 });
+  return serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
+    new Response("Not found", { status: 404 });
 });

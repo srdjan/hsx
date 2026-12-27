@@ -85,9 +85,13 @@ npm pack htmx.org@4.0.0-beta6 --pack-destination "$tmp_dir"
 tar -xzf "$tmp_dir/htmx.org-4.0.0-beta6.tgz" -C "$tmp_dir"
 cp "$tmp_dir/package/dist/htmx.js" vendor/htmx/htmx.js
 cp "$tmp_dir/package/dist/htmx.d.ts" vendor/htmx/htmx.d.ts
+cp "$tmp_dir/package/dist/htmx.min.js" packages/hsx/vendor/htmx.min.js
 shasum -a 256 "$tmp_dir/package/dist/htmx.js" vendor/htmx/htmx.js
 shasum -a 256 "$tmp_dir/package/dist/htmx.d.ts" vendor/htmx/htmx.d.ts
 ```
+
+`packages/hsx/vendor/htmx.min.js` is the file that `serveAssets()` sends to the
+browser. `vendor/htmx/` is the readable copy of the same version.
 
 For the official 4.0.0-beta6 package used in this update, the extracted and
 vendored files matched these SHA-256 values:
