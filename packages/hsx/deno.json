@@ -5,6 +5,7 @@
     ".": "./mod.ts",
     "./jsx-runtime": "./jsx-runtime.ts",
     "./core": "./core.ts",
+    "./routes": "./routes.ts",
     "./components": "./components.ts",
     "./assets": "./assets.ts"
   },
