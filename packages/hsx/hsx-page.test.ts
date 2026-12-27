@@ -6,12 +6,12 @@
  */
 
 import { assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
-import { hsxPage } from "./hsx-page.ts";
+import { hsxPage, TAG_POLICY } from "./hsx-page.ts";
 import { HtmxConfig } from "./htmx-config.ts";
 import { Loading } from "./loading.ts";
 import { renderHtml } from "./render.ts";
 import { jsx } from "./jsx-runtime.ts";
-import type { Renderable, VNodeType } from "./jsx-runtime.ts";
+import type { JSX, Renderable, VNodeType } from "./jsx-runtime.ts";
 
 // Helper to create a valid page structure
 function validPage(bodyContent: Renderable) {
@@ -589,4 +589,89 @@ Deno.test("rejects a style in the light DOM of a custom element", () => {
     Error,
     "<style> tags must live inside <head>",
   );
+});
+
+Deno.test("hsxPage enforces explicit policy for every intrinsic tag in JSX.IntrinsicElements", () => {
+  type IntrinsicTagName = Exclude<
+    keyof JSX.IntrinsicElements,
+    `${string}-${string}`
+  >;
+  type Unclassified = Exclude<IntrinsicTagName, keyof typeof TAG_POLICY>;
+  const allClassified: Unclassified extends never ? true : never = true;
+  assertEquals(allClassified, true);
+
+  const entries = Object.entries(TAG_POLICY);
+  assertEquals(entries.length, 142);
+
+  const allowedSemantic = ["main", "search", "menu"] as const;
+  for (const tag of allowedSemantic) {
+    assertEquals(TAG_POLICY[tag], "semantic");
+    const html = renderValidPage(jsx(tag, { children: "ok" }));
+    assertStringIncludes(html, `<${tag}>ok</${tag}>`);
+    assertThrows(
+      () => renderValidPage(jsx(tag, { style: "color:red", children: "no" })),
+      Error,
+      `Semantic element <${tag}> cannot have inline style`,
+    );
+  }
+
+  const allowedPage = ["head", "meta"] as const;
+  for (const tag of allowedPage) {
+    assertEquals(TAG_POLICY[tag], "page");
+  }
+  const pageHtml = renderHtml(
+    jsx(
+      hsxPage(() =>
+        jsx("html", {
+          children: [
+            jsx("head", { children: jsx("meta", { charset: "utf-8" }) }),
+            jsx("body", { children: jsx("div", { children: "ok" }) }),
+          ],
+        })
+      ).Component,
+      {},
+    ),
+  );
+  assertStringIncludes(pageHtml, '<head><meta charset="utf-8">');
+
+  const allowedFree = ["div", "svg"] as const;
+  for (const tag of allowedFree) {
+    assertEquals(TAG_POLICY[tag], "free");
+    const html = renderValidPage(jsx(tag, { style: "color:red" }));
+    assertStringIncludes(html, `<${tag} style="color:red">`);
+  }
+
+  const deniedTags = [
+    "area",
+    "base",
+    "embed",
+    "hgroup",
+    "iframe",
+    "map",
+    "object",
+    "param",
+    "rp",
+    "rt",
+    "ruby",
+    "track",
+  ] as const;
+  for (const tag of deniedTags) {
+    assertEquals(TAG_POLICY[tag], "denied");
+    assertThrows(
+      () => renderValidPage(jsx(tag, {})),
+      Error,
+      `Element <${tag}> is not allowed in hsxPage`,
+    );
+  }
+
+  const counts = entries.reduce(
+    (acc, [, policy]) => ({
+      semantic: acc.semantic + (policy === "semantic" ? 1 : 0),
+      page: acc.page + (policy === "page" ? 1 : 0),
+      free: acc.free + (policy === "free" ? 1 : 0),
+      denied: acc.denied + (policy === "denied" ? 1 : 0),
+    }),
+    { semantic: 0, page: 0, free: 0, denied: 0 },
+  );
+  assertEquals(counts, { semantic: 37, page: 9, free: 84, denied: 12 });
 });
