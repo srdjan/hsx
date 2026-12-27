@@ -42,3 +42,12 @@ export {
   type HsxLens,
   type HsxLensOptions,
 } from "./workbench.tsx";
+
+export {
+  findAgentSchemaMismatches,
+  findShadowedBindings,
+  type HsxAgentInspectableComponent,
+  type HsxAgentSchemaMismatch,
+  type HsxRoutableComponent,
+  type HsxShadowedBinding,
+} from "./analysis.ts";
