@@ -51,7 +51,9 @@ export async function withServer(
     await reader.cancel();
     await body(url);
   } finally {
-    server.kill();
+    try {
+      server.kill();
+    } catch { /* The process already exited. Keep the error of the body. */ }
     await server.status;
   }
 }
