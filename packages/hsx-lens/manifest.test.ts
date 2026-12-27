@@ -459,3 +459,24 @@ Deno.test("workbench covers empty, agent, warning, and normalized base paths", a
   assertStringIncludes(emptyHtml, "No HSX interactions found in samples.");
   assertStringIncludes(emptyHtml, "No warnings.");
 });
+
+Deno.test("workbench mounted at root basePath serves / and /manifest.json without double slashes", async () => {
+  const lens = createHsxLens({
+    appName: "Root Lens",
+    basePath: "/",
+  });
+
+  const rootRes = lens.handle(new Request("http://localhost/"));
+  assertExists(rootRes);
+  assertEquals(rootRes.status, 200);
+  const rootHtml = await rootRes.text();
+  assertStringIncludes(rootHtml, 'href="/manifest.json"');
+  assertEquals(rootHtml.includes("//manifest.json"), false);
+
+  const jsonRes = lens.handle(new Request("http://localhost/manifest.json"));
+  assertExists(jsonRes);
+  assertEquals(jsonRes.status, 200);
+  assertEquals((await jsonRes.json()).appName, "Root Lens");
+
+  assertEquals(lens.handle(new Request("http://localhost/other")), null);
+});

@@ -278,6 +278,10 @@ function normalizeBasePath(basePath: string): string {
   return rooted.length > 1 ? rooted.replace(/\/+$/, "") : rooted;
 }
 
+function joinBasePath(basePath: string, suffix: string): string {
+  return basePath === "/" ? suffix : `${basePath}${suffix}`;
+}
+
 function routeLabel(interaction: HsxInteraction): string {
   return interaction.url ?? interaction.routePath ?? "(no route)";
 }
@@ -323,7 +327,9 @@ function WorkbenchPage(
               <h1>{manifest.appName}</h1>
             </div>
             <div data-lens-actions>
-              <a href={`${basePath}/manifest.json`}>Manifest JSON</a>
+              <a href={joinBasePath(basePath, "/manifest.json")}>
+                Manifest JSON
+              </a>
             </div>
           </section>
 
@@ -477,10 +483,12 @@ export function createHsxLens(options: HsxLensOptions): HsxLens {
 
     handle(req: Request): Response | null {
       const { pathname } = new URL(req.url);
-      if (pathname === basePath || pathname === `${basePath}/`) {
+      if (
+        pathname === basePath || pathname === joinBasePath(basePath, "/")
+      ) {
         return renderWorkbench(manifest, basePath);
       }
-      if (pathname === `${basePath}/manifest.json`) {
+      if (pathname === joinBasePath(basePath, "/manifest.json")) {
         return renderManifestJson(manifest);
       }
       return null;
