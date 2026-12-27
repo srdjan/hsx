@@ -458,6 +458,29 @@ Deno.test("invalid tool arguments return isError before invoking effects", async
   assertEquals(store, []);
 });
 
+Deno.test("a failed tool call is logged when no reporter is set", async () => {
+  const failure = new Error("database is down");
+  const mcp = createTestMcpHandler({
+    components: [makeAddTodo([])],
+    invokeTool: () => Promise.reject(failure),
+  });
+
+  const logged: unknown[] = [];
+  const original = console.error;
+  console.error = (cause: unknown) => void logged.push(cause);
+  try {
+    const res = await mcp.handle(post(rpc(1, "tools/call", {
+      name: "post_todos",
+      arguments: { text: "milk" },
+    })))!;
+    await res.text();
+  } finally {
+    console.error = original;
+  }
+
+  assertEquals(logged, [failure]);
+});
+
 Deno.test("invoker denial returns generic isError and reports only the cause", async () => {
   const store: string[] = [];
   const denied = new Error("tenant may not mutate todos");

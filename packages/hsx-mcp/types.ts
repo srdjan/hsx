@@ -17,7 +17,7 @@ export type McpHandlerOptions = {
   readonly components: ReadonlyArray<AgentComponent>;
   /** Non-bypassable application-owned authorization and execution boundary. */
   readonly invokeTool: AgentToolInvoker;
-  /** Private failure sink. Defaults to no reporting. */
+  /** Private sink for the cause of a failure. Default: `console.error`. */
   readonly reportError?: AgentErrorReporter;
   /** Mount path for the single MCP endpoint. Default: "/mcp". */
   readonly basePath?: string;

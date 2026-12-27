@@ -222,9 +222,8 @@ export function reportFailure(
   reporter: AgentErrorReporter | undefined,
   cause: unknown,
 ): void {
-  if (!reporter) return;
   try {
-    void Promise.resolve(reporter(cause)).catch(() => {});
+    void Promise.resolve((reporter ?? console.error)(cause)).catch(() => {});
   } catch { /* reporters cannot change public behavior */ }
 }
 

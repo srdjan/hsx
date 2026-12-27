@@ -26,6 +26,7 @@ export type AppAgentOptions = {
   readonly components: ReadonlyArray<AgentComponent>;
   readonly provider: AIProvider;
   readonly invokeTool: AgentToolInvoker;
+  /** Private sink for the cause of a failure. Default: `console.error`. */
   readonly reportError?: AgentErrorReporter;
   readonly systemPrompt?: string;
   readonly maxTurns?: number;
@@ -103,9 +104,8 @@ const reportFailure = (
   reporter: AgentErrorReporter | undefined,
   cause: unknown,
 ): void => {
-  if (!reporter) return;
   try {
-    void Promise.resolve(reporter(cause)).catch(() => {});
+    void Promise.resolve((reporter ?? console.error)(cause)).catch(() => {});
   } catch { /* reporters cannot change public behavior */ }
 };
 

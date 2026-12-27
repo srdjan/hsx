@@ -405,6 +405,35 @@ Deno.test("createAppAgent passes the source request without forwarding credentia
   assertEquals(forwardedCookie, null);
 });
 
+Deno.test("createAppAgent logs a provider failure when no reporter is set", async () => {
+  const failure = new Error("provider is down");
+  const agent = createAppAgent({
+    components: [],
+    provider: {
+      async *stream() {
+        yield await Promise.reject(failure);
+      },
+    },
+    invokeTool,
+  });
+
+  const logged: unknown[] = [];
+  const original = console.error;
+  console.error = (cause: unknown) => void logged.push(cause);
+  try {
+    await collectTurn(agent.handleTurn({
+      turnId: asTurnId("turn-logged-failure"),
+      message: "try the provider",
+      history: [],
+      sourceRequest: sourceRequest(),
+    }));
+  } finally {
+    console.error = original;
+  }
+
+  assertEquals(logged, [failure]);
+});
+
 Deno.test("createAppAgent reports provider failures without exposing their cause", async () => {
   const secretFailure = new Error("provider leaked a private upstream detail");
   const reported: unknown[] = [];

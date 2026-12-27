@@ -1,7 +1,9 @@
 {
   "packages/hsx-agent/app-agent.ts": {
+    "light-fp/ambient-names": 1,
     "light-fp/declaration-forms": 1,
     "light-fp/function-forms": 1,
+    "light-fp/no-ambient-effects": 1,
     "light-fp/no-discarded-values": 3,
     "light-fp/no-throw": 2,
     "light-fp/operator-forms": 2,
@@ -47,8 +49,10 @@
     "light-fp/type-forms": 18
   },
   "packages/hsx-genui/handler.ts": {
+    "light-fp/ambient-names": 1,
     "light-fp/declaration-forms": 1,
     "light-fp/function-forms": 1,
+    "light-fp/no-ambient-effects": 1,
     "light-fp/no-discarded-values": 5,
     "light-fp/no-throw": 2,
     "light-fp/operator-forms": 2,
@@ -88,6 +92,8 @@
     "light-fp/record-forms": 10
   },
   "packages/hsx-mcp/protocol.ts": {
+    "light-fp/ambient-names": 1,
+    "light-fp/no-ambient-effects": 1,
     "light-fp/no-discarded-values": 1,
     "light-fp/no-throw": 2,
     "light-fp/operator-forms": 1,

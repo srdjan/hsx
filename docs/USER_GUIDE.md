@@ -900,14 +900,14 @@ const handler = createGenUIHandler({
 });
 ```
 
-| Option              | Default  | Description                                        |
-| ------------------- | -------- | -------------------------------------------------- |
-| `catalog`           | required | The widget catalog                                 |
-| `provider`          | required | An `AIProvider` (see below)                        |
-| `systemPrompt`      | none     | Extra system prompt, prepended                     |
-| `includeGuidelines` | `true`   | Append `catalog.guidelines()` to the system prompt |
-| `maxTurns`          | `10`     | Maximum tool-calling turns per message             |
-| `reportError`       | none     | Private sink for raw failures                      |
+| Option              | Default         | Description                                        |
+| ------------------- | --------------- | -------------------------------------------------- |
+| `catalog`           | required        | The widget catalog                                 |
+| `provider`          | required        | An `AIProvider` (see below)                        |
+| `systemPrompt`      | none            | Extra system prompt, prepended                     |
+| `includeGuidelines` | `true`          | Append `catalog.guidelines()` to the system prompt |
+| `maxTurns`          | `10`            | Maximum tool-calling turns per message             |
+| `reportError`       | `console.error` | Private sink for raw failures                      |
 
 ### Providers
 
@@ -1146,8 +1146,8 @@ call based on its own session, tenant, or capability rules before invoking the
 component.
 
 Other options are `systemPrompt`, `maxTurns` (default `10`), `observationCap`
-(default `4096`), and a private `reportError` sink. Raw failures do not enter
-the model-visible or HTTP-visible error text.
+(default `4096`), and a private `reportError` sink (default `console.error`).
+Raw failures do not enter the model-visible or HTTP-visible error text.
 
 `AppAgent` is structurally a `GenUIHandler`, so it drops into
 `createGenUIRoutes()` unchanged. The `todos-copilot` example serves the agent
@@ -1211,6 +1211,9 @@ claude mcp add --transport http todos http://localhost:8000/mcp
 Tool results carry `HTTP <status>` plus the component's rendered HTML, capped at
 `observationCap` characters, so the connecting agent observes the same
 hypermedia a human sees.
+
+If a tool call fails, the client receives a generic error, and the server logs
+the cause with `console.error`. The option `reportError` replaces that log.
 
 ### Authorization
 

@@ -190,6 +190,29 @@ Deno.test("GenUI handler contains executor and reporter failures", async () => {
   });
 });
 
+Deno.test("GenUI handler logs a provider failure when no reporter is set", async () => {
+  const failure = new Error("provider is down");
+  const handler = createGenUIHandler({
+    catalog: createCatalog([]),
+    provider: {
+      async *stream() {
+        yield await Promise.reject(failure);
+      },
+    },
+  });
+
+  const logged: unknown[] = [];
+  const original = console.error;
+  console.error = (cause: unknown) => void logged.push(cause);
+  try {
+    await collectTurn(handler);
+  } finally {
+    console.error = original;
+  }
+
+  assertEquals(logged, [failure]);
+});
+
 Deno.test("GenUI handler reports provider failures and classifies max-turn exhaustion", async () => {
   const providerFailure = new Error("private provider detail");
   const reported: unknown[] = [];

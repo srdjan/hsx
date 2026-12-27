@@ -36,6 +36,7 @@ export type GenUIChatOptions = {
   readonly repository: ConversationRepository;
   readonly basePath?: string;
   readonly conversationFieldId?: string;
+  /** Private sink for the cause of a failure. Default: `console.error`. */
   readonly reportError?: GenUIErrorReporter;
   readonly claimRetry?: GenUIClaimRetryOptions;
   /**

@@ -14,6 +14,7 @@ export type GenUIHandlerOptions = {
   readonly systemPrompt?: string;
   readonly includeGuidelines?: boolean;
   readonly maxTurns?: number;
+  /** Private sink for the cause of a failure. Default: `console.error`. */
   readonly reportError?: GenUIErrorReporter;
 };
 
@@ -111,9 +112,8 @@ export const report = (
   reporter: GenUIErrorReporter | undefined,
   cause: unknown,
 ): void => {
-  if (!reporter) return;
   try {
-    void Promise.resolve(reporter(cause)).catch(() => {});
+    void Promise.resolve((reporter ?? console.error)(cause)).catch(() => {});
   } catch { /* reporting cannot change turn behavior */ }
 };
 
