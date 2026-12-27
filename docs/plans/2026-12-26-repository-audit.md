@@ -1,8 +1,8 @@
 # Repository Audit
 
-Status: 51 of 56 findings fixed: 41 in code, 6 in documentation, 3 by removal of
-the embed path, and 1 in the JSR settings. W10 and D6 are partly fixed. Releases
-`v3.1.0` and `v3.1.1` are on JSR. Date: 2026-12-26. Commit: `ff4487e`
+Status: 55 of 56 findings fixed: 45 in code, 6 in documentation, 3 by removal of
+the embed path, and 1 in the JSR settings. D6 is partly fixed. Releases
+`v3.1.0`, `v3.1.1`, and `v3.2.0` are on JSR. Date: 2026-12-26. Commit: `ff4487e`
 (`v2.0.0`). Scope: all seven packages, 14 examples, tools, CI, and
 documentation.
 
@@ -34,15 +34,15 @@ Effort is S, M, or L. Risk is the risk of the fix. Paths are relative to
   target keeps the shadow root.
 - **K13**: a Promise in a `<script>` or `<style>` is still dropped without an
   error.
-
-The open finding K21 has a documentation part that is fixed in `1263ad6` (the
-`.hsx-hidden` rule).
+- **K21**: `busTrigger` still accepts each string, because a custom DOM event
+  can have any name. `load` and `every 5s` do nothing there. The guide says so.
 
 Release `v3.1.0` contains the fixes for W1 to W6, W9, a part of W10, and the 16
 fixes from foundation step 3 (`511eb8a` to `3a7224b`). The fixes for K18 and K19
-came with `v3.1.1`. The fixes from `7765c21` to `4e342cf` came after `v3.1.1`.
-Commits `bb0368c` and `a208e0c` deleted the mini-book and five guides, so older
-paths in this ledger can be absent.
+came with `v3.1.1`. The fixes from `7765c21` to `4e342cf` came with `v3.2.0`.
+The fixes from `f90898b` to `6d1a3f3` came after `v3.2.0`. Commits `bb0368c` and
+`a208e0c` deleted the mini-book and five guides, so older paths in this ledger
+can be absent.
 
 ## Baseline
 
@@ -199,10 +199,10 @@ Reproduced. Effort S, risk LOW. `hsx/render.ts:168`.
 **K20 (fixed in `f55e5fd`). HEAD returns 405 for GET components.** Reproduced.
 Effort S, risk LOW. `hsx/hsx-component.ts:344`.
 
-**K21. Some documented bus behaviour does nothing.** Scout, partly read. Effort
-S, risk LOW. `act="hide"` needs a `.hsx-hidden` rule that only the event-bus
-example defines. `busTrigger` accepts `load` and `every 5s`, but they never
-fire. `behavior="link"` has no output.
+**K21 (fixed in `1263ad6` and `777c26c`). Some documented bus behaviour does
+nothing.** Scout, partly read. Effort S, risk LOW. `act="hide"` needs a
+`.hsx-hidden` rule that only the event-bus example defines. `busTrigger` accepts
+`load` and `every 5s`, but they never fire. `behavior="link"` has no output.
 
 ## AI packages
 
@@ -267,8 +267,8 @@ and `example` throw when the registry is created.
 **A12 (fixed in `fb79d74`). Truncation can split an emoji.** Read. Effort S,
 risk LOW. `hsx-agent/app-agent.ts:69-71`, `hsx-mcp/protocol.ts:154-156`.
 
-**A13. An expired conversation restarts without notice.** Read. Effort S, risk
-LOW. `hsx-genui/components.tsx:381-384`.
+**A13 (fixed in `6d1a3f3`). An expired conversation restarts without notice.**
+Read. Effort S, risk LOW. `hsx-genui/components.tsx:381-384`.
 
 **A14 (fixed in `b0522bb`, `70e920a`, `f5c7d28`, and `4e342cf`). Smaller
 items.** Scout. Effort S each. There is no retry for 429 or 529. `toRequest()`
@@ -309,20 +309,19 @@ tells the user to copy HTMX v2.
 an API key.** Reproduced. Effort S, risk LOW. `examples/README.md:20` says that
 `/mcp` needs no key, but `claudeProvider()` throws at startup.
 
-**W8. The lens misses interactions.** Read. Effort S-M, risk LOW.
-`hsx-lens/manifest.ts:175-189` omits bus, inherited, and several HTMX aliases.
-Nothing emits the `unresolved_route` warning.
+**W8 (fixed in `23111d8`). The lens misses interactions.** Read. Effort S-M,
+risk LOW. `hsx-lens/manifest.ts:175-189` omits bus, inherited, and several HTMX
+aliases. Nothing emits the `unresolved_route` warning.
 
 **W9 (removed in `2f77562`). The custom-element path is dead code.** Read.
 Effort S-M, risk LOW. `toCustomElement` and `buildEmbed` have no production
 caller. The build configuration exists three times, and no test runs the real
 build task.
 
-**W10 (partly fixed in `2f77562` and `5462ff7`). Smaller items.** Scout. Effort
-S each. `catalog.render` throws when a validator throws. The embed CSP blocks an
-absolute `bundlePath`. The GenUI prompt includes HTML guidelines that the model
-cannot use. Four example `ids.ts` files are unused. Open parts: the validator
-error and the GenUI prompt.
+**W10 (fixed in `2f77562`, `5462ff7`, `f90898b`, and `e908123`). Smaller
+items.** Scout. Effort S each. `catalog.render` throws when a validator throws.
+The embed CSP blocks an absolute `bundlePath`. The GenUI prompt includes HTML
+guidelines that the model cannot use. Four example `ids.ts` files are unused.
 
 ## Documentation
 
