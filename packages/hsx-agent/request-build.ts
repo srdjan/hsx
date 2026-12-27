@@ -54,7 +54,7 @@ export function toRequest(
 ): Request {
   const pathNames = paramNamesOf(component.path);
   const pathParams: Record<string, string | number> = {};
-  const bodyFields: Record<string, string> = {};
+  const bodyFields: Array<[name: string, value: string]> = [];
   for (const [key, value] of Object.entries(args)) {
     if (pathNames.has(key)) {
       if (typeof value !== "string" && typeof value !== "number") {
@@ -64,7 +64,10 @@ export function toRequest(
       }
       pathParams[key] = value;
     } else {
-      bodyFields[key] = toFieldValue(value);
+      // A form sends a list as one field per item.
+      for (const item of Array.isArray(value) ? value : [value]) {
+        bodyFields.push([key, toFieldValue(item)]);
+      }
     }
   }
 
@@ -72,8 +75,8 @@ export function toRequest(
   const url = new URL(component.bind(pathParams).path, sourceRequest.url);
 
   if (QUERY_PARAM_METHODS.has(method)) {
-    for (const [key, value] of Object.entries(bodyFields)) {
-      url.searchParams.set(key, value);
+    for (const [key, value] of bodyFields) {
+      url.searchParams.append(key, value);
     }
     return new Request(url, { method });
   }

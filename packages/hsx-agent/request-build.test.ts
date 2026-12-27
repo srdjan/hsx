@@ -174,6 +174,32 @@ Deno.test("toRequest JSON-encodes structured body fields", async () => {
   );
 });
 
+Deno.test("toRequest sends an array as one field per item, as a form does", async () => {
+  const options = {
+    describe: "Tag todos.",
+    input: { schema: {} },
+    handler: () => ({}),
+    render: () => "ok",
+  };
+  const args = { tags: ["urgent", 2], none: [] };
+
+  const post = toRequest(
+    hsxComponent("/tags", { ...options, methods: ["POST"] }),
+    args,
+    sourceRequest(),
+  );
+  const form = await post.formData();
+  assertEquals(form.getAll("tags"), ["urgent", "2"]);
+  assertEquals(form.has("none"), false);
+
+  const get = toRequest(
+    hsxComponent("/tags", { ...options, methods: ["GET"] }),
+    args,
+    sourceRequest(),
+  );
+  assertEquals(new URL(get.url).search, "?tags=urgent&tags=2");
+});
+
 Deno.test("toRequest rejects non-scalar path parameters", () => {
   const ShowTodo = hsxComponent("/todos/:id", {
     methods: ["GET"],

@@ -1040,6 +1040,10 @@ invalid arguments return a generic tool error before application effects.
 check an email address or a date in the handler. Components without both fields
 stay invisible to agents.
 
+`toRequest()` sends the arguments as form fields. An array becomes one field for
+each item, so read it with `form.getAll("tags")`. An object becomes one JSON
+string.
+
 Tool names derive from the method and path (`POST /todos` becomes `post_todos`);
 set `agentName` to override.
 
