@@ -176,7 +176,10 @@
     };
 
     const onBusEvent = (ev) => {
-      const subs = document.querySelectorAll(`[data-hsx-on~="${ev.type}"]`);
+      const name = globalThis.CSS?.escape
+        ? CSS.escape(ev.type)
+        : ev.type.replace(/["\\]/g, "\\$&");
+      const subs = document.querySelectorAll(`[data-hsx-on~="${name}"]`);
       log("recv", ev.type, subs.length);
       for (const sub of subs) {
         const act = sub.getAttribute("data-hsx-act");
@@ -424,11 +427,13 @@
           if (el.hasAttribute("data-hsx-sse-resume")) {
             log("sse resume failed", url);
             el.setAttribute("data-hsx-sse-error", "");
-            insert(
-              el,
-              pos,
-              '<p role="alert">Stream unavailable. Refresh to recover.</p>',
-            );
+            const alertHtml =
+              '<p role="alert">Stream unavailable. Refresh to recover.</p>';
+            if (pos === "none" || pos === "textContent") {
+              el.append(...parse(alertHtml).childNodes);
+            } else {
+              insert(el, pos, alertHtml);
+            }
             finish();
             return;
           }

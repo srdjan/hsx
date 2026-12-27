@@ -258,6 +258,62 @@ Deno.test("a terminal resumable error exposes recovery and never reopens", async
   assertEquals(opened.length, 1);
 });
 
+Deno.test("sseResume terminal failure appends alert without losing content under swap=none and swap=textContent", async () => {
+  const doc = await boot(
+    `<div id="none-panel" data-hsx-sse-connect="/none" data-hsx-sse-resume hx-swap="none"><p>kept none</p></div>` +
+      `<div id="text-panel" data-hsx-sse-connect="/text" data-hsx-sse-resume hx-swap="textContent"><span>kept text</span></div>`,
+  );
+
+  const nonePanel = doc.getElementById("none-panel");
+  const textPanel = doc.getElementById("text-panel");
+
+  opened[0].readyState = FakeEventSource.CLOSED;
+  opened[0].emit("error");
+  opened[1].readyState = FakeEventSource.CLOSED;
+  opened[1].emit("error");
+
+  for (
+    const [panel, kept, src] of [
+      [nonePanel, "kept none", opened[0]],
+      [textPanel, "kept text", opened[1]],
+    ] as const
+  ) {
+    assertEquals(src.closed, true);
+    assertEquals(panel.hasAttribute("data-hsx-sse-error"), true);
+    assertStringIncludes(panel.textContent, kept);
+    const alert = panel.querySelector('p[role="alert"]');
+    assertEquals(
+      alert?.textContent,
+      "Stream unavailable. Refresh to recover.",
+    );
+  }
+
+  doc.dispatchEvent(new CustomEvent("htmx:after:settle"));
+  assertEquals(opened.length, 2);
+});
+
+Deno.test("client bus dispatches event names containing selector characters safely", async () => {
+  const docQuoted = await boot(
+    `<meta name="hsx-bus-config" content='{"root":"#source"}'>` +
+      `<button id="source" data-hsx-emit='item:"quoted"'></button>` +
+      `<p id="quoted-out" data-hsx-on='item:"quoted"' data-hsx-act="set-text hit"></p>`,
+  );
+  docQuoted.getElementById("source").dispatchEvent(
+    new CustomEvent("click", { bubbles: true }),
+  );
+  assertEquals(docQuoted.getElementById("quoted-out").textContent, "hit");
+
+  const docBracket = await boot(
+    `<meta name="hsx-bus-config" content='{"root":"#source"}'>` +
+      `<button id="source" data-hsx-emit="item:[0]"></button>` +
+      `<p id="bracket-out" data-hsx-on="item:[0]" data-hsx-act="set-text bracket"></p>`,
+  );
+  docBracket.getElementById("source").dispatchEvent(
+    new CustomEvent("click", { bubbles: true }),
+  );
+  assertEquals(docBracket.getElementById("bracket-out").textContent, "bracket");
+});
+
 // =============================================================================
 // Connection rules
 // =============================================================================

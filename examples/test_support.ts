@@ -97,7 +97,7 @@ export async function withChrome(
  * Serves the browser scripts and the given responses, and opens `/` in Chrome.
  */
 export async function withPage(
-  respond: (request: Request) => Response,
+  respond: (request: Request) => Response | Promise<Response>,
   body: (page: Page) => Promise<void>,
   expected?: ExpectedError,
 ): Promise<void> {

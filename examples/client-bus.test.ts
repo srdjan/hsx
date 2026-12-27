@@ -14,6 +14,8 @@ import {
   renderSSE,
   SSE_CLOSE_EVENT,
 } from "@srdjan/hsx";
+import { serveAssets } from "@srdjan/hsx/assets";
+import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
 import { withPage } from "./test_support.ts";
 
 // =============================================================================
@@ -244,6 +246,57 @@ Deno.test("client bus: hide and show need no stylesheet rule", () =>
       await expect(page.locator("#panel")).toBeVisible();
     },
   ));
+
+Deno.test("client bus: hide and show work on display:flex elements with hsx-styles", () => {
+  const document = "<!DOCTYPE html>" + renderHtml(
+    jsx("html", {
+      children: [
+        jsx("head", {
+          children: [
+            jsx("title", { children: "Client bus" }),
+            jsx("link", { rel: "stylesheet", href: HSX_STYLES_PATH }),
+            jsx("style", { children: "#panel { display: flex; }" }),
+          ],
+        }),
+        jsx("body", {
+          children: [
+            jsx("button", {
+              type: "button",
+              emit: "panel:close",
+              children: "Close",
+            }),
+            jsx("button", {
+              type: "button",
+              emit: "panel:open",
+              children: "Open",
+            }),
+            jsx("section", { id: "panel", children: "Panel" }),
+            jsx("i", { on: "panel:close", act: "hide on #panel" }),
+            jsx("i", { on: "panel:open", act: "show on #panel" }),
+          ],
+        }),
+      ],
+    }),
+  );
+  return withPage(
+    (request) =>
+      serveAssets(request, { [HSX_STYLES_PATH]: hsxStyles }) ??
+        new Response(document, {
+          headers: { "content-type": "text/html; charset=utf-8" },
+        }),
+    async (page) => {
+      await expect(page.locator("#panel")).toHaveCSS("display", "flex");
+
+      await page.getByRole("button", { name: "Close" }).click();
+      await expect(page.locator("#panel")).toBeHidden();
+      await expect(page.locator("#panel")).toHaveCSS("display", "none");
+
+      await page.getByRole("button", { name: "Open" }).click();
+      await expect(page.locator("#panel")).toBeVisible();
+      await expect(page.locator("#panel")).toHaveCSS("display", "flex");
+    },
+  );
+});
 
 Deno.test("htmx: behavior link loads a new document inside a boosted container", () =>
   withBody(
