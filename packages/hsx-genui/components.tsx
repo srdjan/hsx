@@ -27,6 +27,7 @@ import {
   type GenUIErrorReporter,
   type GenUIHandler,
   type RenderedTurnEvent,
+  report,
 } from "./handler.ts";
 import type { Message } from "./provider.ts";
 
@@ -104,16 +105,6 @@ const CHAT_STYLES = `
 .genui-user-message { align-self:flex-end; background:var(--primary,#4f46e5); color:#fff; padding:.5rem .875rem; border-radius:1rem 1rem .25rem 1rem; max-width:80%; }
 .genui-error { color:var(--color-error,#dc2626); }
 `;
-
-const report = (
-  reporter: GenUIErrorReporter | undefined,
-  cause: unknown,
-): void => {
-  if (!reporter) return;
-  try {
-    void Promise.resolve(reporter(cause)).catch(() => {});
-  } catch { /* reporting cannot change public behavior */ }
-};
 
 const failureFrames = (
   turnId: TurnId,

@@ -24,22 +24,12 @@ import {
   parseMessage,
   rpcError,
 } from "./jsonrpc.ts";
-import { createProtocolContext, dispatch } from "./protocol.ts";
+import { createProtocolContext, dispatch, reportFailure } from "./protocol.ts";
 import type { McpHandler, McpHandlerOptions } from "./types.ts";
 import {
   resolveProtocolVersion,
   SUPPORTED_PROTOCOL_VERSIONS,
 } from "./versions.ts";
-
-function reportFailure(
-  reporter: McpHandlerOptions["reportError"],
-  cause: unknown,
-): void {
-  if (!reporter) return;
-  try {
-    void Promise.resolve(reporter(cause)).catch(() => {});
-  } catch { /* reporters cannot change public behavior */ }
-}
 
 function normalizeBasePath(path: string): string {
   const withLead = path.startsWith("/") ? path : `/${path}`;

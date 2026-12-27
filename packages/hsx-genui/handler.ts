@@ -108,7 +108,7 @@ const renderWidgetHtml = (html: string): string =>
 const renderErrorChunk = (message: string): string =>
   `<div class="genui-error"><p>Error: ${escapeHtml(message)}</p></div>`;
 
-const report = (
+export const report = (
   reporter: GenUIErrorReporter | undefined,
   cause: unknown,
 ): void => {

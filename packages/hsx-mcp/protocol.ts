@@ -218,7 +218,7 @@ async function callTool(
   }
 }
 
-function reportFailure(
+export function reportFailure(
   reporter: AgentErrorReporter | undefined,
   cause: unknown,
 ): void {
