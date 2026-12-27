@@ -99,7 +99,7 @@ export type AgentDescriptor = {
   readonly method: HttpMethod;
 };
 
-/** Optional private sink for handler failures. */
+/** Private sink for handler failures. */
 export type HsxErrorReporter = (
   cause: unknown,
 ) => void | Promise<void>;
@@ -185,7 +185,10 @@ export interface HsxComponentOptions<Params, Props> {
    */
   headers?: HeadersInit;
 
-  /** Private failure sink. Defaults to no reporting. */
+  /**
+   * Private sink for the cause of a failure. The default logs an unexpected
+   * failure with `console.error`, and does not log an `HsxHttpError`.
+   */
   reportError?: HsxErrorReporter;
 }
 
@@ -371,7 +374,7 @@ export function hsxComponent<
         return responseFromHsxHttpError(error);
       }
 
-      reportFailure(reportError, error);
+      reportFailure(reportError ?? console.error, error);
 
       // Return a generic error response to avoid leaking internal details
       return new Response("Internal Server Error", {

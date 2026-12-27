@@ -153,6 +153,58 @@ Deno.test("handle() returns 500 for handler errors", async () => {
   assertEquals(await res.text(), "Internal Server Error");
 });
 
+/** Runs the action and returns the first argument of each console.error call. */
+async function loggedErrors(
+  action: () => Promise<unknown>,
+): Promise<unknown[]> {
+  const logged: unknown[] = [];
+  const original = console.error;
+  console.error = (cause: unknown) => void logged.push(cause);
+  try {
+    await action();
+  } finally {
+    console.error = original;
+  }
+  return logged;
+}
+
+Deno.test("handle() logs an unexpected failure when no reporter is set", async () => {
+  const failure = new Error("database is down");
+  const component = hsxComponent("/unreported", {
+    handler: () => {
+      throw failure;
+    },
+    render: () => jsx("div", {}),
+  });
+
+  const logged = await loggedErrors(async () => {
+    const res = await component.handle(
+      new Request("http://localhost/unreported"),
+    );
+    assertEquals(res.status, 500);
+    assertEquals(await res.text(), "Internal Server Error");
+  });
+
+  assertEquals(logged, [failure]);
+});
+
+Deno.test("handle() does not log an intended HTTP error", async () => {
+  const component = hsxComponent("/missing", {
+    handler: () => {
+      throw new HsxHttpError(404, "Todo not found");
+    },
+    render: () => jsx("div", {}),
+  });
+
+  const logged = await loggedErrors(async () => {
+    const res = await component.handle(new Request("http://localhost/missing"));
+    assertEquals(res.status, 404);
+    await res.text();
+  });
+
+  assertEquals(logged, []);
+});
+
 Deno.test("handle() reports raw failures only to an injected reporter", async () => {
   const failure = new Error("private handler detail");
   const reported: unknown[] = [];

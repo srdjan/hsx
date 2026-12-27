@@ -104,6 +104,25 @@ Deno.test("renderSSE keeps failures private and reports only when injected", asy
   assertEquals((reported[0] as Error).message, "test error");
 });
 
+Deno.test("renderSSE logs a failure when no reporter is set", async () => {
+  const failure = new Error("source failed");
+  async function* failing(): AsyncIterable<ReturnType<typeof jsx>> {
+    yield jsx("p", { children: "before" });
+    throw failure;
+  }
+
+  const logged: unknown[] = [];
+  const original = console.error;
+  console.error = (cause: unknown) => void logged.push(cause);
+  try {
+    await collectSSEResponse(renderSSE(failing()));
+  } finally {
+    console.error = original;
+  }
+
+  assertEquals(logged, [failure]);
+});
+
 // A browser EventSource reconnects whenever the server closes the stream, so
 // every producer must announce the end of the stream explicitly.
 Deno.test("renderSSE ends the stream with a close frame", async () => {

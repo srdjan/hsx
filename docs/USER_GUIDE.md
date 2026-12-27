@@ -369,7 +369,9 @@ The handler receives the path parameters as its second argument. The options
 `status` and `headers` set the response.
 
 An unexpected error in the handler or the render function gives a generic `500`
-response. For an intended failure, throw `HsxHttpError`:
+response, and HSX logs the cause with `console.error`. To send the cause to your
+own log, set the option `reportError`. For an intended failure, throw
+`HsxHttpError`, which HSX does not log:
 
 ```ts
 import { HsxHttpError } from "@srdjan/hsx";
@@ -510,6 +512,9 @@ async function* steps() {
 
 Deno.serve(() => renderSSE(steps()));
 ```
+
+If the iterable throws, the browser receives a generic error, and HSX logs the
+cause with `console.error`. The option `reportError` replaces that log.
 
 For a stream that you write yourself, `encodeSSEFrame()` encodes one frame from
 `event`, `data`, and optional `id` and `retry` values. It rejects invalid event

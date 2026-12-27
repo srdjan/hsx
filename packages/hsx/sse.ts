@@ -21,7 +21,7 @@ export type SSEOptions = {
   readonly event?: string;
   /** Render options passed through to renderHtml. */
   readonly renderOptions?: RenderHtmlOptions;
-  /** Private failure sink. Defaults to no reporting. */
+  /** Private sink for the cause of a failure. Default: `console.error`. */
   readonly reportError?: (cause: unknown) => void | Promise<void>;
 };
 
@@ -46,10 +46,9 @@ const TEXT_ENCODER = new TextEncoder();
 const PUBLIC_STREAM_ERROR = "Stream failed.";
 
 function reportFailure(
-  reporter: SSEOptions["reportError"],
+  reporter: NonNullable<SSEOptions["reportError"]>,
   cause: unknown,
 ): void {
-  if (!reporter) return;
   try {
     void Promise.resolve(reporter(cause)).catch(() => {});
   } catch { /* reporting cannot change stream behavior */ }
@@ -121,14 +120,15 @@ export function renderSSE(
   const event = options.event ?? "message";
   assertEventName(event);
   const renderOpts = options.renderOptions ?? {};
+  const reportError = options.reportError ?? console.error;
   const iterator = chunks[Symbol.asyncIterator]();
   const finalize = (): void => {
     try {
       void Promise.resolve(iterator.return?.()).catch((cause) =>
-        reportFailure(options.reportError, cause)
+        reportFailure(reportError, cause)
       );
     } catch (cause) {
-      reportFailure(options.reportError, cause);
+      reportFailure(reportError, cause);
     }
   };
 
@@ -156,7 +156,7 @@ export function renderSSE(
       } catch (error) {
         if (cancelled) return;
         finalize();
-        reportFailure(options.reportError, error);
+        reportFailure(reportError, error);
         controller.enqueue(encodeSSEFrame({
           event: "error",
           data: JSON.stringify({ error: PUBLIC_STREAM_ERROR }),
