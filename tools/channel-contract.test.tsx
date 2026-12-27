@@ -16,6 +16,7 @@ import {
   parseTurnId,
   type RenderedTurnEvent,
 } from "@srdjan/hsx-genui";
+import { createHsxManifest } from "@srdjan/hsx-lens";
 import { createMcpHandler } from "@srdjan/hsx-mcp";
 
 function createFixture() {
@@ -239,4 +240,140 @@ Deno.test("one hsxComponent produces identical HTML and error contracts across H
 
   await agentTurn(fixture, { id: 123, note: "hi" });
   assertEquals(calls.length, 3);
+});
+
+Deno.test("one swapOob component keeps identical OOB markup across HTTP, agent, MCP, and Lens", async () => {
+  const UpdateNote = hsxComponent("/notes/:id", {
+    methods: ["POST"],
+    agentName: "update_note",
+    describe: "Update a note with out-of-band swap markup.",
+    input: {
+      schema: {
+        type: "object",
+        properties: {
+          id: { type: "string" },
+          note: { type: "string" },
+        },
+        required: ["id", "note"],
+        additionalProperties: false,
+      },
+    },
+    async handler(req, params) {
+      const form = await req.formData();
+      const note = String(form.get("note") ?? "");
+      return { text: `${params.id}:${note}` };
+    },
+    render: ({ text }) => <output id="note" swapOob="true">{text}</output>,
+  });
+
+  const components = [UpdateNote] as const;
+  const invokeTool: AgentToolInvoker = ({ args, component, sourceRequest }) =>
+    component.handle(toRequest(component, args, sourceRequest));
+  const expectedFragment =
+    '<output id="note" hx-swap-oob="true">A&amp;B/7:hi</output>';
+  const expectedObservation = `HTTP 200\n${expectedFragment}`;
+
+  // 1. HTTP consumer via serveComponents
+  const httpRes = await serveComponents(
+    components,
+    new Request(`http://127.0.0.1${UpdateNote.bind({ id: "A&B/7" }).path}`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ note: "hi" }),
+    }),
+  );
+  assert(httpRes !== null);
+  assertEquals(httpRes.status, 200);
+  assertEquals(await httpRes.text(), expectedFragment);
+
+  // 2. App Agent consumer via createAppAgent
+  let step = 0;
+  const provider: AIProvider = {
+    async *stream() {
+      if (step++ === 0) {
+        yield {
+          tag: "tool_call",
+          call: {
+            id: "c1",
+            name: "update_note",
+            arguments: { id: "A&B/7", note: "hi" },
+          },
+        };
+      } else {
+        yield { tag: "text", content: "Done." };
+      }
+      yield { tag: "done" };
+    },
+  };
+  const agent = createAppAgent({ components, provider, invokeTool });
+  const turnId = parseTurnId("turn-contract-oob-1");
+  assert(turnId !== undefined);
+  const events = await Array.fromAsync(agent.handleTurn({
+    turnId,
+    message: "update the note",
+    history: [],
+    sourceRequest: new Request("http://127.0.0.1/copilot/send"),
+  }));
+  const toolFrame = events.find(
+    (e) => e.tag === "frame" && e.frame.data.includes("agent-result"),
+  );
+  assert(toolFrame?.tag === "frame");
+  const escapedFragment = expectedFragment.replace(
+    /[.*+?^${}()|[\]\\]/g,
+    "\\$&",
+  );
+  assert(
+    new RegExp(
+      `<div id="agent-tool-[^"]+" class="agent-result" hx-swap-oob="beforeend:#[^"]+">${escapedFragment}</div>`,
+    ).test(toolFrame.frame.data),
+    `Expected wrapped OOB tool frame, got: ${toolFrame.frame.data}`,
+  );
+  const okTranscript = events.find(
+    (e) => e.tag === "transcript" && e.message.role === "tool_result",
+  );
+  assert(
+    okTranscript?.tag === "transcript" &&
+      okTranscript.message.role === "tool_result",
+  );
+  assertEquals(okTranscript.message.content, expectedObservation);
+  assertEquals(okTranscript.message.isError, false);
+
+  // 3. MCP consumer via createMcpHandler
+  const mcp = createMcpHandler({ components, invokeTool });
+  const mcpOk = await mcpPost(mcp, {
+    jsonrpc: "2.0",
+    id: 1,
+    method: "tools/call",
+    params: { name: "update_note", arguments: { id: "A&B/7", note: "hi" } },
+  });
+  assertEquals(mcpOk.status, 200);
+  const mcpContent = (
+    mcpOk.json.result as {
+      content: ReadonlyArray<{ type: string; text: string }>;
+    }
+  ).content;
+  assertEquals(mcpContent[0].text, expectedObservation);
+
+  // 4. Lens manifest extraction via createHsxManifest
+  const manifest = createHsxManifest({
+    appName: "Contract Test",
+    pages: [
+      {
+        name: "Note",
+        path: "/notes/seed",
+        render: () => <UpdateNote.Component text="seed" />,
+      },
+    ],
+    components,
+  });
+  assertEquals(manifest.components.map((c) => c.agent?.name), ["update_note"]);
+  const oobInteraction = manifest.interactions.find(
+    (i) => i.tag === "output" && i.swapOob === "true",
+  );
+  assert(
+    oobInteraction !== undefined,
+    `Expected swapOob="true" interaction in manifest, got: ${
+      JSON.stringify(manifest.interactions)
+    }`,
+  );
 });
