@@ -339,7 +339,7 @@ return type of the handler must match the props of the render function.
 import { hsxComponent } from "@srdjan/hsx";
 
 export const TodoList = hsxComponent("/todos", {
-  methods: ["GET", "POST"], // the default is ["GET"]
+  methods: ["GET", "POST"], // the default is ["GET"], which also answers HEAD
 
   async handler(req) {
     if (req.method === "POST") {

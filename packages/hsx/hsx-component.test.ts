@@ -418,6 +418,41 @@ Deno.test("handle() returns 405 for disallowed methods", async () => {
   assertEquals(await res.text(), "Method Not Allowed");
 });
 
+Deno.test("handle() answers HEAD like GET, without a body", async () => {
+  const component = hsxComponent("/items/:id", {
+    methods: ["GET"],
+    status: 203,
+    headers: { "x-items": "1" },
+    handler: (req, { id }) => {
+      if (id === "0") throw new HsxHttpError(404, "No such item");
+      return { method: req.method };
+    },
+    render: ({ method }) => jsx("p", { children: method }),
+  });
+  const call = (id: string, method: string) =>
+    component.handle(new Request(`http://localhost/items/${id}`, { method }));
+
+  const get = await call("1", "GET");
+  const head = await call("1", "HEAD");
+  assertEquals(head.status, 203);
+  assertEquals([...head.headers], [...get.headers]);
+  assertEquals(head.body, null);
+  assertEquals(await get.text(), "<p>GET</p>");
+  assertEquals((await call("0", "HEAD")).status, 404);
+});
+
+Deno.test("handle() rejects HEAD for a component without GET", async () => {
+  const component = hsxComponent("/items", {
+    methods: ["POST"],
+    handler: () => ({}),
+    render: () => jsx("p", {}),
+  });
+  const res = await component.handle(
+    new Request("http://localhost/items", { method: "HEAD" }),
+  );
+  assertEquals(res.status, 405);
+});
+
 Deno.test("handle() includes Allow header with permitted methods", async () => {
   const component = hsxComponent("/items", {
     methods: ["GET", "POST"],

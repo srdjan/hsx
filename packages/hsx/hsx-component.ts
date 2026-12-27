@@ -126,7 +126,7 @@ export type EventsDescriptor = {
  */
 export interface HsxComponentOptions<Params, Props> {
   /**
-   * HTTP methods this component handles.
+   * HTTP methods this component handles. `GET` also answers `HEAD`.
    * @default ["GET"]
    */
   methods?: HttpMethod[];
@@ -338,8 +338,7 @@ export function hsxComponent<
 
   const componentRoute = route(path);
 
-  // Handle function - the core of the component
-  const handle = async (req: Request): Promise<Response> => {
+  const respond = async (req: Request): Promise<Response> => {
     try {
       // Enforce allowed HTTP methods
       if (!methods.includes(req.method as HttpMethod)) {
@@ -381,6 +380,12 @@ export function hsxComponent<
       });
     }
   };
+
+  // Handle function - the core of the component. HEAD is GET without the body.
+  const handle = async (req: Request): Promise<Response> =>
+    req.method === "HEAD" && methods.includes("GET")
+      ? new Response(null, await respond(new Request(req, { method: "GET" })))
+      : respond(req);
 
   // Agent descriptor: pure metadata, only when both describe and input are set.
   const agentMethod = primaryMethod(methods);
