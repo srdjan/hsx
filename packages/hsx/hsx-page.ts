@@ -9,11 +9,12 @@ import type {
 import { HTMX_CONFIG_META, HtmxConfig } from "./htmx-config.ts";
 import { LOADING_STYLES } from "./loading.ts";
 
-// Semantic elements that must remain free of class/style for structural purity
+// Semantic elements that must remain free of inline style
 const SEMANTIC_TAGS = new Set([
   "header",
   "main",
   "nav",
+  "search",
   "section",
   "article",
   "aside",
@@ -27,6 +28,7 @@ const SEMANTIC_TAGS = new Set([
   "p",
   "ul",
   "ol",
+  "menu",
   "li",
   "dl",
   "dt",
@@ -61,7 +63,7 @@ const STANDARD_PAGE_TAGS = new Set([
   "noscript",
 ]);
 
-// Non-semantic tags we still allow (may carry class/style)
+// Non-semantic tags we still allow (may carry inline style)
 const NON_SEMANTIC_TAGS = new Set([
   "a",
   "div",
@@ -215,22 +217,13 @@ function validateElement(
     );
   }
 
-  // Semantic tags cannot have class or style
-  if (SEMANTIC_TAGS.has(tag)) {
-    if (props.class !== undefined || props.className !== undefined) {
-      throw new Error(
-        `Semantic element <${tag}> cannot have a class. Offending path: ${
-          pathString(ancestors, tag)
-        }`,
-      );
-    }
-    if (props.style !== undefined) {
-      throw new Error(
-        `Semantic element <${tag}> cannot have inline style. Offending path: ${
-          pathString(ancestors, tag)
-        }`,
-      );
-    }
+  // Semantic tags cannot have inline style
+  if (SEMANTIC_TAGS.has(tag) && props.style !== undefined) {
+    throw new Error(
+      `Semantic element <${tag}> cannot have inline style. Offending path: ${
+        pathString(ancestors, tag)
+      }`,
+    );
   }
 
   // <style> must be inside <head>. <Loading/> carries its own.

@@ -124,44 +124,34 @@ Deno.test("requires head before body", () => {
 // Semantic Element Validation Tests
 // =============================================================================
 
-Deno.test("rejects class on semantic elements", () => {
+Deno.test("allows class on semantic elements", () => {
   const page = hsxPage(() =>
-    validPage(jsx("h1", { class: "styled", children: "Title" }))
+    validPage(jsx("section", {
+      class: "card",
+      children: jsx("h2", { className: "title", children: "Title" }),
+    }))
   );
 
-  assertThrows(
-    () => page.render(),
-    Error,
-    "Semantic element <h1> cannot have a class",
+  assertStringIncludes(
+    renderHtml(jsx(page.Component, {})),
+    '<section class="card"><h2 class="title">Title</h2></section>',
   );
 });
 
 Deno.test("Page.Component and Page.render enforce the same page policy", () => {
   const page = hsxPage(() =>
-    validPage(jsx("section", { class: "invalid", children: "Content" }))
+    validPage(jsx("section", { style: "color:red", children: "Content" }))
   );
 
   assertThrows(
     () => page.render(),
     Error,
-    "Semantic element <section> cannot have a class",
+    "Semantic element <section> cannot have inline style",
   );
   assertThrows(
     () => renderHtml(jsx(page.Component, {})),
     Error,
-    "Semantic element <section> cannot have a class",
-  );
-});
-
-Deno.test("rejects className on semantic elements", () => {
-  const page = hsxPage(() =>
-    validPage(jsx("p", { className: "text", children: "Para" }))
-  );
-
-  assertThrows(
-    () => page.render(),
-    Error,
-    "Semantic element <p> cannot have a class",
+    "Semantic element <section> cannot have inline style",
   );
 });
 
@@ -286,6 +276,8 @@ Deno.test("allows standard semantic tags", () => {
     "p",
     "ul",
     "li",
+    "menu",
+    "search",
   ];
 
   for (const tag of semanticTags) {

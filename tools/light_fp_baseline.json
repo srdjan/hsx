@@ -153,11 +153,11 @@
     "light-fp/type-forms": 8
   },
   "packages/hsx/hsx-page.ts": {
-    "light-fp/ambient-names": 12,
+    "light-fp/ambient-names": 11,
     "light-fp/declaration-forms": 1,
     "light-fp/function-forms": 1,
-    "light-fp/no-throw": 8,
-    "light-fp/operator-forms": 14,
+    "light-fp/no-throw": 7,
+    "light-fp/operator-forms": 13,
     "light-fp/prefer-type-for-data": 2,
     "light-fp/pure-module": 4,
     "light-fp/readonly-data": 5,

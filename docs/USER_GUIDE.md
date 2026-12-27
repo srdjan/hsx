@@ -480,7 +480,7 @@ validates it for semantic cleanliness:
 
 - Root must be `<html>` containing `<head>` followed by `<body>`
 - Semantic tags (`header`, `main`, `section`, `article`, `footer`, headings,
-  lists, etc.) may **not** have `class` or inline `style`
+  lists, etc.) may have `class`, but **not** inline `style`
 - `<style>` tags must live inside `<head>` (put your CSS there). `<Loading/>`
   keeps its own style in `<body>`
 - Composition is limited to semantic HTML, standard document tags (also
@@ -524,7 +524,7 @@ Deno.serve(() => Page.render());
 ```
 
 Violations throw descriptive errors (e.g., "Semantic element <section> cannot
-have a class").
+have inline style").
 
 `<Page.Component />` inside `render()` or `renderHtml()` applies the same checks
 and script rules as `Page.render()`. `hsxPage` accepts `injectHtmx`,
