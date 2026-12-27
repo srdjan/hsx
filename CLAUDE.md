@@ -53,8 +53,9 @@ HSX is a monorepo with seven packages:
 **Packages:**
 
 - `@srdjan/hsx` (packages/hsx/) - Core JSX renderer, `render()`, `renderHtml()`,
-  `renderSSE()`, object-form `encodeSSEFrame()`, `route()`, `id()`, `Fragment`,
-  `hsxComponent()`, `serveComponents()`, `hsxPage()`, `Loading`
+  `renderSSE()`, object-form `encodeSSEFrame()`, `route()`, `id()`, `idName()`,
+  `event()`, `emitProps()`, `Fragment`, `hsxComponent()`, `serveComponents()`,
+  `hsxPage()`, `Loading`
 - `@srdjan/hsx-styles` (packages/hsx-styles/) - `hsxStyles`, `HSX_STYLES_PATH`
   (Auras Elements + HSX brand layer)
 - `@srdjan/hsx-widgets` (packages/hsx-widgets/) - Widget protocol,
@@ -68,8 +69,10 @@ HSX is a monorepo with seven packages:
   agent-callable `hsxComponent`s into validated AI tools behind an
   application-owned invocation boundary
 - `@srdjan/hsx-lens` (packages/hsx-lens/) - Development workbench:
-  `createHsxManifest()`, `createHsxLens()`. Maps explicit page samples,
-  components, widgets, targets, and agent tools into a hypermedia manifest
+  `createHsxManifest()`, `createHsxLens()`, `findShadowedBindings()`,
+  `findAgentSchemaMismatches()`. Maps explicit page samples, components,
+  widgets, targets, and agent tools into a hypermedia manifest and static
+  contract checks
 - `@srdjan/hsx-mcp` (packages/hsx-mcp/) - MCP server adapter:
   `createMcpHandler()`. Mounts a Model Context Protocol endpoint (Streamable
   HTTP, stateless, POST-only) into the app's `Deno.serve`, exposing
@@ -87,7 +90,8 @@ HSX is a monorepo with seven packages:
 **Type System:**
 
 - `hsx-types.ts` - `Route<Path>` templates with typed `bind()` and `match()`,
-  `BoundRoute<Path>` URL values, `Id<Name>` branded `#name` strings, and
+  `BoundRoute<Path>` URL values, `Id<Name>` branded `#name` strings with
+  `idName()`, `EventName<Name, Detail>` with `emitProps()`, and
   `HsxSwap`/`HsxTrigger` unions
 - `jsx-runtime.ts` - Contains the `JSX.IntrinsicElements` definitions.
   `GlobalAttrs` gives the HSX attributes to each element, and it is closed: an

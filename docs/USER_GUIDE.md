@@ -355,19 +355,22 @@ form, which is the form of a `Request` pathname.
 
 ### IDs
 
-`id()` creates a typed element reference:
+`id()` creates a typed element reference, and `idName()` returns its bare HTML
+`id` attribute value:
 
 ```tsx
-import { id } from "@srdjan/hsx";
+import { id, idName } from "@srdjan/hsx";
 
 const ids = { list: id("todo-list") }; // Id<"todo-list">, value "#todo-list"
 
-<ul id="todo-list">...</ul>;
+<ul id={idName(ids.list)}>...</ul>;
 <button get="/todos" target={ids.list}>Refresh</button>;
 ```
 
-`target` also accepts a plain selector string. Keep routes and IDs in their own
-files when several modules use them.
+`idName()` preserves the literal string type (`"todo-list"`) and avoids
+repeating raw ID strings between elements and targets. `target` also accepts a
+plain selector string. Keep routes and IDs in their own files when several
+modules use them.
 
 ## Components
 
@@ -634,13 +637,19 @@ Elements can react to each other without a request to the server:
 | `act`         | `data-hsx-act`     | Action to run; separate several actions with `;`                             |
 
 ```tsx
-import { event } from "@srdjan/hsx";
+import { emitProps, event } from "@srdjan/hsx";
 
 const todoChanged = event<{ id: number }>("todo:changed");
 
-<button emit={todoChanged} emitDetail={{ id: 7 }}>Update</button>;
+<button {...emitProps(todoChanged, { id: 7 })}>Update</button>;
 <output on={todoChanged} act="set-text $detail.id"></output>;
 ```
+
+`emitProps()` ties the `emitDetail` object to the payload type declared in
+`event<T>()` at compile time, while emitting the same `data-hsx-emit` and
+`data-hsx-detail` attributes as separate `emit` / `emitDetail` props. For events
+without a payload (or form controls that publish their own `value`), pass
+`emit={...}` directly.
 
 | Action                                                | Effect                                                                                   |
 | ----------------------------------------------------- | ---------------------------------------------------------------------------------------- |
@@ -1016,11 +1025,12 @@ const routes = createGenUIRoutes({
 ```
 
 A conversation then stays with the user who started it. `send` and `stream`
-return HTTP 401 when `owner` returns `undefined`. For a conversation of another
-user, `send` starts a new conversation and `stream` returns HTTP 404. A custom
-repository must store the `owner` argument of `createConversation` and return it
-as `Conversation.owner`. Without the `owner` option, the conversation ID alone
-gives access.
+return HTTP 401 when `owner` returns `undefined`, and return a generic HTTP 500
+while reporting the cause to `reportError` if `owner` throws. For a conversation
+of another user, `send` starts a new conversation and `stream` returns HTTP 404.
+A custom repository must store the `owner` argument of `createConversation` and
+return it as `Conversation.owner`. Without the `owner` option, the conversation
+ID alone gives access.
 
 The repository can delete an old conversation: the in-memory adapter keeps one
 for 30 minutes after its last change. The next message then starts a new
@@ -1330,6 +1340,38 @@ The manifest lists these warnings:
 
 Lens does not call component handlers; pass one page sample for each state you
 want inspected.
+
+### Static contract analysis
+
+Two opt-in helpers check live component contracts without executing handlers or
+changing `HsxManifest` v1:
+
+```tsx
+import {
+  createHsxManifest,
+  findAgentSchemaMismatches,
+  findShadowedBindings,
+} from "@srdjan/hsx-lens";
+
+const manifest = createHsxManifest({
+  appName: "Shop",
+  pages: [{ name: "Home", path: "/", render: () => <Page.Component /> }],
+  components,
+});
+
+// Pass components in the same order passed to serveComponents().
+const shadowed = findShadowedBindings(manifest, components);
+
+// Verify every route :param is required and scalar in each agent tool schema.
+const schemaIssues = findAgentSchemaMismatches(components);
+```
+
+`findShadowedBindings()` flags bound interactions whose concrete URL is
+intercepted by an earlier component with an overlapping HTTP method (such as
+`/items/:id` registered ahead of `/items/new`). `findAgentSchemaMismatches()`
+flags agent-callable components whose JSON Schema omits a path `:param` from
+`required` or declares a non-scalar type outside `string`, `number`, or
+`integer`.
 
 ## Security
 
