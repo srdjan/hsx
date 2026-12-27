@@ -235,6 +235,52 @@ Deno.test("createAppAgent reports an unknown tool generically without crashing",
   assertEquals(body.includes("no_such_tool"), false);
 });
 
+Deno.test("createAppAgent marks each failed tool result for the model", async () => {
+  const turns: ReadonlyArray<Message>[] = [];
+  const call = (id: string, name: string, text: unknown) =>
+    ({ tag: "tool_call", call: { id, name, arguments: { text } } }) as const;
+  const provider: AIProvider = {
+    async *stream(messages) {
+      turns.push(messages);
+      if (turns.length === 1) {
+        yield call("done", "post_todos", "milk");
+        yield call("refused", "post_todos", "too long");
+        yield call("invalid", "post_todos", 42);
+        yield call("unknown", "drop_table", "x");
+      }
+      yield { tag: "done" };
+    },
+  };
+  const agent = createAppAgent({
+    components: [makeAddTodo([])],
+    provider,
+    invokeTool: ({ args }) =>
+      Promise.resolve(
+        new Response("<p>answer</p>", {
+          status: args.text === "too long" ? 422 : 200,
+        }),
+      ),
+  });
+  await collectTurn(agent.handleTurn({
+    turnId: asTurnId("turn-failed-results"),
+    message: "add",
+    history: [],
+    sourceRequest: sourceRequest(),
+  }));
+
+  assertEquals(
+    turns[1].flatMap((message) =>
+      message.role === "tool_result"
+        ? [[message.toolCallId, message.isError]]
+        : []
+    ),
+    [["done", false], ["refused", true], ["invalid", true], [
+      "unknown",
+      true,
+    ]],
+  );
+});
+
 Deno.test("createAppAgent validates arguments before invoking effects", async () => {
   const store: string[] = [];
   let invocations = 0;

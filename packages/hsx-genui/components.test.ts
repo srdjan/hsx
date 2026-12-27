@@ -1023,6 +1023,7 @@ Deno.test("a failed turn leaves a result for each stored tool call", async () =>
       role: "tool_result",
       toolCallId: "second",
       content: "Tool call failed.",
+      isError: true,
     },
   ]);
 });

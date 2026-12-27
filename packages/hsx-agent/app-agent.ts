@@ -145,6 +145,7 @@ export function createAppAgent(options: AppAgentOptions): AppAgent {
                 return {
                   output: renderErrorChunk(publicMessage),
                   observation: publicMessage,
+                  isError: true,
                 };
               }
               const response = await invokeTool({
@@ -160,6 +161,7 @@ export function createAppAgent(options: AppAgentOptions): AppAgent {
                   html,
                   observationCap,
                 ),
+                isError: response.status >= 400,
               };
             },
           })

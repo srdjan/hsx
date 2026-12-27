@@ -46,6 +46,7 @@ type AnthropicContentBlock =
     readonly type: "tool_result";
     readonly tool_use_id: string;
     readonly content: string;
+    readonly is_error?: true;
   };
 
 type AnthropicMessage = {
@@ -64,7 +65,10 @@ const convertMessages = (
 } => {
   let system: string | undefined;
   let converted: ReadonlyArray<AnthropicMessage> = [];
+  // The results of parallel calls share one message, as the API expects.
+  let results: AnthropicContentBlock[] = [];
   for (const message of messages) {
+    if (message.role !== "tool_result") results = [];
     switch (message.role) {
       case "system":
         system = message.content;
@@ -73,14 +77,15 @@ const convertMessages = (
         converted = [...converted, { role: "user", content: message.content }];
         break;
       case "tool_result":
-        converted = [...converted, {
-          role: "user",
-          content: [{
-            type: "tool_result",
-            tool_use_id: message.toolCallId,
-            content: message.content,
-          }],
-        }];
+        if (results.length === 0) {
+          converted = [...converted, { role: "user", content: results }];
+        }
+        results.push({
+          type: "tool_result",
+          tool_use_id: message.toolCallId,
+          content: message.content,
+          ...(message.isError ? { is_error: true } : {}),
+        });
         break;
       case "assistant": {
         // The API rejects a changed thinking block, so send the reply as it is.

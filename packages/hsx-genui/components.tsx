@@ -186,6 +186,7 @@ const executeTurn = async (
         role: "tool_result",
         toolCallId,
         content: "Tool call failed.",
+        isError: true,
       });
     }
     await appendFailure(repository, conversationId, turnId, publicMessage);

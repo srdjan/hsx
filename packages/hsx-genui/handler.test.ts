@@ -142,6 +142,12 @@ Deno.test("GenUI handler renders valid widgets and returns public validation fee
   assertStringIncludes(seenMessages[0][0].content, "Custom policy.");
   assertStringIncludes(html, "<strong>Hi</strong>");
   assertStringIncludes(html, "Label is required.");
+  assertEquals(
+    seenMessages[1].flatMap((message) =>
+      message.role === "tool_result" ? [message.isError] : []
+    ),
+    [false, true],
+  );
   assertEquals(events.at(-1), { tag: "completed" });
 });
 

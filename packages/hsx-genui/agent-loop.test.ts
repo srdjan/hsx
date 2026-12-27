@@ -68,7 +68,12 @@ Deno.test("runAgentLoop preserves complete transcript messages and tool argument
         arguments: { text: "milk" },
       }],
     },
-    { role: "tool_result", toolCallId: "call-1", content: "added milk" },
+    {
+      role: "tool_result",
+      toolCallId: "call-1",
+      content: "added milk",
+      isError: false,
+    },
   ]);
   const completed = events.find((event) => event.tag === "completed");
   assertExists(completed);
@@ -164,6 +169,7 @@ Deno.test("runAgentLoop returns typed provider, executor, and max-turn failures"
         role: "tool_result",
         toolCallId: "call",
         content: "Tool call failed.",
+        isError: true,
       },
     },
     {
@@ -172,6 +178,7 @@ Deno.test("runAgentLoop returns typed provider, executor, and max-turn failures"
         role: "tool_result",
         toolCallId: "skipped",
         content: "Tool call failed.",
+        isError: true,
       },
     },
     {

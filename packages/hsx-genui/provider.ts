@@ -27,6 +27,8 @@ export type Message =
     readonly role: "tool_result";
     readonly toolCallId: string;
     readonly content: string;
+    /** The call failed, and `content` says why. Absent means success. */
+    readonly isError?: boolean;
   };
 
 /**

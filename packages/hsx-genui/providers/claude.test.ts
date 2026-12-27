@@ -411,6 +411,46 @@ Deno.test("claudeProvider converts every transcript role and tool definition", a
   });
 });
 
+Deno.test("claudeProvider sends the results of parallel calls in one message", async () => {
+  let messages: unknown[] = [];
+  const provider = claudeProvider({
+    getEnv: () => "test-key",
+    fetch: (_input, init) => {
+      messages = JSON.parse(String(init?.body)).messages;
+      return Promise.resolve(responseFromChunks([encode(fixture())]));
+    },
+  });
+  const call = (id: string) => ({ id, name: "save", arguments: {} });
+  const history: ReadonlyArray<Message> = [
+    { role: "assistant", content: "", toolCalls: [call("a"), call("b")] },
+    { role: "tool_result", toolCallId: "a", content: "saved" },
+    { role: "tool_result", toolCallId: "b", content: "full", isError: true },
+    { role: "assistant", content: "", toolCalls: [call("c")] },
+    { role: "tool_result", toolCallId: "c", content: "saved" },
+  ];
+  for await (
+    const _event of provider.stream(history, [], undefined)
+  ) { /* consume */ }
+
+  assertEquals(messages.length, 4);
+  assertEquals(messages[1], {
+    role: "user",
+    content: [
+      { type: "tool_result", tool_use_id: "a", content: "saved" },
+      {
+        type: "tool_result",
+        tool_use_id: "b",
+        content: "full",
+        is_error: true,
+      },
+    ],
+  });
+  assertEquals(messages[3], {
+    role: "user",
+    content: [{ type: "tool_result", tool_use_id: "c", content: "saved" }],
+  });
+});
+
 Deno.test("claudeProvider rejects missing credentials and a missing response body", async () => {
   assertThrows(
     () => claudeProvider({ getEnv: () => undefined }),

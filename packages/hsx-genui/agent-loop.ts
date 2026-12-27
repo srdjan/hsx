@@ -13,6 +13,8 @@ import type { AIProvider, Message, StreamEvent, ToolCall } from "./provider.ts";
 export type ToolExecution<Output> = {
   readonly output: Output;
   readonly observation: string;
+  /** The call failed, and `observation` says why. Absent means success. */
+  readonly isError?: boolean;
 };
 
 export type ExecuteTool<Output> = (
@@ -158,6 +160,7 @@ export async function* runAgentLoop<Output>(
               role: "tool_result",
               toolCallId: pending.id,
               content: TOOL_FAILURE_OBSERVATION,
+              isError: true,
             },
           };
         }
@@ -171,6 +174,7 @@ export async function* runAgentLoop<Output>(
         role: "tool_result",
         toolCallId: call.id,
         content: execution.observation,
+        isError: execution.isError ?? false,
       };
       messages = [...messages, result];
       yield { tag: "transcript", message: result };

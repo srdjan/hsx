@@ -164,6 +164,7 @@ export function createGenUIHandler(options: GenUIHandlerOptions): GenUIHandler {
               return {
                 output: renderErrorChunk(publicMessage),
                 observation: `Widget "${call.name}" render failed.`,
+                isError: true,
               };
             },
           })
