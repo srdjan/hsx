@@ -161,6 +161,19 @@ export function id<Name extends string>(name: Name): Id<Name> {
   return (`#${name}` as unknown) as Id<Name>;
 }
 
+const isBareNameOf = <Name extends string>(
+  candidate: string,
+  branded: Id<Name>,
+): candidate is Name => branded === `#${candidate}`;
+
+/** Return the bare HTML `id` attribute name for a branded {@link Id}. */
+export const idName = <Name extends string>(branded: Id<Name>): Name => {
+  const name = branded.slice(1);
+  return isBareNameOf(name, branded)
+    ? name
+    : fail(`Invalid branded Id: "${branded}"`);
+};
+
 /** A branded client-bus event name that carries its detail payload type. */
 export type EventName<Name extends string, Detail = void> =
   & Name
@@ -171,6 +184,15 @@ export function event<Detail = void, Name extends string = string>(
 ): EventName<Name, Detail> {
   return name as EventName<Name, Detail>;
 }
+
+/** Pair a typed client-bus event with its compile-time checked detail payload. */
+export const emitProps = <Name extends string, Detail extends Params>(
+  name: EventName<Name, Detail>,
+  detail: NoInfer<Detail>,
+): {
+  readonly emit: EventName<Name, Detail>;
+  readonly emitDetail: Detail;
+} => ({ emit: name, emitDetail: detail });
 
 export type HsxSwapStyle =
   | "innerHTML"

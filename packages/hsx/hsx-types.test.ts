@@ -1,5 +1,5 @@
 import { assertEquals, assertThrows } from "@std/assert";
-import { renderHtml, route } from "./mod.ts";
+import { type Id, id, idName, renderHtml, route } from "./mod.ts";
 import { jsx } from "./jsx-runtime.ts";
 
 Deno.test("route binds encoded parameters and decodes matched parameters", () => {
@@ -129,3 +129,33 @@ Deno.test("a static segment outside ASCII matches the pathname of a Request", ()
   assertEquals(dish.path, "/café/:id");
   assertEquals(route("/caf%C3%A9").bind().path, "/caf%C3%A9");
 });
+
+Deno.test("idName strips the leading selector hash and preserves the literal type", () => {
+  const list = id("todo-list");
+  const raw: "todo-list" = idName(list);
+
+  assertEquals(raw, "todo-list");
+  assertEquals(
+    renderHtml(jsx("ul", { id: raw })),
+    '<ul id="todo-list"></ul>',
+  );
+  assertEquals(
+    renderHtml(jsx("button", { get: "/todos", target: list, children: "Go" })),
+    '<button hx-get="/todos" hx-target="#todo-list">Go</button>',
+  );
+  assertThrows(
+    () => idName("todo-list" as unknown as Id<"todo-list">),
+    TypeError,
+    'Invalid branded Id: "todo-list"',
+  );
+});
+
+function assertIdNameTypes(): void {
+  const list = id("todo-list");
+  const name: "todo-list" = idName(list);
+  // @ts-expect-error plain strings are not branded Id values
+  idName("#todo-list");
+  void name;
+}
+
+void assertIdNameTypes;

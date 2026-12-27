@@ -9,7 +9,7 @@
  */
 
 import { assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
-import { event, HsxBus, Loading, renderHtml } from "./mod.ts";
+import { emitProps, event, HsxBus, Loading, renderHtml } from "./mod.ts";
 import { jsx, type Renderable } from "./jsx-runtime.ts";
 
 function bodyPage(child: Renderable): Renderable {
@@ -129,6 +129,34 @@ Deno.test("event() returns the bare name string at runtime", () => {
   // The branded value is usable directly as the emit/on attribute value.
   const html = renderHtml(jsx("button", { emit: e }));
   assertStringIncludes(html, 'data-hsx-emit="toast"');
+});
+
+Deno.test("emitProps() renders byte-identical data-hsx-* attributes", () => {
+  const changed = event<{ filter: "all" | "active" | "done" }>(
+    "filter-changed",
+  );
+  const direct = renderHtml(
+    jsx("button", {
+      type: "button",
+      emit: changed,
+      emitDetail: { filter: "done" },
+      children: "Done",
+    }),
+  );
+  const typed = renderHtml(
+    jsx("button", {
+      type: "button",
+      ...emitProps(changed, { filter: "done" }),
+      children: "Done",
+    }),
+  );
+
+  assertEquals(typed, direct);
+  assertStringIncludes(typed, 'data-hsx-emit="filter-changed"');
+  assertStringIncludes(
+    typed,
+    'data-hsx-detail="{&quot;filter&quot;:&quot;done&quot;}"',
+  );
 });
 
 Deno.test("HsxBus serializes only non-default configuration", () => {

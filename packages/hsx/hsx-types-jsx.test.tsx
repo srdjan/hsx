@@ -1,4 +1,11 @@
-import { id, route } from "./hsx-types.ts";
+import {
+  emitProps,
+  event,
+  type EventName,
+  id,
+  idName,
+  route,
+} from "./hsx-types.ts";
 
 function assertJsxRouteTypes(): void {
   const detail = route("/items/:id");
@@ -44,3 +51,30 @@ function assertClosedAttributeTypes(): void {
 }
 
 void assertClosedAttributeTypes;
+
+function assertTypedBusAndIdHelpers(): void {
+  const list = id("todo-list");
+  const name: "todo-list" = idName(list);
+  void <ul id={name} />;
+  // @ts-expect-error plain selector strings are not branded Ids
+  idName("#todo-list");
+
+  const changed = event<{ filter: "all" | "active" | "done" }>(
+    "filter-changed",
+  );
+  const widened: EventName<string, { filter: "all" | "active" | "done" }> =
+    changed;
+  const ping = event("ping");
+
+  void <button type="button" {...emitProps(changed, { filter: "done" })} />;
+  void <button type="button" {...emitProps(widened, { filter: "all" })} />;
+
+  // @ts-expect-error unknown payload property
+  emitProps(changed, { message: "Saved!" });
+  // @ts-expect-error invalid union member
+  emitProps(changed, { filter: "invalid" });
+  // @ts-expect-error void events do not accept object payloads
+  emitProps(ping, {});
+}
+
+void assertTypedBusAndIdHelpers;
