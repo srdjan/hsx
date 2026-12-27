@@ -19,6 +19,7 @@ Run each example with `deno task example:<name>`, and open
 | `ats`             | Light DOM custom elements that use the styles of the host     |
 | `hsx-widget`      | Two widgets as HSX routes                                     |
 | `todos-copilot`   | An AI copilot and an MCP server on the same components        |
+| `mcp-todos`       | Keyless loopback MCP server with `list_todos` + HTMX UI       |
 
 Start with `todos` for an application, or with `auras-showcase` for the styles.
 
@@ -45,4 +46,14 @@ Claude Code:
 
 ```bash
 claude mcp add --transport http todos http://localhost:8000/mcp
+```
+
+## Keyless MCP Todos
+
+To try MCP without configuring any AI provider key, run `mcp-todos` (binds
+strictly to `127.0.0.1` and exposes `list_todos`, `add_todo`, `toggle_todo`, and
+`clear_done`):
+
+```bash
+deno task example:mcp-todos
 ```

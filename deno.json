@@ -75,6 +75,7 @@
     "example:ats": "deno run --allow-net examples/ats/server.tsx",
     "example:hsx-widget": "deno run --allow-net examples/hsx-widget/server.tsx",
     "example:todos-copilot": "deno run --allow-net --allow-env examples/todos-copilot/server.tsx",
+    "example:mcp-todos": "deno run --allow-net=127.0.0.1 examples/mcp-todos/server.tsx",
     "example:event-bus": "deno run --allow-net examples/event-bus/server.tsx"
   }
 }
