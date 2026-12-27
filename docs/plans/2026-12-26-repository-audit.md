@@ -1,7 +1,8 @@
 # Repository Audit
 
-Status: 55 of 56 findings fixed: 45 in code, 6 in documentation, 3 by removal of
-the embed path, and 1 in the JSR settings. D6 is partly fixed. Releases
+Status: all 56 findings fixed: 45 in code, 6 in documentation, 3 by removal of
+the embed path, 1 in the JSR settings, and 1 in both the documentation and the
+JSR settings. Some fixes leave a small part open, as listed below. Releases
 `v3.1.0`, `v3.1.1`, and `v3.2.0` are on JSR. Date: 2026-12-26. Commit: `ff4487e`
 (`v2.0.0`). Scope: all seven packages, 14 examples, tools, CI, and
 documentation.
@@ -24,7 +25,6 @@ Effort is S, M, or L. Risk is the risk of the fix. Paths are relative to
 - **A4**: the fix accepts a matching origin only on loopback hosts, or with
   authorization. `allowedOrigins` covers other hosts.
 - **D2**: `page` still returns a fragment. The documents now show the host page.
-- **D6**: six JSR packages still have no description.
 - **W7**: the server still needs a key to start. The documents now say so.
 - **A1, A2, A3**: tested against a local twin of the Messages API, not against
   the live API.
@@ -344,11 +344,11 @@ document gives its source. The file is available at
 **D5 (fixed in `1263ad6`). The README shows embeds as published.** Read. Only
 the user guide states that they are not.
 
-**D6 (partly fixed in `1263ad6`). Smaller items.** Scout, partly read.
-`htmx.logAll()` does not exist in HTMX 4. The quoted manual attribute error is
-not the real text. The README examples table omits `ats` and `event-bus`. No
-document describes the `ConversationRepository` port. Six JSR packages have no
-description.
+**D6 (fixed in `1263ad6` and in the JSR settings). Smaller items.** Scout,
+partly read. `htmx.logAll()` does not exist in HTMX 4. The quoted manual
+attribute error is not the real text. The README examples table omits `ats` and
+`event-bus`. No document describes the `ConversationRepository` port. Six JSR
+packages have no description.
 
 ## Direction options
 
