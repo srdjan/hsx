@@ -83,9 +83,40 @@ export type ParameterizedHsxPage<P extends object> = HsxPage<P>;
 
 const RENDER_OPTION_KEYS: ReadonlySet<string> = new Set(["status", "headers"]);
 
-const isRenderOptionsOnly = (value: unknown): value is HsxPageRenderOptions =>
-  isObject(value) &&
-  Object.keys(value).every((key) => RENDER_OPTION_KEYS.has(key));
+const isHeadersInitShape = (value: unknown): boolean => {
+  if (value instanceof Headers) return true;
+  if (Array.isArray(value)) {
+    return value.every(
+      (entry) =>
+        Array.isArray(entry) &&
+        entry.length === 2 &&
+        typeof entry[0] === "string" &&
+        typeof entry[1] === "string",
+    );
+  }
+  return isObject(value) &&
+    Object.values(value).every((v) => typeof v === "string");
+};
+
+const isRenderOptionsOnly = (value: unknown): value is HsxPageRenderOptions => {
+  if (!isObject(value) || Array.isArray(value)) return false;
+  if (!Object.keys(value).every((key) => RENDER_OPTION_KEYS.has(key))) {
+    return false;
+  }
+  if (
+    value.status !== undefined &&
+    !(typeof value.status === "number" &&
+      Number.isInteger(value.status) &&
+      value.status >= 100 &&
+      value.status <= 599)
+  ) {
+    return false;
+  }
+  if (value.headers !== undefined && !isHeadersInitShape(value.headers)) {
+    return false;
+  }
+  return true;
+};
 
 function assertHtmlSkeleton(root: VNode): void {
   const violation = checkHtmlSkeleton(root);
@@ -112,6 +143,10 @@ function validateElement(
  * parameterized layout pages (`hsxPage((props: LayoutProps) => <html>...</html>)`).
  * Validation happens during the render pass itself via an `onElement` callback,
  * so components execute exactly once - no double-rendering.
+ *
+ * Note: Parameterized pages whose props include a numeric HTTP `status` or
+ * `HeadersInit`-shaped `headers` field should declare `(props) => ...` without
+ * a default parameter (`= {}`), or pass explicit options `Page.render(props, {})`.
  */
 export function hsxPage<P extends object = Record<never, never>>(
   renderFn: (props: ComponentProps<P>) => Renderable,

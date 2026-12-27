@@ -757,6 +757,40 @@ Deno.test("parameterized hsxPage props named status are not confused with respon
   assertStringIncludes(await response.text(), "<p>healthy</p>");
 });
 
+Deno.test("default-parameter hsxPage does not misread string status or headers props as response options", async () => {
+  const DefaultedPage = hsxPage<
+    { readonly status?: string; readonly headers?: string }
+  >(
+    (props = {}) =>
+      validPage(
+        jsx("p", {
+          children: `${props.status ?? "none"}|${props.headers ?? "none"}`,
+        }),
+      ),
+    { injectHtmx: false, injectHtmxConfig: false },
+  );
+
+  const r1 = DefaultedPage.render({ status: "healthy" });
+  assertEquals(r1.status, 200);
+  assertStringIncludes(await r1.text(), "<p>healthy|none</p>");
+
+  const r2 = DefaultedPage.render({ headers: "summary" });
+  assertEquals(r2.status, 200);
+  assertStringIncludes(await r2.text(), "<p>none|summary</p>");
+
+  const ZeroArg = hsxPage(() => validPage(jsx("p", { children: "ok" })), {
+    injectHtmx: false,
+    injectHtmxConfig: false,
+  });
+  const r3 = ZeroArg.render({ status: 202, headers: [["x-a", "1"]] });
+  assertEquals(r3.status, 202);
+  assertEquals(r3.headers.get("x-a"), "1");
+
+  const r4 = ZeroArg.render({ headers: new Headers({ "x-b": "2" }) });
+  assertEquals(r4.status, 200);
+  assertEquals(r4.headers.get("x-b"), "2");
+});
+
 Deno.test("parameterized hsxPage re-validates dynamic children unless validateOnce is true", () => {
   const Layout = hsxPage((props: { readonly children?: Renderable }) =>
     validPage(props.children)
