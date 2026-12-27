@@ -34,14 +34,13 @@ deno task example:hsx-components  # HSX Components example
 deno run --allow-net examples/todos/server.tsx
 ```
 
-**Light FP lint:** `deno task lint` loads the plugin from a clone of
-`https://github.com/srdjan/light-fp-lint` next to this repository, in
-`../light-fp-lint`. `tools/light_fp_baseline.json` records the permitted
-`light-fp-lint` findings for each file and rule. Fix each new finding. When you
-remove a finding, lower its count. Never raise a count without approval from the
-user. A new file that serves HTTP, renders views, or runs in the browser starts
-with `// @light-fp adapter -- <reason>`. Never add that header to hide findings.
-The pre-commit hook runs `deno task lint`. Enable it once per clone with
+**Light FP lint:** `deno.json` pins the version of the plugin.
+`tools/light_fp_baseline.json` records the permitted `light-fp-lint` findings
+for each file and rule. Fix each new finding. When you remove a finding, lower
+its count. Never raise a count without approval from the user. A new file that
+serves HTTP, renders views, or runs in the browser starts with
+`// @light-fp adapter -- <reason>`. Never add that header to hide findings. The
+pre-commit hook runs `deno task lint`. Enable it once per clone with
 `git config core.hooksPath .githooks`.
 
 ## Architecture

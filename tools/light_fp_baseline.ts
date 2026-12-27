@@ -1,19 +1,8 @@
 // @light-fp adapter -- reads the source tree and runs the lint plugin
 /// <reference lib="deno.unstable" />
 import { assertEquals } from "@std/assert";
+import lightFp from "light-fp-lint";
 import baselineJson from "./light_fp_baseline.json" with { type: "json" };
-
-async function loadLightFp(): Promise<Deno.lint.Plugin> {
-  try {
-    const mod = await import("../../light-fp-lint/src/mod.ts");
-    return mod.default;
-  } catch (cause) {
-    throw new Error(
-      "Missing sibling checkout ../light-fp-lint. Run: git clone https://github.com/srdjan/light-fp-lint ../light-fp-lint",
-      { cause },
-    );
-  }
-}
 
 type Counts = Readonly<Record<string, Readonly<Record<string, number>>>>;
 
@@ -29,7 +18,6 @@ async function* sources(directory: string): AsyncGenerator<string> {
 }
 
 Deno.test("Light FP findings match the reviewed baseline", async () => {
-  const lightFp = await loadLightFp();
   const current: Record<string, Record<string, number>> = {};
   let measured = 0;
   for (const root of ["examples", "packages", "tools"]) {
