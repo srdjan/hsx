@@ -194,5 +194,4 @@ user-visible browser flow before accepting the update.
 
 ## Related
 
-- [HTMX v4 beta4 upgrade and indicator alias plan](../../plans/2026-06-08-htmx-v4-upgrade-and-indicator-alias.md)
 - [User guide](../../USER_GUIDE.md)

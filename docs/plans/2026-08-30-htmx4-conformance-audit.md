@@ -8,11 +8,11 @@ Status: complete Date: 2026-08-30 Owner: srdjan
 
 ## Context
 
-The vendored runtime is already `4.0.0-beta6` (`vendor/htmx/htmx.js`). The
-2026-06-08 plan completed the version bump and added seven v4 aliases. This plan
-closes the conformance gaps that bump left behind: attributes HSX still emits
-that HTMX 4 no longer reads, HTMX 4 attributes HSX cannot emit at all, and one
-client-side feature that stopped working.
+The vendored runtime is already `4.0.0-beta6` (`vendor/htmx/htmx.js`). Earlier
+work completed the version bump and added seven v4 aliases. This plan closes the
+conformance gaps that bump left behind: attributes HSX still emits that HTMX 4
+no longer reads, HTMX 4 attributes HSX cannot emit at all, and one client-side
+feature that stopped working.
 
 Baseline before any change: `deno task test` = 308 passed, 0 failed.
 
