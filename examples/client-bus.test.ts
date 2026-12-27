@@ -232,3 +232,43 @@ Deno.test("client bus: a panel that leaves the page closes its connection", () =
     },
   );
 });
+
+Deno.test("htmx: a boosted link with pushUrl false keeps the address", () =>
+  withPage(
+    [
+      jsx("a", {
+        id: "quiet",
+        href: "/quiet",
+        behavior: "boost",
+        pushUrl: false,
+        children: "Quiet",
+      }),
+    ],
+    {
+      "/quiet": () =>
+        new Response(
+          renderHtml(
+            jsx("a", {
+              id: "loud",
+              href: "/loud",
+              behavior: "boost",
+              children: "Loud",
+            }),
+          ),
+          { headers: { "content-type": "text/html; charset=utf-8" } },
+        ),
+      "/loud": () =>
+        new Response("<output>Loud page</output>", {
+          headers: { "content-type": "text/html; charset=utf-8" },
+        }),
+    },
+    async (page) => {
+      await page.locator("#quiet").click();
+      await expect(page.locator("#loud")).toBeVisible();
+      assertEquals(new URL(page.url()).pathname, "/");
+
+      await page.locator("#loud").click();
+      await expect(page.locator("output")).toHaveText("Loud page");
+      assertEquals(new URL(page.url()).pathname, "/loud");
+    },
+  ));

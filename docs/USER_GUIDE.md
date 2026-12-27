@@ -151,7 +151,7 @@ values, but it accepts an unknown name, so a misspelled name gives no error.
 | `sync`              | `hx-sync`                | Request synchronization spec, e.g. `this:abort`                                          |
 | `confirm`           | `hx-confirm`             | Confirmation prompt before the request                                                   |
 | `select`            | `hx-select`              | CSS selector for the part of the response to swap                                        |
-| `pushUrl`           | `hx-push-url`            | `true` or an explicit URL; `false` omits the attribute                                   |
+| `pushUrl`           | `hx-push-url`            | `true`, an explicit URL, or `false`                                                      |
 | `swapOob`           | `hx-swap-oob`            | `true` or a swap spec; on returned fragment elements for out-of-band swaps               |
 | `selectOob`         | `hx-select-oob`          | CSS selector for parts of the response to swap out of band                               |
 | `replaceUrl`        | `hx-replace-url`         | `true` or an explicit URL; replaces the current history entry; `false` omits it          |
@@ -169,8 +169,9 @@ values, but it accepts an unknown name, so a misspelled name gives no error.
 
 `true` on `pushUrl`, `replaceUrl`, and `swapOob` is emitted as the literal
 string `"true"`, not as a bare attribute, because HTMX treats a valueless
-`hx-push-url` as falsy. `false` omits the attribute. It therefore does not stop
-the history entry that HTMX adds for a boosted link.
+`hx-push-url` as falsy. HTMX adds a history entry for each boosted link.
+`pushUrl={false}` on the link stops it, and `pushUrlInherited={false}` on a
+container stops it for all links inside.
 
 **Swap values:**
 

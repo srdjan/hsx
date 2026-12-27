@@ -738,9 +738,16 @@ Deno.test('pushUrl boolean true serializes as hx-push-url="true"', () => {
   assertEquals(html.includes("hx-push-url>"), false);
 });
 
-Deno.test("pushUrl boolean false omits hx-push-url (off = no attribute)", () => {
-  const html = renderHtml(jsx("a", { get: "/page", pushUrl: false }));
-  assertEquals(html.includes("hx-push-url"), false);
+// HTMX pushes the URL of a boosted link unless the attribute says "false".
+Deno.test("pushUrl false emits the literal false", () => {
+  assertEquals(
+    renderHtml(jsx("a", { get: "/page", pushUrl: false })),
+    '<a hx-get="/page" hx-push-url="false"></a>',
+  );
+  assertEquals(
+    renderHtml(jsx("nav", { pushUrlInherited: false })),
+    '<nav hx-push-url:inherited="false"></nav>',
+  );
 });
 
 Deno.test("pushUrl accepts an explicit URL string", () => {
@@ -1057,8 +1064,7 @@ Deno.test("query counts as a verb for the one-verb-per-form rule", () => {
 // Tri-state Boolean Attributes
 // =============================================================================
 
-// HTMX normalizes hx-push-url="false" to null (htmx.js:1668), so absence and
-// "false" mean the same thing and the attribute is dropped.
+// HTMX never replaces the URL by default, so absence already means off.
 Deno.test("replaceUrl false omits the attribute", () => {
   assertEquals(renderHtml(jsx("div", { replaceUrl: false })), "<div></div>");
 });

@@ -150,19 +150,24 @@ const STATUS_KEY = /^[1-5](?:\d{2}|\dx|xx)$/;
  * Attributes where "false" means something absence does not, so a `false` prop
  * has to reach the browser as the string rather than dropping the attribute.
  *
- * `hx-boost` reads `hxBoost !== "false"` (htmx.js:949), which is how a child
- * opts out of a boost inherited from its container. `hx-validate` is compared
- * against a computed default (htmx.js:398), so a form that would validate by
- * default needs the explicit "false" to stop.
+ * `hx-boost` reads `hxBoost !== "false"`, which is how a child opts out of a
+ * boost inherited from its container. `hx-validate` is compared against a
+ * computed default, so a form that would validate by default needs the explicit
+ * "false" to stop.
  *
- * `hx-push-url` and `hx-replace-url` are deliberately absent: htmx normalizes
- * "false" to null for both (htmx.js:1668), so absence already means off.
- * Everything else in the tables is presence-keyed.
+ * HTMX pushes the URL of a boosted link by default, so `hx-push-url` needs the
+ * explicit "false" to stop.
+ *
+ * `hx-replace-url` is deliberately absent: HTMX never replaces the URL by
+ * default, so absence already means off. Everything else in the tables is
+ * presence-keyed.
  */
 const TRISTATE_HX_ATTRS: ReadonlySet<string> = new Set([
   "hx-validate",
   "hx-validate:inherited",
   "hx-boost:inherited",
+  "hx-push-url",
+  "hx-push-url:inherited",
 ]);
 
 /**
