@@ -1,12 +1,14 @@
 // @light-fp adapter -- unit tests
 import { assertEquals } from "@std/assert";
-import { hsxComponent } from "@srdjan/hsx";
+import { event, hsxComponent } from "@srdjan/hsx";
 import { jsx } from "hsx/jsx-runtime";
 import {
   createHsxManifest,
   findAgentSchemaMismatches,
   findShadowedBindings,
   findShadowedRoutes,
+  findSuppressedStatusSwaps,
+  traceHsxEvent,
 } from "./mod.ts";
 
 Deno.test("findShadowedBindings detects both conflicting binding directions without altering manifest v1", () => {
@@ -539,4 +541,229 @@ Deno.test("findShadowedRoutes prefers the first full winner over partials and ch
       agentCallable: false,
     },
   ]);
+});
+
+Deno.test("findSuppressedStatusSwaps flags exact noSwap matches without flagging narrower codes", () => {
+  const manifest = createHsxManifest({
+    appName: "Errors",
+    pages: [{
+      name: "Form",
+      path: "/form",
+      render: () =>
+        jsx("div", {
+          children: [
+            jsx("form", {
+              post: "/submit",
+              statusSwap: {
+                "422": "target:#e",
+                "42x": "target:#e",
+                "4xx": "target:#e",
+              },
+            }),
+            jsx("button", { get: "/plain", children: "Plain" }),
+          ],
+        }),
+    }],
+    components: [],
+  });
+
+  // Under default DEFAULT_NO_SWAP ([204, 304, "4xx", "5xx"]), only "4xx" matches.
+  assertEquals(findSuppressedStatusSwaps(manifest), [{
+    page: "Form",
+    pagePath: "/form",
+    elementPath: "div > form",
+    statusKey: "4xx",
+    swapSpec: "target:#e",
+    message:
+      'statusSwap key "4xx" is suppressed by noSwap ([204, 304, 4xx, 5xx]) and will never fire.',
+  }]);
+
+  // Under [204, 304], none of the 4xx/42x/422 keys are suppressed.
+  assertEquals(findSuppressedStatusSwaps(manifest, [204, 304]), []);
+
+  // Numeric noSwap entries match string statusSwap keys, and non-record /
+  // non-string statusSwap values are ignored safely.
+  const malformedManifest = {
+    ...manifest,
+    interactions: [
+      ...manifest.interactions,
+      {
+        id: "/form:10",
+        page: "Form",
+        pagePath: "/form",
+        tag: "div",
+        elementPath: "div > div",
+        attrs: { statusSwap: "swap:none" },
+      },
+      {
+        id: "/form:11",
+        page: "Form",
+        pagePath: "/form",
+        tag: "div",
+        elementPath: "div > div",
+        attrs: { statusSwap: { "204": 123, "422": "target:#e" } },
+      },
+    ],
+  };
+  assertEquals(findSuppressedStatusSwaps(malformedManifest, [204, 422]), [
+    {
+      page: "Form",
+      pagePath: "/form",
+      elementPath: "div > form",
+      statusKey: "422",
+      swapSpec: "target:#e",
+      message:
+        'statusSwap key "422" is suppressed by noSwap ([204, 422]) and will never fire.',
+    },
+    {
+      page: "Form",
+      pagePath: "/form",
+      elementPath: "div > div",
+      statusKey: "422",
+      swapSpec: "target:#e",
+      message:
+        'statusSwap key "422" is suppressed by noSwap ([204, 422]) and will never fire.',
+    },
+  ]);
+});
+
+Deno.test("traceHsxEvent connects emitters, listeners, simple from:body triggers, complex triggers, and declared .events", () => {
+  const filterChanged = event<{ filter: "all" | "active" | "done" }>(
+    "filter-changed",
+  );
+  const toast = event<{ message: string }>("toast");
+
+  const Stats = hsxComponent("/stats", {
+    methods: ["GET"],
+    consumes: [filterChanged],
+    handler: () => ({}),
+    render: () => jsx("span", { children: "Stats" }),
+  });
+
+  const Publisher = hsxComponent("/publisher", {
+    methods: ["POST"],
+    emits: [filterChanged],
+    handler: () => ({}),
+    render: () => jsx("span", { children: "Pub" }),
+  });
+
+  const Unrelated = hsxComponent("/unrelated", {
+    methods: ["GET"],
+    handler: () => ({}),
+    render: () => jsx("span", { children: "Other" }),
+  });
+
+  const manifest = createHsxManifest({
+    appName: "EventBus",
+    pages: [{
+      name: "Home",
+      path: "/",
+      render: () =>
+        jsx("main", {
+          children: [
+            jsx("div", {
+              on: filterChanged,
+              act: "set-attr data-active=$detail.filter",
+              children: [
+                jsx("button", { emit: filterChanged, children: "All" }),
+                jsx("button", { emit: filterChanged, children: "Active" }),
+                jsx("button", { emit: filterChanged, children: "Done" }),
+              ],
+            }),
+            jsx("ul", {
+              id: "todo-list",
+              on: `${toast}\t${filterChanged}\nother`,
+              act: "set-attr data-filter=$detail.filter",
+            }),
+            jsx("div", {
+              get: Stats.bind(),
+              trigger: "filter-changed from:body",
+              target: "#stats",
+            }),
+            jsx("div", {
+              get: "/debounced",
+              trigger: "filter-changed delay:200ms, click",
+            }),
+            jsx("div", {
+              get: "/comma-separated",
+              trigger: "filter-changed, click",
+            }),
+            jsx("div", {
+              get: "/padded",
+              trigger: " filter-changed from:body ",
+            }),
+            jsx("div", {
+              get: "/prefix-only",
+              trigger: "filter-changed-extra from:body",
+            }),
+            jsx("button", { emit: toast, children: "Toast" }),
+          ],
+        }),
+    }],
+    components: [Stats, Publisher, Unrelated],
+  });
+
+  const trace = traceHsxEvent("filter-changed", manifest, [
+    Stats,
+    Publisher,
+    Unrelated,
+  ]);
+
+  assertEquals(trace.event, "filter-changed");
+  assertEquals(trace.emitters.length, 3);
+  assertEquals(
+    trace.emitters.every((item) => item.attrs?.emit === "filter-changed"),
+    true,
+  );
+  assertEquals(trace.listeners.length, 2);
+  assertEquals(
+    trace.listeners.map((item) => item.tag),
+    ["div", "ul"],
+  );
+  assertEquals(trace.htmxTriggers.length, 1);
+  assertEquals(
+    trace.htmxTriggers[0].trigger,
+    "filter-changed from:body",
+  );
+  assertEquals(
+    trace.unanalysedTriggers.map((item) => item.trigger),
+    [
+      "filter-changed delay:200ms, click",
+      "filter-changed, click",
+      " filter-changed from:body ",
+    ],
+  );
+  assertEquals(trace.declaredEmitters, ["/publisher"]);
+  assertEquals(trace.declaredConsumers, ["/stats"]);
+
+  // Default components argument and non-string attrs edge cases
+  const bareTrace = traceHsxEvent("filter-changed", {
+    ...manifest,
+    interactions: [
+      {
+        id: "/:90",
+        page: "Home",
+        pagePath: "/",
+        tag: "div",
+        elementPath: "div",
+        attrs: { on: 42 },
+      },
+      {
+        id: "/:91",
+        page: "Home",
+        pagePath: "/",
+        tag: "div",
+        elementPath: "div",
+      },
+    ],
+  });
+  assertEquals(bareTrace, {
+    event: "filter-changed",
+    emitters: [],
+    listeners: [],
+    htmxTriggers: [],
+    unanalysedTriggers: [],
+    declaredEmitters: [],
+    declaredConsumers: [],
+  });
 });

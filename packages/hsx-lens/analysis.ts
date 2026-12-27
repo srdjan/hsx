@@ -7,7 +7,12 @@
  * @module analysis
  */
 
-import type { AgentDescriptor, HttpMethod } from "@srdjan/hsx";
+import {
+  type AgentDescriptor,
+  DEFAULT_NO_SWAP,
+  type EventsDescriptor,
+  type HttpMethod,
+} from "@srdjan/hsx";
 import {
   handlesRoute,
   type HsxInteraction,
@@ -77,6 +82,33 @@ export type HsxAgentSchemaMismatch =
     readonly actualType: string;
     readonly message: string;
   };
+
+/** A `statusSwap` key matched exactly by `noSwap` (so HTMX never fires it). */
+export type HsxSuppressedStatusSwap = {
+  readonly page: string;
+  readonly pagePath: string;
+  readonly elementPath: string;
+  readonly statusKey: string;
+  readonly swapSpec: string;
+  readonly message: string;
+};
+
+/** Narrow structural view of a component checked for declared `.events`. */
+export type HsxEventInspectableComponent = {
+  readonly path: string;
+  readonly events?: EventsDescriptor;
+};
+
+/** Descriptive trace of a client-bus event across manifest interactions and components. */
+export type HsxEventTrace = {
+  readonly event: string;
+  readonly emitters: readonly HsxInteraction[];
+  readonly listeners: readonly HsxInteraction[];
+  readonly htmxTriggers: readonly HsxInteraction[];
+  readonly unanalysedTriggers: readonly HsxInteraction[];
+  readonly declaredEmitters: readonly string[];
+  readonly declaredConsumers: readonly string[];
+};
 
 // =============================================================================
 // Internal helpers
@@ -277,6 +309,57 @@ const checkParamSchema = (
   return [...missing, ...invalidType];
 };
 
+const whitespaceToSpace = (char: string): string =>
+  char === "\t" || char === "\n" || char === "\r" ? " " : char;
+
+const splitTokens = (raw: string): readonly string[] =>
+  Array.from(raw)
+    .map(whitespaceToSpace)
+    .join("")
+    .split(" ")
+    .filter((token) => token.length > 0);
+
+const splitTriggerMentionTokens = (raw: string): readonly string[] =>
+  Array.from(raw)
+    .map((char) => (char === "," ? " " : whitespaceToSpace(char)))
+    .join("")
+    .split(" ")
+    .filter((token) => token.length > 0);
+
+const isSimpleFromBodyTrigger = (
+  trigger: string,
+  eventName: string,
+): boolean => {
+  if (trigger !== trigger.trim()) return false;
+  const tokens = splitTokens(trigger);
+  return tokens.length === 2 &&
+    tokens[0] === eventName &&
+    tokens[1] === "from:body";
+};
+
+const checkStatusSwap = (
+  interaction: HsxInteraction,
+  suppressed: readonly string[],
+  noSwapLabel: string,
+): readonly HsxSuppressedStatusSwap[] => {
+  const statusSwap = interaction.attrs?.statusSwap;
+  if (!isRecord(statusSwap)) return [];
+  return Object.entries(statusSwap).flatMap(([statusKey, swapSpec]) => {
+    if (!suppressed.includes(statusKey) || typeof swapSpec !== "string") {
+      return [];
+    }
+    return [{
+      page: interaction.page,
+      pagePath: interaction.pagePath,
+      elementPath: interaction.elementPath,
+      statusKey: statusKey,
+      swapSpec: swapSpec,
+      message:
+        `statusSwap key "${statusKey}" is suppressed by noSwap (${noSwapLabel}) and will never fire.`,
+    }];
+  });
+};
+
 // =============================================================================
 // Public API
 // =============================================================================
@@ -328,3 +411,76 @@ export const findShadowedRoutes = (
       checkRouteMethodShadow(later, earlier, method)
     );
   });
+
+/**
+ * Find `statusSwap` entries whose exact key is listed in `noSwap` (defaulting
+ * to `DEFAULT_NO_SWAP`).
+ *
+ * HTMX tests `noSwap` before `hx-status:*` at each pattern level, so a key like
+ * `"4xx"` listed in `noSwap` suppresses `statusSwap={{ "4xx": ... }}` while
+ * narrower keys (`"42x"`, `"422"`) still fire.
+ */
+export const findSuppressedStatusSwaps = (
+  manifest: HsxManifest,
+  noSwap: readonly (number | string)[] | undefined,
+): readonly HsxSuppressedStatusSwap[] => {
+  const suppressed = (noSwap ?? DEFAULT_NO_SWAP).map((entry) => String(entry));
+  const noSwapLabel = `[${suppressed.join(", ")}]`;
+  return manifest.interactions.flatMap((interaction) =>
+    checkStatusSwap(interaction, suppressed, noSwapLabel)
+  );
+};
+
+/**
+ * Trace a client-bus event across a manifest's interactions and optional
+ * component `.events` descriptors.
+ *
+ * Simple `<eventName> from:body` triggers are listed under `htmxTriggers`;
+ * other triggers that mention `eventName` as a token are placed in
+ * `unanalysedTriggers`.
+ */
+export const traceHsxEvent = (
+  eventName: string,
+  manifest: HsxManifest,
+  components: readonly HsxEventInspectableComponent[] | undefined,
+): HsxEventTrace => {
+  const inspectable = components ?? [];
+  const emitters = manifest.interactions.filter((interaction) =>
+    interaction.attrs?.emit === eventName
+  );
+  const listeners = manifest.interactions.filter((interaction) => {
+    const rawOn = interaction.attrs?.on;
+    return typeof rawOn === "string" && splitTokens(rawOn).includes(eventName);
+  });
+  const htmxTriggers = manifest.interactions.filter((interaction) => {
+    const trigger = interaction.trigger;
+    return trigger !== undefined && isSimpleFromBodyTrigger(trigger, eventName);
+  });
+  const unanalysedTriggers = manifest.interactions.filter((interaction) => {
+    const trigger = interaction.trigger;
+    if (trigger === undefined) return false;
+    if (isSimpleFromBodyTrigger(trigger, eventName)) return false;
+    return splitTriggerMentionTokens(trigger).includes(eventName);
+  });
+  const declaredEmitters = inspectable.flatMap((component) =>
+    component.events !== undefined &&
+      component.events.emits.includes(eventName)
+      ? [component.path]
+      : []
+  );
+  const declaredConsumers = inspectable.flatMap((component) =>
+    component.events !== undefined &&
+      component.events.consumes.includes(eventName)
+      ? [component.path]
+      : []
+  );
+  return {
+    event: eventName,
+    emitters: emitters,
+    listeners: listeners,
+    htmxTriggers: htmxTriggers,
+    unanalysedTriggers: unanalysedTriggers,
+    declaredEmitters: declaredEmitters,
+    declaredConsumers: declaredConsumers,
+  };
+};

@@ -57,14 +57,45 @@ export {
   type HsxLensOptions,
 } from "./workbench.tsx";
 
+import {
+  findSuppressedStatusSwaps as findSuppressedStatusSwapsInManifest,
+  type HsxEventInspectableComponent,
+  type HsxEventTrace,
+  type HsxSuppressedStatusSwap,
+  traceHsxEvent as traceHsxEventInManifest,
+} from "./analysis.ts";
+
+/**
+ * Find `statusSwap` entries whose exact key is listed in `noSwap` (defaulting
+ * to `DEFAULT_NO_SWAP`).
+ */
+export const findSuppressedStatusSwaps = (
+  manifest: HsxManifest,
+  noSwap?: readonly (number | string)[],
+): readonly HsxSuppressedStatusSwap[] =>
+  findSuppressedStatusSwapsInManifest(manifest, noSwap);
+
+/**
+ * Trace a client-bus event across a manifest's interactions and optional
+ * component `.events` descriptors.
+ */
+export const traceHsxEvent = (
+  eventName: string,
+  manifest: HsxManifest,
+  components?: readonly HsxEventInspectableComponent[],
+): HsxEventTrace => traceHsxEventInManifest(eventName, manifest, components);
+
 export {
   findAgentSchemaMismatches,
   findShadowedBindings,
   findShadowedRoutes,
   type HsxAgentInspectableComponent,
   type HsxAgentSchemaMismatch,
+  type HsxEventInspectableComponent,
+  type HsxEventTrace,
   type HsxRoutableComponent,
   type HsxRouteInspectableComponent,
   type HsxShadowedBinding,
   type HsxShadowedRoute,
+  type HsxSuppressedStatusSwap,
 } from "./analysis.ts";
