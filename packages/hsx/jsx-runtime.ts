@@ -230,8 +230,79 @@ void _hsxAttrsCoverage;
 // Standard HTML global attributes
 // =============================================================================
 
-/** Global attributes available on all HTML elements */
-interface GlobalAttrs {
+/** Adds the lowercase spelling of each name, because HTML ignores the case. */
+type EitherCase<Attrs> =
+  & Attrs
+  & {
+    [Name in keyof Attrs as Lowercase<Name & string>]?: Attrs[Name];
+  };
+
+/**
+ * The global attributes of the HTML standard, apart from those in GlobalAttrs.
+ *
+ * An attribute that takes the text "true" or "false" does not accept a boolean:
+ * `false` would leave the attribute out, which has a different meaning.
+ */
+type StandardGlobalAttrs = EitherCase<{
+  readonly accessKey?: string;
+  readonly autoCapitalize?:
+    | "off"
+    | "none"
+    | "on"
+    | "sentences"
+    | "words"
+    | "characters";
+  readonly autoCorrect?: "on" | "off";
+  readonly autoFocus?: boolean;
+  readonly contentEditable?: "true" | "false" | "plaintext-only";
+  readonly customElementRegistry?: boolean;
+  readonly draggable?: "true" | "false";
+  readonly enterKeyHint?:
+    | "enter"
+    | "done"
+    | "go"
+    | "next"
+    | "previous"
+    | "search"
+    | "send";
+  readonly exportParts?: string;
+  readonly headingOffset?: number;
+  readonly headingReset?: boolean;
+  readonly inert?: boolean;
+  readonly inputMode?:
+    | "none"
+    | "text"
+    | "tel"
+    | "url"
+    | "email"
+    | "numeric"
+    | "decimal"
+    | "search";
+  readonly is?: string;
+  readonly itemId?: string;
+  readonly itemProp?: string;
+  readonly itemRef?: string;
+  readonly itemScope?: boolean;
+  readonly itemType?: string;
+  readonly nonce?: string;
+  readonly part?: string;
+  readonly popover?: boolean | "auto" | "manual" | "hint";
+  readonly slot?: string;
+  readonly spellCheck?: "true" | "false";
+  readonly translate?: "yes" | "no";
+  readonly writingSuggestions?: "true" | "false";
+}>;
+
+/**
+ * Attributes available on all HTML elements. The renderer accepts the HSX
+ * attributes on each element, so the types do too.
+ *
+ * The set is closed: another name is a type error, unless it has a hyphen.
+ */
+interface GlobalAttrs extends HsxAttrs, StandardGlobalAttrs {
+  readonly children?: unknown;
+  readonly key?: string | number;
+
   // Core attributes
   id?: string;
   className?: string;
@@ -240,7 +311,7 @@ interface GlobalAttrs {
   title?: string;
   lang?: string;
   dir?: "ltr" | "rtl" | "auto";
-  hidden?: boolean;
+  readonly hidden?: boolean | "until-found";
   tabIndex?: number;
   tabindex?: number;
 
@@ -258,7 +329,26 @@ interface GlobalAttrs {
 // Element-specific attributes
 // =============================================================================
 
-interface InputAttrs extends GlobalAttrs {
+type FetchPriority = "high" | "low" | "auto";
+
+/** Attributes of a control that submits a form or operates another element. */
+type SubmitterAttrs = EitherCase<{
+  readonly formAction?: string;
+  readonly formEncType?: string;
+  readonly formMethod?: string;
+  readonly formNoValidate?: boolean;
+  readonly formTarget?: string;
+  readonly popoverTarget?: string;
+  readonly popoverTargetAction?: "toggle" | "show" | "hide";
+}>;
+
+type TextEntryAttrs = EitherCase<{
+  readonly autoComplete?: string;
+  readonly dirName?: string;
+  readonly readOnly?: boolean;
+}>;
+
+interface InputAttrs extends GlobalAttrs, SubmitterAttrs, TextEntryAttrs {
   type?:
     | "text"
     | "password"
@@ -286,7 +376,6 @@ interface InputAttrs extends GlobalAttrs {
   value?: string | number;
   placeholder?: string;
   disabled?: boolean;
-  readonly?: boolean;
   required?: boolean;
   checked?: boolean;
   min?: string | number;
@@ -297,21 +386,27 @@ interface InputAttrs extends GlobalAttrs {
   maxLength?: number;
   maxlength?: number;
   pattern?: string;
-  autocomplete?: string;
-  autofocus?: boolean;
   multiple?: boolean;
   accept?: string;
+  readonly alpha?: boolean;
+  readonly alt?: string;
+  readonly capture?: boolean | "user" | "environment";
+  readonly colorSpace?: "limited-srgb" | "display-p3";
+  readonly colorspace?: "limited-srgb" | "display-p3";
+  readonly height?: number | string;
+  readonly src?: string;
+  readonly switch?: boolean;
+  readonly width?: number | string;
   size?: number;
   list?: string;
   form?: string;
 }
 
-interface TextareaAttrs extends GlobalAttrs {
+interface TextareaAttrs extends GlobalAttrs, TextEntryAttrs {
   name?: string;
   value?: string;
   placeholder?: string;
   disabled?: boolean;
-  readonly?: boolean;
   required?: boolean;
   rows?: number;
   cols?: number;
@@ -320,7 +415,6 @@ interface TextareaAttrs extends GlobalAttrs {
   maxLength?: number;
   maxlength?: number;
   wrap?: "soft" | "hard";
-  autofocus?: boolean;
   form?: string;
 }
 
@@ -330,7 +424,8 @@ interface SelectAttrs extends GlobalAttrs {
   required?: boolean;
   multiple?: boolean;
   size?: number;
-  autofocus?: boolean;
+  readonly autoComplete?: string;
+  readonly autocomplete?: string;
   form?: string;
 }
 
@@ -359,6 +454,12 @@ interface ImgAttrs extends GlobalAttrs {
   srcSet?: string;
   srcset?: string;
   sizes?: string;
+  readonly fetchPriority?: FetchPriority;
+  readonly fetchpriority?: FetchPriority;
+  readonly isMap?: boolean;
+  readonly ismap?: boolean;
+  readonly useMap?: string;
+  readonly usemap?: string;
   referrerPolicy?: string;
   referrerpolicy?: string;
 }
@@ -369,6 +470,9 @@ interface AnchorAttrs extends GlobalAttrs {
   rel?: string;
   download?: string | boolean;
   type?: string;
+  readonly hrefLang?: string;
+  readonly hreflang?: string;
+  readonly ping?: string;
   referrerPolicy?: string;
   referrerpolicy?: string;
 }
@@ -382,25 +486,21 @@ interface FormAttrs extends GlobalAttrs {
   noValidate?: boolean;
   novalidate?: boolean;
   acceptCharset?: string;
+  readonly autoComplete?: "on" | "off";
   autocomplete?: "on" | "off";
   name?: string;
+  readonly rel?: string;
 }
 
-interface ButtonAttrs extends GlobalAttrs {
+interface ButtonAttrs extends GlobalAttrs, SubmitterAttrs {
   type?: "submit" | "reset" | "button";
   disabled?: boolean;
   name?: string;
   value?: string;
   form?: string;
-  formAction?: string;
-  formaction?: string;
-  formMethod?: string;
-  formmethod?: string;
-  formNoValidate?: boolean;
-  formnovalidate?: boolean;
-  formTarget?: string;
-  formtarget?: string;
-  autofocus?: boolean;
+  readonly command?: string;
+  readonly commandFor?: string;
+  readonly commandfor?: string;
 }
 
 interface MetaAttrs extends GlobalAttrs {
@@ -409,6 +509,7 @@ interface MetaAttrs extends GlobalAttrs {
   httpEquiv?: string;
   charset?: string;
   charSet?: string;
+  readonly media?: string;
   property?: string;
 }
 
@@ -422,6 +523,19 @@ interface LinkAttrs extends GlobalAttrs {
   crossorigin?: "anonymous" | "use-credentials";
   as?: string;
   integrity?: string;
+  readonly blocking?: string;
+  readonly color?: string;
+  readonly disabled?: boolean;
+  readonly fetchPriority?: FetchPriority;
+  readonly fetchpriority?: FetchPriority;
+  readonly hrefLang?: string;
+  readonly hreflang?: string;
+  readonly imageSizes?: string;
+  readonly imagesizes?: string;
+  readonly imageSrcSet?: string;
+  readonly imagesrcset?: string;
+  readonly referrerPolicy?: string;
+  readonly referrerpolicy?: string;
 }
 
 interface ScriptAttrs extends GlobalAttrs {
@@ -434,23 +548,34 @@ interface ScriptAttrs extends GlobalAttrs {
   integrity?: string;
   noModule?: boolean;
   nomodule?: boolean;
-  nonce?: string;
+  readonly blocking?: string;
+  readonly fetchPriority?: FetchPriority;
+  readonly fetchpriority?: FetchPriority;
+  readonly referrerPolicy?: string;
+  readonly referrerpolicy?: string;
 }
 
 interface StyleAttrs extends GlobalAttrs {
   type?: string;
   media?: string;
-  nonce?: string;
+  readonly blocking?: string;
 }
 
+/** `headers` is the HSX attribute here: the renderer sends it as hx-headers. */
 interface TableCellAttrs extends GlobalAttrs {
   colSpan?: number;
   colspan?: number;
   rowSpan?: number;
   rowspan?: number;
-  headers?: string;
+  readonly abbr?: string;
   scope?: "row" | "col" | "rowgroup" | "colgroup";
 }
+
+type EditAttrs = GlobalAttrs & {
+  readonly cite?: string;
+  readonly dateTime?: string;
+  readonly datetime?: string;
+};
 
 interface IframeAttrs extends GlobalAttrs {
   src?: string;
@@ -468,7 +593,7 @@ interface IframeAttrs extends GlobalAttrs {
   referrerpolicy?: string;
 }
 
-// Fallback for any unknown attributes
+/** Accepts any attribute, for elements that HSX cannot describe. */
 type ExtensibleAttrs = Record<string, unknown>;
 
 /** Attributes common to SVG elements. Uses ExtensibleAttrs as a base since SVG
@@ -525,42 +650,54 @@ export namespace JSX {
 
   /** Intrinsic HTML elements and their allowed attributes */
   export interface IntrinsicElements {
-    // Form elements with HSX support
-    form: FormAttrs & HsxAttrs & ExtensibleAttrs;
-    button: ButtonAttrs & HsxAttrs & ExtensibleAttrs;
+    /** A custom element, such as `<user-card>`, can have attributes of its own. */
+    [tag: `${string}-${string}`]: GlobalAttrs & ExtensibleAttrs;
+
+    // Form elements
+    form: FormAttrs;
+    button: ButtonAttrs;
     a:
       & AnchorAttrs
-      & HsxAttrs
       & {
         /** `boost` loads the page through HTMX. `link` turns an inherited boost off. Maps to hx-boost. */
         behavior?: "boost" | "link";
-      }
-      & ExtensibleAttrs;
+      };
 
-    // Div with HSX support (common HTMX target)
-    div: GlobalAttrs & HsxAttrs & ExtensibleAttrs;
-    span: GlobalAttrs & HsxAttrs & ExtensibleAttrs;
+    // Generic containers
+    div: GlobalAttrs;
+    span: GlobalAttrs;
 
     // Form inputs
-    input: InputAttrs & HsxAttrs & ExtensibleAttrs;
-    textarea: TextareaAttrs & HsxAttrs & ExtensibleAttrs;
-    select: SelectAttrs & HsxAttrs & ExtensibleAttrs;
-    option: OptionAttrs & ExtensibleAttrs;
+    input: InputAttrs;
+    textarea: TextareaAttrs;
+    select: SelectAttrs;
+    option: OptionAttrs;
     optgroup:
       & GlobalAttrs
-      & { label?: string; disabled?: boolean }
-      & ExtensibleAttrs;
-    label: LabelAttrs & ExtensibleAttrs;
+      & { readonly label?: string; readonly disabled?: boolean };
+    label: LabelAttrs;
     fieldset:
       & GlobalAttrs
-      & { disabled?: boolean; form?: string; name?: string }
-      & ExtensibleAttrs;
-    legend: GlobalAttrs & ExtensibleAttrs;
+      & {
+        readonly disabled?: boolean;
+        readonly form?: string;
+        readonly name?: string;
+      };
+    legend: GlobalAttrs;
 
     // Media
-    img: ImgAttrs & ExtensibleAttrs;
+    img: ImgAttrs;
+    map: GlobalAttrs & { readonly name?: string };
+    area: AnchorAttrs & {
+      readonly alt?: string;
+      readonly coords?: string;
+      readonly shape?: "circle" | "default" | "poly" | "rect";
+    };
     video: GlobalAttrs & {
       src?: string;
+      readonly crossOrigin?: "anonymous" | "use-credentials";
+      readonly crossorigin?: "anonymous" | "use-credentials";
+      readonly loading?: "lazy" | "eager";
       width?: number | string;
       height?: number | string;
       autoplay?: boolean;
@@ -571,128 +708,139 @@ export namespace JSX {
       preload?: "none" | "metadata" | "auto";
       playsInline?: boolean;
       playsinline?: boolean;
-    } & ExtensibleAttrs;
+    };
     audio: GlobalAttrs & {
       src?: string;
+      readonly crossOrigin?: "anonymous" | "use-credentials";
+      readonly crossorigin?: "anonymous" | "use-credentials";
+      readonly loading?: "lazy" | "eager";
       autoplay?: boolean;
       controls?: boolean;
       loop?: boolean;
       muted?: boolean;
       preload?: "none" | "metadata" | "auto";
-    } & ExtensibleAttrs;
+    };
     source: GlobalAttrs & {
       src?: string;
+      readonly width?: number | string;
+      readonly height?: number | string;
       type?: string;
       srcSet?: string;
       srcset?: string;
       sizes?: string;
       media?: string;
-    } & ExtensibleAttrs;
+    };
     track: GlobalAttrs & {
       src?: string;
       kind?: string;
       srclang?: string;
       label?: string;
       default?: boolean;
-    } & ExtensibleAttrs;
-    iframe: IframeAttrs & ExtensibleAttrs;
+    };
+    iframe: IframeAttrs;
 
     // Document metadata
-    html: GlobalAttrs & ExtensibleAttrs;
-    head: GlobalAttrs & ExtensibleAttrs;
-    title: GlobalAttrs & ExtensibleAttrs;
-    base: GlobalAttrs & { href?: string; target?: string } & ExtensibleAttrs;
-    link: LinkAttrs & ExtensibleAttrs;
-    meta: MetaAttrs & ExtensibleAttrs;
-    style: StyleAttrs & ExtensibleAttrs;
-    script: ScriptAttrs & ExtensibleAttrs;
-    noscript: GlobalAttrs & ExtensibleAttrs;
+    html: GlobalAttrs;
+    head: GlobalAttrs;
+    title: GlobalAttrs;
+    base: GlobalAttrs & { readonly href?: string; readonly target?: string };
+    link: LinkAttrs;
+    meta: MetaAttrs;
+    style: StyleAttrs;
+    script: ScriptAttrs;
+    noscript: GlobalAttrs;
 
     // Sections
-    body: GlobalAttrs & HsxAttrs & ExtensibleAttrs;
-    main: GlobalAttrs & HsxAttrs & ExtensibleAttrs;
-    header: GlobalAttrs & HsxAttrs & ExtensibleAttrs;
-    footer: GlobalAttrs & HsxAttrs & ExtensibleAttrs;
-    nav: GlobalAttrs & HsxAttrs & ExtensibleAttrs;
-    section: GlobalAttrs & HsxAttrs & ExtensibleAttrs;
-    article: GlobalAttrs & HsxAttrs & ExtensibleAttrs;
-    aside: GlobalAttrs & HsxAttrs & ExtensibleAttrs;
-    h1: GlobalAttrs & ExtensibleAttrs;
-    h2: GlobalAttrs & ExtensibleAttrs;
-    h3: GlobalAttrs & ExtensibleAttrs;
-    h4: GlobalAttrs & ExtensibleAttrs;
-    h5: GlobalAttrs & ExtensibleAttrs;
-    h6: GlobalAttrs & ExtensibleAttrs;
-    hgroup: GlobalAttrs & ExtensibleAttrs;
-    address: GlobalAttrs & ExtensibleAttrs;
+    body: GlobalAttrs;
+    main: GlobalAttrs;
+    header: GlobalAttrs;
+    footer: GlobalAttrs;
+    nav: GlobalAttrs;
+    section: GlobalAttrs;
+    article: GlobalAttrs;
+    aside: GlobalAttrs;
+    search: GlobalAttrs;
+    h1: GlobalAttrs;
+    h2: GlobalAttrs;
+    h3: GlobalAttrs;
+    h4: GlobalAttrs;
+    h5: GlobalAttrs;
+    h6: GlobalAttrs;
+    hgroup: GlobalAttrs;
+    address: GlobalAttrs;
 
     // Text content
-    p: GlobalAttrs & HsxAttrs & ExtensibleAttrs;
-    hr: GlobalAttrs & ExtensibleAttrs;
-    pre: GlobalAttrs & ExtensibleAttrs;
-    blockquote: GlobalAttrs & { cite?: string } & ExtensibleAttrs;
-    ol: GlobalAttrs & HsxAttrs & {
+    p: GlobalAttrs;
+    hr: GlobalAttrs;
+    pre: GlobalAttrs;
+    blockquote: GlobalAttrs & { readonly cite?: string };
+    ol: GlobalAttrs & {
       reversed?: boolean;
       start?: number;
       type?: "1" | "a" | "A" | "i" | "I";
-    } & ExtensibleAttrs;
-    ul: GlobalAttrs & HsxAttrs & ExtensibleAttrs;
-    li: GlobalAttrs & HsxAttrs & { value?: number } & ExtensibleAttrs;
-    dl: GlobalAttrs & ExtensibleAttrs;
-    dt: GlobalAttrs & ExtensibleAttrs;
-    dd: GlobalAttrs & ExtensibleAttrs;
-    figure: GlobalAttrs & ExtensibleAttrs;
-    figcaption: GlobalAttrs & ExtensibleAttrs;
+    };
+    ul: GlobalAttrs;
+    li: GlobalAttrs & { readonly value?: number };
+    dl: GlobalAttrs;
+    dt: GlobalAttrs;
+    dd: GlobalAttrs;
+    figure: GlobalAttrs;
+    figcaption: GlobalAttrs;
 
     // Inline text
-    em: GlobalAttrs & ExtensibleAttrs;
-    strong: GlobalAttrs & ExtensibleAttrs;
-    small: GlobalAttrs & ExtensibleAttrs;
-    s: GlobalAttrs & ExtensibleAttrs;
-    cite: GlobalAttrs & ExtensibleAttrs;
-    q: GlobalAttrs & { cite?: string } & ExtensibleAttrs;
-    dfn: GlobalAttrs & ExtensibleAttrs;
-    abbr: GlobalAttrs & ExtensibleAttrs;
-    code: GlobalAttrs & ExtensibleAttrs;
-    var: GlobalAttrs & ExtensibleAttrs;
-    samp: GlobalAttrs & ExtensibleAttrs;
-    kbd: GlobalAttrs & ExtensibleAttrs;
-    sub: GlobalAttrs & ExtensibleAttrs;
-    sup: GlobalAttrs & ExtensibleAttrs;
-    i: GlobalAttrs & ExtensibleAttrs;
-    b: GlobalAttrs & ExtensibleAttrs;
-    u: GlobalAttrs & ExtensibleAttrs;
-    mark: GlobalAttrs & ExtensibleAttrs;
-    ruby: GlobalAttrs & ExtensibleAttrs;
-    rt: GlobalAttrs & ExtensibleAttrs;
-    rp: GlobalAttrs & ExtensibleAttrs;
-    bdi: GlobalAttrs & ExtensibleAttrs;
-    bdo: GlobalAttrs & ExtensibleAttrs;
-    br: GlobalAttrs & ExtensibleAttrs;
-    wbr: GlobalAttrs & ExtensibleAttrs;
+    em: GlobalAttrs;
+    strong: GlobalAttrs;
+    small: GlobalAttrs;
+    s: GlobalAttrs;
+    cite: GlobalAttrs;
+    q: GlobalAttrs & { readonly cite?: string };
+    del: EditAttrs;
+    ins: EditAttrs;
+    dfn: GlobalAttrs;
+    abbr: GlobalAttrs;
+    code: GlobalAttrs;
+    var: GlobalAttrs;
+    samp: GlobalAttrs;
+    kbd: GlobalAttrs;
+    sub: GlobalAttrs;
+    sup: GlobalAttrs;
+    i: GlobalAttrs;
+    b: GlobalAttrs;
+    u: GlobalAttrs;
+    mark: GlobalAttrs;
+    ruby: GlobalAttrs;
+    rt: GlobalAttrs;
+    rp: GlobalAttrs;
+    bdi: GlobalAttrs;
+    bdo: GlobalAttrs;
+    br: GlobalAttrs;
+    wbr: GlobalAttrs;
     time:
       & GlobalAttrs
-      & { dateTime?: string; datetime?: string }
-      & ExtensibleAttrs;
-    data: GlobalAttrs & { value?: string } & ExtensibleAttrs;
+      & { readonly dateTime?: string; readonly datetime?: string };
+    data: GlobalAttrs & { readonly value?: string };
 
     // Tables
-    table: GlobalAttrs & HsxAttrs & ExtensibleAttrs;
-    caption: GlobalAttrs & ExtensibleAttrs;
-    thead: GlobalAttrs & HsxAttrs & ExtensibleAttrs;
-    tbody: GlobalAttrs & HsxAttrs & ExtensibleAttrs;
-    tfoot: GlobalAttrs & HsxAttrs & ExtensibleAttrs;
-    tr: GlobalAttrs & HsxAttrs & ExtensibleAttrs;
-    th: TableCellAttrs & HsxAttrs & ExtensibleAttrs;
-    td: TableCellAttrs & HsxAttrs & ExtensibleAttrs;
-    col: GlobalAttrs & { span?: number } & ExtensibleAttrs;
-    colgroup: GlobalAttrs & { span?: number } & ExtensibleAttrs;
+    table: GlobalAttrs;
+    caption: GlobalAttrs;
+    thead: GlobalAttrs;
+    tbody: GlobalAttrs;
+    tfoot: GlobalAttrs;
+    tr: GlobalAttrs;
+    th: TableCellAttrs;
+    td: TableCellAttrs;
+    col: GlobalAttrs & { readonly span?: number };
+    colgroup: GlobalAttrs & { readonly span?: number };
 
     // Interactive
-    details: GlobalAttrs & HsxAttrs & { open?: boolean } & ExtensibleAttrs;
-    summary: GlobalAttrs & ExtensibleAttrs;
-    dialog: GlobalAttrs & { open?: boolean } & ExtensibleAttrs;
-    menu: GlobalAttrs & ExtensibleAttrs;
+    details: GlobalAttrs & { readonly name?: string; readonly open?: boolean };
+    summary: GlobalAttrs;
+    dialog: GlobalAttrs & {
+      readonly open?: boolean;
+      readonly closedBy?: "any" | "closerequest" | "none";
+      readonly closedby?: "any" | "closerequest" | "none";
+    };
+    menu: GlobalAttrs;
 
     // Embedded content
     object: GlobalAttrs & {
@@ -702,19 +850,18 @@ export namespace JSX {
       width?: number | string;
       height?: number | string;
       form?: string;
-    } & ExtensibleAttrs;
+    };
     embed: GlobalAttrs & {
       src?: string;
       type?: string;
       width?: number | string;
       height?: number | string;
-    } & ExtensibleAttrs;
-    param: GlobalAttrs & { name?: string; value?: string } & ExtensibleAttrs;
-    picture: GlobalAttrs & ExtensibleAttrs;
+    };
+    param: GlobalAttrs & { readonly name?: string; readonly value?: string };
+    picture: GlobalAttrs;
     canvas:
       & GlobalAttrs
-      & { width?: number | string; height?: number | string }
-      & ExtensibleAttrs;
+      & { readonly width?: number | string; readonly height?: number | string };
     svg: SvgAttrs;
 
     // SVG elements
@@ -749,8 +896,18 @@ export namespace JSX {
     foreignObject: SvgAttrs;
 
     // Template
-    template: GlobalAttrs & ExtensibleAttrs;
-    slot: GlobalAttrs & { name?: string } & ExtensibleAttrs;
+    template:
+      & GlobalAttrs
+      & { readonly htmlFor?: string; readonly for?: string }
+      & EitherCase<{
+        readonly shadowRootMode?: "open" | "closed";
+        readonly shadowRootClonable?: boolean;
+        readonly shadowRootCustomElementRegistry?: boolean;
+        readonly shadowRootDelegatesFocus?: boolean;
+        readonly shadowRootSerializable?: boolean;
+        readonly shadowRootSlotAssignment?: "named" | "manual";
+      }>;
+    slot: GlobalAttrs & { readonly name?: string };
 
     // Output
     output: GlobalAttrs & {
@@ -758,8 +915,8 @@ export namespace JSX {
       for?: string;
       form?: string;
       name?: string;
-    } & ExtensibleAttrs;
-    progress: GlobalAttrs & { value?: number; max?: number } & ExtensibleAttrs;
+    };
+    progress: GlobalAttrs & { readonly value?: number; readonly max?: number };
     meter: GlobalAttrs & {
       value?: number;
       min?: number;
@@ -767,7 +924,7 @@ export namespace JSX {
       low?: number;
       high?: number;
       optimum?: number;
-    } & ExtensibleAttrs;
+    };
   }
 }
 

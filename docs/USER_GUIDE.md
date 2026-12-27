@@ -136,8 +136,38 @@ The browser sees:
 </button>
 ```
 
-HSX attributes work on every element except `<base>`. TypeScript checks their
-values, but it accepts an unknown name, so a misspelled name gives no error.
+HSX attributes work on every element except `<base>`. TypeScript checks the
+names and the values, so `tagret={ids.list}` is an error.
+
+### Attribute types
+
+The types contain the attributes of the HTML standard, in lowercase and in
+camelCase: `readonly` and `readOnly` are the same. These rules apply to other
+names:
+
+- A name with a hyphen, such as `data-id`, `aria-busy`, or `x-show`, is always
+  permitted.
+- For a name without a hyphen that is not in the standard, use a spread object:
+  `<div {...{ _: "on click toggle .open" }}>`.
+- SVG elements and custom elements permit each name, and check the HSX
+  attributes.
+
+An attribute with the values `"true"` and `"false"`, such as `draggable` or
+`spellcheck`, does not accept a boolean. HSX leaves out an attribute that is
+`false`, and that has a different meaning.
+
+A custom element such as `<user-card>` needs no declaration. To check its own
+attributes, declare them:
+
+```ts
+declare module "@srdjan/hsx/jsx-runtime" {
+  namespace JSX {
+    interface IntrinsicElements {
+      "user-card": { name: string; children?: unknown };
+    }
+  }
+}
+```
 
 ### Attribute table
 
@@ -1339,6 +1369,13 @@ first render, set `injectBus: true` on the page.
 
 **An error response does not appear** - `hsxPage` stops HTMX from showing `4xx`
 and `5xx` responses. See [Response status](#response-status).
+
+**"Property '...' does not exist on type 'GlobalAttrs'"** - The name is
+misspelled, or it is not in the HTML standard. See
+[Attribute types](#attribute-types).
+
+**"Property '"user-card"' ... is not assignable to ... index type"** - Delete
+your `Record<string, unknown>` declaration of a custom element. HSX has one now.
 
 **"Property 'get' does not exist on type..."** - Set `jsx` and `jsxImportSource`
 in `deno.json`. See [Install](#install).

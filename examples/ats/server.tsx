@@ -7,15 +7,6 @@
  * HTMX handles all interactivity - polling, form submission, panel loading.
  */
 
-// JSX type augmentation for the custom element tag
-declare module "hsx/jsx-runtime" {
-  namespace JSX {
-    interface IntrinsicElements {
-      "hsx-bgcheck": Record<string, unknown>;
-    }
-  }
-}
-
 import { hsxComponent, hsxPage, id, serveComponents } from "@srdjan/hsx";
 import { serveAssets } from "@srdjan/hsx/assets";
 import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";

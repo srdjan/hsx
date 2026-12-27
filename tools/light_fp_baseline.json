@@ -195,7 +195,7 @@
     "light-fp/operator-forms": 2,
     "light-fp/prefer-type-for-data": 17,
     "light-fp/pure-module": 2,
-    "light-fp/readonly-data": 247,
+    "light-fp/readonly-data": 228,
     "light-fp/record-forms": 3,
     "light-fp/type-forms": 4
   },
