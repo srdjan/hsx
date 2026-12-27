@@ -39,7 +39,13 @@ export {
   serveComponents,
 } from "./hsx-component.ts";
 export { limitBody } from "./request-body.ts";
-export { type HsxPage, hsxPage, type HsxPageOptions } from "./hsx-page.ts";
+export {
+  type HsxPage,
+  hsxPage,
+  type HsxPageOptions,
+  type HsxPageRenderOptions,
+  type ParameterizedHsxPage,
+} from "./hsx-page.ts";
 
 // Client event bus configuration
 export { HsxBus, type HsxBusProps } from "./bus.ts";

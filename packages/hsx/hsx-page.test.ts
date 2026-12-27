@@ -675,3 +675,118 @@ Deno.test("hsxPage enforces explicit policy for every intrinsic tag in JSX.Intri
   );
   assertEquals(counts, { semantic: 37, page: 9, free: 84, denied: 12 });
 });
+
+Deno.test("zero-arg hsxPage.render forwards status and custom headers", async () => {
+  const page = hsxPage(() => validPage(jsx("p", { children: "Missing" })), {
+    injectHtmx: false,
+    injectHtmxConfig: false,
+  });
+
+  const response = page.render({
+    status: 404,
+    headers: {
+      "content-security-policy": "default-src 'self'",
+      "cache-control": "no-store",
+    },
+  });
+
+  assertEquals(response.status, 404);
+  assertEquals(
+    response.headers.get("content-type"),
+    "text/html; charset=utf-8",
+  );
+  assertEquals(
+    response.headers.get("content-security-policy"),
+    "default-src 'self'",
+  );
+  assertEquals(response.headers.get("cache-control"), "no-store");
+  const body = await response.text();
+  assertEquals(body.startsWith("<!DOCTYPE html><html>"), true);
+  assertStringIncludes(body, "<p>Missing</p>");
+});
+
+Deno.test("parameterized hsxPage renders typed props and forwards response options", async () => {
+  interface LayoutProps {
+    readonly title: string;
+    readonly children?: Renderable;
+  }
+
+  const Layout = hsxPage<LayoutProps>(
+    (props) =>
+      jsx("html", {
+        children: [
+          jsx("head", { children: jsx("title", { children: props.title }) }),
+          jsx("body", { children: props.children }),
+        ],
+      }),
+    { injectHtmx: false, injectHtmxConfig: false },
+  );
+
+  const response = Layout.render(
+    { title: "Admin", children: jsx("main", { children: "Dashboard" }) },
+    { status: 201, headers: { "x-frame-options": "DENY" } },
+  );
+
+  assertEquals(response.status, 201);
+  assertEquals(response.headers.get("x-frame-options"), "DENY");
+  const html = await response.text();
+  assertEquals(html.startsWith("<!DOCTYPE html><html>"), true);
+  assertStringIncludes(html, "<title>Admin</title>");
+  assertStringIncludes(html, "<main>Dashboard</main>");
+
+  const fromComponent = renderHtml(
+    Layout.Component({
+      title: "Inline",
+      children: jsx("p", { children: "Hello" }),
+    }),
+  );
+  assertEquals(fromComponent.startsWith("<!DOCTYPE html><html>"), true);
+  assertStringIncludes(fromComponent, "<title>Inline</title>");
+  assertStringIncludes(fromComponent, "<p>Hello</p>");
+});
+
+Deno.test("parameterized hsxPage props named status are not confused with response options", async () => {
+  const StatusPage = hsxPage(
+    (props: { readonly status: string }) =>
+      validPage(jsx("p", { children: props.status })),
+    { injectHtmx: false, injectHtmxConfig: false },
+  );
+
+  const response = StatusPage.render({ status: "healthy" });
+  assertEquals(response.status, 200);
+  assertStringIncludes(await response.text(), "<p>healthy</p>");
+});
+
+Deno.test("parameterized hsxPage re-validates dynamic children unless validateOnce is true", () => {
+  const Layout = hsxPage((props: { readonly children?: Renderable }) =>
+    validPage(props.children)
+  );
+
+  assertEquals(
+    Layout.render({ children: jsx("p", { children: "ok" }) }).status,
+    200,
+  );
+  assertThrows(
+    () =>
+      Layout.render({
+        children: jsx("section", { style: "color:red", children: "bad" }),
+      }),
+    Error,
+    "cannot have inline style",
+  );
+
+  const OnceLayout = hsxPage(
+    (props: { readonly children?: Renderable }) => validPage(props.children),
+    { validateOnce: true },
+  );
+  assertEquals(
+    OnceLayout.render({ children: jsx("p", { children: "ok" }) }).status,
+    200,
+  );
+  assertEquals(
+    OnceLayout.render({
+      children: jsx("section", { style: "color:red", children: "skipped" }),
+    }).status,
+    200,
+  );
+});

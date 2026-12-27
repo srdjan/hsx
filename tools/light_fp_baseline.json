@@ -148,18 +148,6 @@
     "light-fp/statement-forms": 1,
     "light-fp/type-forms": 8
   },
-  "packages/hsx/hsx-page.ts": {
-    "light-fp/ambient-names": 9,
-    "light-fp/declaration-forms": 1,
-    "light-fp/function-forms": 1,
-    "light-fp/no-throw": 7,
-    "light-fp/operator-forms": 11,
-    "light-fp/prefer-type-for-data": 2,
-    "light-fp/pure-module": 3,
-    "light-fp/readonly-data": 5,
-    "light-fp/record-forms": 4,
-    "light-fp/type-forms": 4
-  },
   "packages/hsx/hsx-types.ts": {
     "light-fp/ambient-names": 5,
     "light-fp/function-forms": 1,

@@ -1,3 +1,4 @@
+import { assertEquals, assertStringIncludes } from "@std/assert";
 import {
   emitProps,
   event,
@@ -6,6 +7,9 @@ import {
   idName,
   route,
 } from "./hsx-types.ts";
+import { hsxPage } from "./hsx-page.ts";
+import { renderHtml } from "./render.ts";
+import type { Renderable } from "./jsx-runtime.ts";
 
 function assertJsxRouteTypes(): void {
   const detail = route("/items/:id");
@@ -78,3 +82,64 @@ function assertTypedBusAndIdHelpers(): void {
 }
 
 void assertTypedBusAndIdHelpers;
+
+function assertParameterizedHsxPageTypes(): void {
+  interface ShellProps {
+    readonly title: string;
+    readonly children?: Renderable;
+  }
+
+  const Shell = hsxPage<ShellProps>((props) => (
+    <html>
+      <head>
+        <title>{props.title}</title>
+      </head>
+      <body>{props.children}</body>
+    </html>
+  ));
+
+  void (
+    <Shell.Component title="Admin">
+      <main>Ready</main>
+    </Shell.Component>
+  );
+  void Shell.render({ title: "Admin", children: <main>Ready</main> });
+  void Shell.render(
+    { title: "Admin", children: <main>Ready</main> },
+    { status: 200, headers: { "x-frame-options": "DENY" } },
+  );
+  // @ts-expect-error title is required on ShellProps
+  void <Shell.Component />;
+  // @ts-expect-error props are required when rendering a parameterized page
+  void Shell.render();
+}
+
+void assertParameterizedHsxPageTypes;
+
+Deno.test("parameterized hsxPage.Component renders in JSX with typed props", () => {
+  interface ShellProps {
+    readonly title: string;
+    readonly children?: Renderable;
+  }
+
+  const Shell = hsxPage<ShellProps>(
+    (props) => (
+      <html>
+        <head>
+          <title>{props.title}</title>
+        </head>
+        <body>{props.children}</body>
+      </html>
+    ),
+    { injectHtmx: false, injectHtmxConfig: false },
+  );
+
+  const html = renderHtml(
+    <Shell.Component title="Admin">
+      <main>Ready</main>
+    </Shell.Component>,
+  );
+  assertEquals(html.startsWith("<!DOCTYPE html><html>"), true);
+  assertStringIncludes(html, "<title>Admin</title>");
+  assertStringIncludes(html, "<main>Ready</main>");
+});
