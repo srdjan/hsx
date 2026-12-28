@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
 import { formFields } from "./components.ts";
-import { renderHtml } from "./mod.ts";
+import { renderHtml, route } from "./mod.ts";
 
 const task = formFields({
   text: { required: true, description: "The task to add." },
@@ -8,11 +8,63 @@ const task = formFields({
   note: {},
 });
 
-function checkFieldOptions(): void {
+function checkFieldOptions(
+  filters: { text: string } | { text: string; staet: "open" },
+  optional: { text: string } | { text: string; constructor: number },
+): void {
   // @ts-expect-error A typo must not silently make the field optional.
   formFields({ text: { description: "The task to add.", require: true } });
+
+  const list = route("/tasks").bind();
+  // @ts-expect-error The query requires text.
+  task.link(list, { state: "open" });
+  // @ts-expect-error The state must be a declared choice.
+  task.link(list, { text: "Plan", state: "pending" });
+  const typo = { text: "Plan", staet: "open" };
+  // @ts-expect-error Even a variable must use only declared names.
+  task.link(list, typo);
+  // @ts-expect-error A misspelled field in one branch must not disappear.
+  task.link(list, filters);
+  const fields = formFields({ text: { required: true }, constructor: {} });
+  // @ts-expect-error A supplied optional field must still be text.
+  fields.link(list, optional);
+  // @ts-expect-error A raw URL has no bound route identity.
+  task.link("/tasks", { text: "Plan" });
 }
 void checkFieldOptions;
+
+Deno.test("field links encode the declared query once for both anchor URLs", () => {
+  const base = route("/teams/:team/tasks").bind({ team: "A/B" });
+  const link = task.link(base, { note: "", state: "open", text: "é +&" });
+  const template: "/teams/:team/tasks" = link.template;
+  assertEquals(template, "/teams/:team/tasks");
+  assertEquals(link.query, "text=%C3%A9+%2B%26&state=open&note=");
+  assertEquals(
+    renderHtml(<a get={link}>Tasks</a>),
+    '<a hx-get="/teams/A%2FB/tasks?text=%C3%A9+%2B%26&amp;state=open&amp;note=" href="/teams/A%2FB/tasks?text=%C3%A9+%2B%26&amp;state=open&amp;note=">Tasks</a>',
+  );
+  assertEquals(base.path, "/teams/A%2FB/tasks");
+});
+
+Deno.test("field links replace the query and leave the fragment intact", () => {
+  const fields = formFields({ q: {}, constructor: {} });
+  const base = route("/list?old=1#view?x#tab").bind();
+  assertEquals(
+    fields.link(base, { q: "today" }).path,
+    "/list?q=today#view?x#tab",
+  );
+  const cleared = fields.link(base, { q: undefined });
+  assertEquals(cleared.path, "/list#view?x#tab");
+  assertEquals(cleared.query, "");
+  assertEquals(
+    fields.link(route("/list#view?x").bind(), {}).path,
+    "/list#view?x",
+  );
+  assertEquals(
+    fields.link(route("#results").bind(), { q: "C++" }).path,
+    "?q=C%2B%2B#results",
+  );
+});
 
 Deno.test("formFields renders native attributes without tool metadata", () => {
   assertEquals(

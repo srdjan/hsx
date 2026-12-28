@@ -4,6 +4,7 @@
  * "timeout", load older or newer rows, and open a trace span waterfall.
  */
 import {
+  formFields,
   hsxComponent,
   HsxHttpError,
   hsxPage,
@@ -106,11 +107,20 @@ const watchArrivals = (wake: () => void): () => void => {
   };
 };
 
+const { attrs, link } = formFields({
+  q: {},
+  service: { choices: SERVICES },
+  errors: { choices: ["1"] },
+  trace: {},
+  after: {},
+});
+
+// Accept the first value and the native checkbox value "on" in incoming URLs.
 const parseFilter = (p: URLSearchParams) => {
-  const q = (p.get("q") ?? "").trim();
-  const raw = p.get("service") ?? "";
+  const q = (p.get(attrs.q.name) ?? "").trim();
+  const raw = p.get(attrs.service.name) ?? "";
   const service = raw === "" ? "" : SERVICES.find((s) => s === raw);
-  const err = p.get("errors") ?? "";
+  const err = p.get(attrs.errors.name) ?? "";
   if (q.length > 80) return fail("Search text is too long");
   if (service === undefined) return fail("Unknown service");
   if (!["", "1", "on"].includes(err)) return fail("Invalid error flag");
@@ -130,14 +140,11 @@ const filterTraces = (rows: readonly Trace[], f: Filter): readonly Trace[] => {
   );
 };
 
-const hrefFor = (base: string, f: Filter, extra?: Record<string, string>) => {
-  const p = new URLSearchParams();
-  if (f.q) p.set("q", f.q);
-  if (f.service) p.set("service", f.service);
-  if (f.errors) p.set("errors", "1");
-  for (const [k, v] of Object.entries(extra ?? {})) if (v) p.set(k, v);
-  return p.size === 0 ? base : `${base}?${p}`;
-};
+const params = (f: Filter) => ({
+  q: f.q || undefined,
+  service: f.service || undefined,
+  errors: f.errors ? "1" : undefined,
+} as const);
 
 const countLabel = (n: number): string =>
   `${n.toLocaleString("en-US")} matching ${n === 1 ? "trace" : "traces"}`;
@@ -145,12 +152,13 @@ const countLabel = (n: number): string =>
 const resultsId = id("results");
 const rowsId = id("rows");
 const dialogId = id("trace-dialog");
-const tracesRoute = route("/traces");
+const home = route("/").bind();
+const traces = route("/traces").bind();
 const newerRoute = route("/traces/newer/:since/:filter");
 
 const newerRegion = (since: number, f: Filter) => ({
   target: id("newer"),
-  href: newerRoute.bind({ since, filter: hrefFor("/", f).slice(2) || "_" }),
+  href: newerRoute.bind({ since, filter: link(home, params(f)).query || "_" }),
   source: watch(watchArrivals, () => {
     const added = store.slice(0, Math.max(0, newestSeq - since));
     return Promise.resolve(ok(filterTraces(added, f).length));
@@ -159,7 +167,7 @@ const newerRegion = (since: number, f: Filter) => ({
     n === 0 ? null : (
       <div class="callout" data-tone="info" data-page-head>
         <p>{n} newer {n === 1 ? "trace" : "traces"}</p>
-        <button type="button" get={hrefFor("/traces", f)} target={resultsId}>
+        <button type="button" get={link(traces, params(f))} target={resultsId}>
           Load newer traces
         </button>
       </div>
@@ -209,7 +217,7 @@ const renderRow = (t: Trace, f: Filter) => (
         commandFor={dialogId}
         command="show-modal"
         get={TraceDetail.bind({ traceId: t.id })}
-        pushUrl={hrefFor("/", f, { trace: t.id })}
+        pushUrl={link(home, { ...params(f), trace: t.id }).path}
       >
         {t.id}
       </button>
@@ -238,7 +246,7 @@ const ResultsView = (
       <button
         id="more"
         type="button"
-        get={hrefFor("/traces", filter, { after: next })}
+        get={link(traces, { ...params(filter), after: next })}
         trigger="revealed, click"
         target={rowsId}
         swap="beforeend"
@@ -356,17 +364,17 @@ const Page = hsxPage((
             role="search"
             class="card"
             data-page-filters
-            get={tracesRoute.bind()}
+            get={traces}
             target={resultsId}
             sync="this:replace"
             trigger="input, submit"
           >
             <label>
-              Search<input type="search" name="q" value={f.q} />
+              Search<input type="search" {...attrs.q} value={f.q} />
             </label>
             <label>
               Service
-              <select name="service">
+              <select {...attrs.service}>
                 {["", ...SERVICES].map((s) => (
                   <option key={s} value={s} selected={f.service === s}>
                     {s || "All services"}
@@ -375,7 +383,7 @@ const Page = hsxPage((
               </select>
             </label>
             <label data-page-check>
-              <input type="checkbox" name="errors" checked={f.errors} />
+              <input type="checkbox" {...attrs.errors} checked={f.errors} />
               Errors only
             </label>
           </form>
@@ -394,7 +402,7 @@ const Page = hsxPage((
             closedBy="any"
             aria-labelledby="trace-title"
             data-page-dialog
-            get={tracesRoute.bind()}
+            get={traces}
             include={id("filter-form")}
             trigger="close"
             sync="this:drop"
@@ -413,19 +421,21 @@ const bad = (msg: string, status = 400) => new Response(msg, { status });
 export const handler = (req: Request): Response | Promise<Response> => {
   const { pathname, searchParams } = new URL(req.url);
   if (pathname === "/favicon.ico") return new Response(null, { status: 204 });
-  if ((pathname === "/" || pathname === "/traces") && req.method === "GET") {
+  if (
+    (pathname === home.path || pathname === traces.path) && req.method === "GET"
+  ) {
     const fRes = parseFilter(searchParams);
     if (!fRes.ok) return bad(fRes.error);
-    if (pathname === "/") {
-      const raw = searchParams.get("trace") ?? "";
+    if (pathname === home.path) {
+      const raw = searchParams.get(attrs.trace.name) ?? "";
       const open = raw ? findTrace(raw) ?? null : null;
       return raw && !open
         ? bad("Not found", 404)
         : Page.render({ f: fRes.value, open });
     }
-    const after = searchParams.get("after") ?? "";
+    const after = searchParams.get(attrs.after.name) ?? "";
     if (after && !/^tr-\d{5}$/.test(after)) return bad("Invalid cursor");
-    const clean = hrefFor("/", fRes.value);
+    const clean = link(home, params(fRes.value)).path;
     if (req.headers.get("hx-source") === "dialog#trace-dialog") {
       return new Response("", { headers: { "hx-replace-url": clean } });
     }

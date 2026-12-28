@@ -539,6 +539,58 @@ application must still authorize each call. See
 [Agent-operable apps](#agent-operable-apps) and the
 [Todos Copilot example](../examples/todos-copilot/).
 
+### Build a filtered link
+
+Use `fields.link()` to format typed values from your application. In the GET
+handler, use `fields.parse()` to validate the query that the browser sends.
+
+```tsx
+import { formFields, hsxComponent, id, renderHtml } from "@srdjan/hsx";
+
+const fields = formFields({
+  q: { required: true },
+  state: { choices: ["open", "closed"] },
+});
+const Issues = hsxComponent("/teams/:team/issues", {
+  methods: ["GET"],
+  handler: (req, { team }) => ({
+    team,
+    filters: fields.parse(new URL(req.url).searchParams),
+  }),
+  status: ({ filters }) => filters.ok ? 200 : 400,
+  render: ({ team, filters }) =>
+    filters.ok
+      ? <p>{team} / {filters.value.state ?? "all"} / {filters.value.q}</p>
+      : <p role="alert">Check the {filters.error.field} filter.</p>,
+});
+
+const link = fields.link(Issues.bind({ team: "tools" }), {
+  q: "C++ guide",
+  state: "open",
+});
+const page = (
+  <section>
+    <a
+      get={link}
+      target={id("results")}
+      statusSwap={{ "400": "swap:innerHTML" }}
+    >
+      Open issues for the C++ guide
+    </a>
+    <div id="results" aria-live="polite" />
+  </section>
+);
+console.log(renderHtml(page));
+```
+
+`link.query` is `q=C%2B%2B+guide&state=open`. HSX uses `link.path` for both
+`hx-get` and the native `href`, so the link also works without HTMX. The link
+keeps the route template for HSX Lens. You still register only `Issues`.
+
+`link()` replaces the entire query and preserves the fragment. It writes the
+fields in declaration order, skips absent or `undefined` values, and keeps an
+empty string as `name=`.
+
 ### Serve the components
 
 `serveComponents()` sends a request to the component that matches its path and

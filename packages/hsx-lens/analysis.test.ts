@@ -1,6 +1,6 @@
 // @light-fp adapter -- unit tests
 import { assertEquals } from "@std/assert";
-import { event, hsxComponent } from "@srdjan/hsx";
+import { event, formFields, hsxComponent } from "@srdjan/hsx";
 import { jsx } from "hsx/jsx-runtime";
 import {
   createHsxManifest,
@@ -71,6 +71,43 @@ Deno.test("findShadowedBindings detects both conflicting binding directions with
     url: "/items/new",
     intendedRoute: "/items/:id",
     winningRoute: "/items/new",
+  }]);
+});
+
+Deno.test("findShadowedBindings identifies the intended route of a filtered link", () => {
+  const Tab = hsxComponent("/org/:org/:tab", {
+    methods: ["GET"],
+    handler: () => null,
+    render: () => null,
+  });
+  const Search = hsxComponent("/org/:org/search", {
+    methods: ["GET"],
+    handler: () => null,
+    render: () => null,
+  });
+  const components = [Tab, Search];
+  const filters = formFields({ q: {}, sort: {} });
+  const get = filters.link(Search.bind({ org: "a+b" }), {
+    q: "A+B",
+    sort: "early",
+  });
+  const manifest = createHsxManifest({
+    appName: "Teams",
+    components,
+    pages: [{
+      name: "Home",
+      path: "/",
+      render: () => jsx("a", { get, children: "Search" }),
+    }],
+  });
+  assertEquals(findShadowedBindings(manifest, components), [{
+    page: "Home",
+    pagePath: "/",
+    elementPath: "a",
+    method: "GET",
+    url: "/org/a%2Bb/search?q=A%2BB&sort=early",
+    intendedRoute: "/org/:org/search",
+    winningRoute: "/org/:org/:tab",
   }]);
 });
 

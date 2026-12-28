@@ -5,6 +5,7 @@
  */
 
 import type { AgentInputSchema } from "./hsx-component.ts";
+import type { BoundRoute } from "./hsx-types.ts";
 import { fail, ok, type Result } from "./result.ts";
 
 /** A text field, optionally restricted to a set of literal values. */
@@ -49,12 +50,38 @@ export type FormFields<F extends Record<string, FormField>> =
     readonly parse: (
       data: FormData | URLSearchParams,
     ) => Result<FormValues<F>, FormFieldError>;
+    /** Replace the query on a bound route. Keep its template and fragment. */
+    readonly link: <
+      Path extends string,
+      const V extends object,
+    >(
+      bound: BoundRoute<Path>,
+      values:
+        & V
+        & {
+          // An omitted optional name such as "constructor" can be inherited.
+          [
+            K in keyof FormValues<F> as K extends keyof typeof Object.prototype
+              ? F[K] extends { readonly required: true } ? K : never
+              : K
+          ]: FormValues<F>[K];
+        }
+        // Reject invalid names and values in every branch of a union.
+        & Record<
+          V extends unknown ? {
+              [K in keyof V]-?: V[K] extends FormValues<F>[K & keyof F] ? never
+                : K;
+            }[keyof V]
+            : never,
+          never
+        >,
+    ) => BoundRoute<Path> & { readonly query: string };
   };
 
 export function buildFields(
   definition: Record<string, FormField>,
   createValues: () => Record<string, string>,
-): FormFields<Record<string, FormField>> {
+): Omit<FormFields<Record<string, FormField>>, "link"> {
   const names = Object.keys(definition);
   const required = names.filter((name) => definition[name].required);
   const attrs = Object.fromEntries(

@@ -25,6 +25,7 @@
  */
 
 import { buildFields, type FormField, type FormFields } from "./fields.ts";
+import type { BoundRoute } from "./hsx-types.ts";
 
 // HSX Component and Page
 export {
@@ -80,5 +81,22 @@ export function formFields(
   definition: Record<string, FormField>,
 ): FormFields<Record<string, FormField>> {
   // An omitted field such as "constructor" must read as undefined.
-  return buildFields(definition, () => Object.create(null));
+  const fields = buildFields(definition, () => Object.create(null));
+  const names = Object.keys(fields.attrs);
+  const link = <Path extends string>(
+    bound: BoundRoute<Path>,
+    values: Readonly<Record<string, string | undefined>>,
+  ) => {
+    const params = new URLSearchParams();
+    for (const name of names) {
+      const value = Object.hasOwn(values, name) ? values[name] : undefined;
+      if (value !== undefined) params.set(name, value);
+    }
+    const query = params.toString();
+    const hash = bound.path.indexOf("#");
+    const path = bound.path.split(/[?#]/, 1)[0] + (query ? `?${query}` : "") +
+      (hash < 0 ? "" : bound.path.slice(hash));
+    return { ...bound, path, query };
+  };
+  return { ...fields, link };
 }
