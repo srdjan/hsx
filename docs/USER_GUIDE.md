@@ -741,6 +741,23 @@ stops this. `read` returns the complete current state. When changes arrive
 faster than a client reads them, the client gets only the newest state. For an
 ordered log, such as chat messages, use `renderSSE()`.
 
+**Deno KV.** `kv.watch()` sends the current state first, so with `watch()` each
+connection reads the data twice. Write the source as a loop:
+
+```tsx
+source: async function* (signal) {
+  const changes = kv.watch([["scores-changed"]])
+    .pipeThrough(new TransformStream(), { signal });
+  for await (const _ of changes) yield ok(await readScores());
+},
+```
+
+`kv.watch()` accepts exact keys, not a prefix. Write one key, such as
+`["scores-changed"]`, in the same atomic operation as the data.
+
+**Cost.** Each open window reads the data again after each change. Measure this
+before you make a slow or paid read live for many people.
+
 **Failures.** Return `fail()` for a failure that you expect. If the source
 throws, `failed` gets the tag `unavailable`, and the cause goes to the option
 `reportError`, or to `console.error`.
