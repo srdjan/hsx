@@ -89,6 +89,7 @@
     "example:inline-edit": "deno run --allow-net examples/inline-edit/server.tsx",
     "example:file-upload": "deno run --allow-net examples/file-upload/server.tsx",
     "example:votes": "deno run --allow-net examples/votes/server.tsx",
+    "example:board": "deno run --allow-net examples/board/server.tsx",
     "example:build-log": "deno run --allow-net examples/build-log/server.tsx",
     "example:generative-ui": "deno run --allow-net examples/generative-ui/server.tsx",
     "example:lens": "deno run --allow-net examples/lens/server.tsx"

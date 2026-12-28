@@ -26,6 +26,7 @@ your browser does not find that address, run one example alone with
 | `live-region`     | One region that stays current in each open window             |
 | `copy-desk`       | Two editors merge changes and resolve conflicts by field      |
 | `votes`           | Live results that all windows with one question share         |
+| `board`           | A board for two people: typed text stays, and saves conflict  |
 | `build-log`       | A log that arrives line by line, and then ends                |
 | `page-stream`     | A page that shows at once, and gets its slow parts later      |
 | `tabs-modal`      | Tabs and a modal dialog from server fragments                 |

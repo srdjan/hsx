@@ -2,6 +2,7 @@
 /** All examples, in the order of the gallery. */
 import * as activeSearch from "../active-search/server.tsx";
 import * as ats from "../ats/server.tsx";
+import * as board from "../board/server.tsx";
 import * as boostedPages from "../boosted-pages/server.tsx";
 import * as buildLog from "../build-log/server.tsx";
 import * as copyDesk from "../copy-desk/server.tsx";
@@ -59,6 +60,7 @@ export const groups: Readonly<
     "live-region": { title: "Live region", windows: 2, ...liveRegion },
     "copy-desk": { title: "Copy desk", windows: 2, ...copyDesk },
     "votes": { title: "Votes", windows: 2, ...votes },
+    "board": { title: "Shared board", windows: 2, ...board },
     "page-stream": { title: "Page stream", ...pageStream },
     "build-log": { title: "Build log", ...buildLog },
     "polling": { title: "Polling", ...polling },

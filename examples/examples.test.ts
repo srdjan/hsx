@@ -820,6 +820,99 @@ Deno.test("votes: a vote arrives in each window with that question", () =>
     await expect(same.getByText("Tea: 1")).toBeVisible();
   }));
 
+Deno.test("board: the text of a person stays, and a save of an old version gets a 409", () =>
+  withServer("board", (url) =>
+    withChrome(async (ana) => {
+      const ben = await ana.context().browser()!.newPage();
+      await ana.goto(`${url}/?as=Ana`);
+      await ben.goto(`${url}/?as=Ben`);
+      await expect(ana.getByText("Here: Ana, Ben")).toBeVisible();
+
+      // Ana types. Ben moves a card, adds a card, and opens the same card.
+      await ana.getByRole("button", { name: "Rename Fix the login form" })
+        .click();
+      const title = ana.getByLabel("Title");
+      await expect(title).toBeFocused();
+      await title.fill("Fix the login form today");
+      await title.evaluate((input: HTMLInputElement) =>
+        input.setSelectionRange(4, 9)
+      );
+      const before = await title.elementHandle();
+      await ben.getByRole("button", {
+        name: "Move Write the release notes right",
+      }).click();
+      await ben.getByLabel("New card").fill("Call the bank");
+      await ben.getByRole("button", { name: "Add" }).click();
+      await expect(ben.getByLabel("New card")).toHaveValue("");
+      const rename = ben.getByRole("button", {
+        name: "Rename Fix the login form",
+      });
+      await rename.click();
+      await expect(ana.getByRole("region", { name: "Doing" }))
+        .toContainText("Write the release notes");
+      await expect(ana.getByRole("region", { name: "To do" }))
+        .toContainText("Call the bank");
+      await expect(ana.getByText("Ben is editing")).toBeVisible();
+      assertEquals(
+        await title.evaluate(
+          (input: HTMLInputElement, old) => [
+            input === old,
+            input.value,
+            input.selectionStart,
+            input.selectionEnd,
+            document.activeElement === input,
+          ],
+          before,
+        ),
+        [true, "Fix the login form today", 4, 9, true],
+      );
+
+      // Ben saves first, so each save of Ana has an old version.
+      const benSaves = async (text: string, from: string) => {
+        await ben.getByLabel("Title").fill(text);
+        await ben.getByLabel("Title").press("Enter");
+        await expect(ana.getByText(from)).toHaveCount(0);
+      };
+      const statusOf = async (act: () => Promise<void>) => {
+        const [response] = await Promise.all([
+          ana.waitForResponse((r) => r.request().method() === "PUT"),
+          act(),
+        ]);
+        return response.status();
+      };
+      await benSaves("Fix the login page", "Ben is editing");
+      assertEquals(await statusOf(() => title.press("Enter")), 409);
+      const conflict = ana.getByRole("alert");
+      await expect(conflict).toContainText("Ben changed this card");
+      await expect(conflict).toContainText("Fix the login form today");
+      await expect(conflict).toContainText("Fix the login page");
+      const keep = ana.getByRole("button", { name: "Keep mine" });
+      await expect(keep).toBeFocused();
+
+      await ben.getByRole("button", { name: "Rename Fix the login page" })
+        .click();
+      await benSaves("Fix the sign-in page", "Ben is editing");
+      assertEquals(await statusOf(() => keep.click()), 409);
+      await expect(conflict).toContainText("Fix the sign-in page");
+      assertEquals(await statusOf(() => keep.click()), 204);
+      await expect(
+        ana.getByRole("button", { name: "Rename Fix the login form today" }),
+      ).toBeFocused();
+      await expect(ben.getByText("Fix the login form today")).toBeVisible();
+
+      // The move buttons work with the keyboard, and Ben leaves.
+      await ana.getByRole("button", { name: "Move Test the export right" })
+        .press("Enter");
+      await expect(ana.getByRole("region", { name: "Done" }))
+        .toContainText("Test the export");
+      await expect(
+        ana.getByRole("button", { name: "Move Test the export right" }),
+      ).toBeFocused();
+      await ben.close();
+      await expect(ana.getByText("Here: Ana", { exact: true })).toBeVisible();
+      assertEquals(await ana.evaluate(() => document.compatMode), "CSS1Compat");
+    }, { path: "/Ana/cards/2", status: 409 })));
+
 Deno.test("build-log: the lines arrive in order, and the build passes", () =>
   withExample("build-log", async (page, url) => {
     await page.goto(url);
