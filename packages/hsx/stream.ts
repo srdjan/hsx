@@ -44,8 +44,8 @@ export type LateProps = {
 const Late = ({ children }: JsxProps): Renderable => {
   if (children !== undefined) return children;
   throw new Error(
-    "defer() needs renderStream() or Page.stream(). It must be in <body>, " +
-      "and not in a fallback, <svg>, <math>, <template>, <textarea>, or <noscript>.",
+    "defer() needs renderStream() or Page.stream(). It cannot be in a fallback, " +
+      "<head>, <svg>, <math>, <template>, <textarea>, or <noscript>.",
   );
 };
 
@@ -58,6 +58,7 @@ const isLate = (
 
 /** The browser cannot put a late part into these elements. */
 const CLOSED_ELEMENTS: ReadonlySet<string> = new Set([
+  "head",
   "svg",
   "math",
   "template",
@@ -66,7 +67,6 @@ const CLOSED_ELEMENTS: ReadonlySet<string> = new Set([
 ]);
 
 const canArriveLate = (ancestors: readonly string[]): boolean =>
-  ancestors.includes("body") &&
   !ancestors.some((tag) => CLOSED_ELEMENTS.has(tag));
 
 export type StreamOptions = RenderHtmlOptions & {
@@ -95,6 +95,9 @@ const PART_END = "<hsx-p></hsx-p>";
  * The status and the headers are final when this function returns. A part that
  * is ready at once goes into the page. Each other part shows its fallback, and
  * arrives in the order in which the parts become ready.
+ *
+ * HTML without a `<body>`, such as the answer to an HTMX request, is not sent in
+ * parts: the function waits for each part, and returns complete HTML.
  */
 export const renderStream = async (
   node: Renderable,
@@ -198,6 +201,11 @@ export const renderStream = async (
     const shell = renderDocument(node, options, renderLate);
     sent = shell;
     if (count === 0) return render(unsafeHtml(shell), { status, headers });
+
+    if (!shell.includes("</body>")) {
+      await allReady();
+      return render(unsafeHtml(fill(shell)), { status, headers });
+    }
 
     const hold = Promise.withResolvers<void>();
     const timer = setTimeout(hold.resolve, HOLD_MS);

@@ -801,8 +801,14 @@ and set the cookies, before you call `Page.stream()`.
 **Rules.** A late part obeys the rules of `hsxPage`. If its view breaks a rule,
 the page shows `failed`, and the cause goes to `reportError`.
 
-**Position.** Put a late part in `<body>`. It cannot be in a fallback, `<svg>`,
-`<math>`, `<template>`, `<textarea>`, or `<noscript>`.
+**Position.** A late part cannot be in a fallback, `<head>`, `<svg>`, `<math>`,
+`<template>`, `<textarea>`, or `<noscript>`.
+
+**Scripts.** The browser runs a script with `type="module"` or `defer` only
+after the last part arrives, and the event `DOMContentLoaded` also comes then.
+Safari does the same with `async`. To run a script earlier, put a normal
+`<script src="...">` at the end of `<body>`, and do not wait for that event.
+HTMX and the client bus start at once.
 
 **Content Security Policy.** The page contains one short inline script that
 never changes. Without it, Firefox and Safari keep the fallback. Allow its hash:
@@ -820,7 +826,9 @@ ProductPage.stream({ product }, {
 **Proxies.** Deno sends each part at once, also with compression. A proxy can
 hold the page until it ends. For nginx, set the header `x-accel-buffering: no`.
 
-For a page without `hsxPage`, use `renderStream(<html>...</html>, options)`.
+For a page without `hsxPage`, use `renderStream(<html>...</html>, options)`. If
+the HTML has no `<body>`, the function waits for each part and returns complete
+HTML. Use this for an answer to HTMX, or to test a view that contains `defer()`.
 
 **Runnable example:** `deno task example:page-stream`.
 

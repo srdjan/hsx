@@ -289,11 +289,40 @@ Deno.test("place() streams a region, and gives a request to a page that cannot w
   assertStringIncludes(buffered, "<i>wait</i>");
 });
 
+Deno.test("HTML without a <body> is complete, and waits for its slow parts", async () => {
+  const slow = async (): Promise<Result<string, Hidden>> => {
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    return ok("text");
+  };
+  const never = () => new Promise<Result<string, Hidden>>(() => {});
+  const response = await renderStream(
+    <ul>
+      <li>
+        {defer(slow, { ...views, view: (text) => <a get="/more">{text}</a> })}
+      </li>
+      <li>{defer(never, { ...views, timeoutMs: 5 })}</li>
+    </ul>,
+    { reportError: () => {} },
+  );
+
+  assertEquals(
+    await response.text(),
+    '<ul><li><a hx-get="/more" href="/more">text</a></li>' +
+      "<li><u>unavailable</u></li></ul>",
+  );
+});
+
 Deno.test("defer() explains where it cannot work", async () => {
   const part = defer(() => Promise.resolve(ok("text")), views);
   const attempts: readonly (() => unknown)[] = [
     () => renderHtml(documentWith(part)),
-    () => renderStream(<p>{part}</p>),
+    () =>
+      renderStream(
+        <html lang="en">
+          <head>{part}</head>
+          <body></body>
+        </html>,
+      ),
     () => renderStream(documentWith(<svg>{part}</svg>)),
     () =>
       renderStream(documentWith(
