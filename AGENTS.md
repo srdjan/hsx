@@ -28,6 +28,7 @@ deno task lint
 deno task quality
 
 # Run examples
+deno task examples           # All examples on one page, port 8000
 deno task example:todos      # Todos example on port 8000
 deno task example:hsx-components  # HSX Components example
 

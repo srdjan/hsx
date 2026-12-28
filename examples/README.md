@@ -1,7 +1,14 @@
 # HSX Examples
 
-Run each example with `deno task example:<name>`, and open
-`http://localhost:8000`.
+Run all examples on one page, and open `http://localhost:8000`:
+
+```bash
+deno task examples
+```
+
+The page shows each example in a frame at `http://<name>.localhost:8000`. If
+your browser does not find that address, run one example alone with
+`deno task example:<name>`, and open `http://localhost:8000`.
 
 | Name              | Shows                                                         |
 | ----------------- | ------------------------------------------------------------- |
@@ -38,8 +45,8 @@ Start with `todos`.
 
 ## Todos Copilot
 
-The server does not start without `ANTHROPIC_API_KEY`, and it accepts
-connections only on `127.0.0.1`:
+In the gallery, this example needs `ANTHROPIC_API_KEY`. Alone, the server does
+not start without it, and it accepts connections only on `127.0.0.1`:
 
 ```bash
 ANTHROPIC_API_KEY=sk-... deno task example:todos-copilot

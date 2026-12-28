@@ -607,6 +607,48 @@ Deno.test("hsx-components: a second page load transfers no browser file", () =>
   }));
 
 // =============================================================================
+// The gallery
+// =============================================================================
+
+const GALLERY = { flags: ["--allow-env"], env: { ANTHROPIC_API_KEY: "" } };
+
+Deno.test("gallery: each example is in the list and opens in the frame", () =>
+  withExample("gallery", async (page, url) => {
+    const folders = [...Deno.readDirSync(new URL(".", import.meta.url))]
+      .filter(({ isDirectory, name }) => isDirectory && name !== "gallery")
+      .map(({ name }) => name);
+    await page.goto(url);
+    const paths = await page.getByRole("navigation", { name: "Examples" })
+      .getByRole("link")
+      .evaluateAll((links) => links.map((link) => link.getAttribute("href")));
+    assertEquals(paths.toSorted(), folders.map((name) => `/${name}`).sort());
+
+    for (const path of paths) {
+      await page.goto(`${url}${path}`);
+      if (path === "/todos-copilot") {
+        await expect(page.getByText("Set ANTHROPIC_API_KEY")).toBeVisible();
+      } else {
+        await expect(
+          page.frameLocator("iframe").first()
+            .getByRole("heading", { level: 1 }),
+        ).toBeVisible();
+      }
+    }
+  }, GALLERY));
+
+Deno.test("gallery: a change in one window arrives in the other", () =>
+  withExample("gallery", async (page, url) => {
+    await page.goto(url);
+    await page.getByRole("link", { name: "Live region" }).click();
+    const [first, second] = [0, 1].map((index) =>
+      page.frameLocator("iframe").nth(index)
+    );
+    await expect(second.getByText("10 available")).toBeVisible();
+    await first.getByRole("button", { name: "Order one" }).click();
+    await expect(second.getByText("9 available")).toBeVisible();
+  }, GALLERY));
+
+// =============================================================================
 // Pages, forms, streams, and tools
 // =============================================================================
 
