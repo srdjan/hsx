@@ -1043,14 +1043,56 @@ throws, `failed` gets the tag `unavailable`, and the cause goes to the option
 **Access.** Check the access before you call `serveRegion()`. A live connection
 closes after 5 minutes, and the browser connects again some seconds later, so
 your route checks the access again. To change the time, set `maxAgeMs`.
-`Infinity` sets no limit.
+`Infinity` sets no limit. To end the connection at once, for example when a
+person signs out, pass a signal: `serveRegion(req, stock, { until })`.
+
+**Recovery.** A live region recovers alone. When its stream stops, the client
+bus requests `href` as HTML, and the status of the answer decides:
+
+| Answer                            | The region                                                               |
+| --------------------------------- | ------------------------------------------------------------------------ |
+| 200                               | Shows the answer, and is live again                                      |
+| Network failure, 408, 429, or 5xx | Keeps the last state, gets `data-hsx-live="lost"` and `aria-busy="true"` |
+| Each other answer, or a redirect  | Gets `data-hsx-live="ended"`, and sends no more requests                 |
+
+A lost region tries again after 1, 2, 4, up to 30 seconds, each with a random
+part. A `Retry-After` header in seconds sets the wait, up to 30 seconds. The
+browser event `online` causes a try at once. The planned end after `maxAgeMs` is
+not a loss.
+
+An ended region shows the HTML fragment of the answer, so your route decides
+what the person sees. The bus does not follow a redirect, and it does not show a
+full document. In these cases, and for an answer that is not HTML, the region
+shows a fixed message in place of the last state, because the access can be at
+its end. Thus answer 401 with a fragment. To make the region live again, replace
+it with a new `place()` and `swap="outerHTML"`.
+
+```tsx
+import { liveBack, liveLost, render } from "@srdjan/hsx";
+
+const handle = (req: Request) =>
+  signedIn(req)
+    ? serveRegion(req, stock)
+    : render(<a href="/sign-in">Sign in again</a>, { status: 401 });
+
+<p id="link" role="status" on={liveLost} act="set-text Connecting again"></p>;
+<template on={liveBack} act="set-text Live again on #link"></template>;
+```
+
+The events `liveLost` and `liveBack` carry the ID of the region as `target`. An
+ended region sends no event, so its answer must clear such a message, for
+example with `swapOob`. For a style, use the attribute:
+`[data-hsx-live="lost"] { opacity: 0.5; }`. Recovery is only for a region from
+`place()`. A stream from `sseConnect` alone never gets a second request, because
+that request can repeat an effect.
 
 **Connections.** Each live region uses one connection for each open window. With
 HTTP/1.1, a browser opens at most six connections to one site, so serve live
 regions with HTTP/2.
 
-**Runnable examples:** `deno task example:live-region`, and
-`deno task example:votes` for `share()`.
+**Runnable examples:** `deno task example:live-region`,
+`deno task example:votes` for `share()`, and `deno task example:status-wall` for
+recovery.
 
 ### Refresh related views after a write
 

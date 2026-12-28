@@ -208,6 +208,19 @@ export const emitProps = <Name extends string, Detail extends Params>(
   readonly emitDetail: Detail;
 } => ({ emit: name, emitDetail: detail });
 
+/**
+ * The client bus sends this event when a live region that `place()` made loses
+ * its stream. The region keeps its last state. `target` is the ID of the region.
+ */
+export const liveLost: EventName<"hsx:live-lost", { target: string }> = event(
+  "hsx:live-lost",
+);
+
+/** The client bus sends this event when a lost live region is live again. */
+export const liveBack: EventName<"hsx:live-back", { target: string }> = event(
+  "hsx:live-back",
+);
+
 export type HsxSwapStyle =
   | "innerHTML"
   | "outerHTML"

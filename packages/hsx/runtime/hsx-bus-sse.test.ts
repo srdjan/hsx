@@ -76,6 +76,9 @@ class FakeEventSource {
   }
 }
 
+/** Reports a change of the page to the runtime, as the browser does. */
+let reportChange: (records: ReadonlyArray<unknown>) => void = () => {};
+
 /**
  * Load a fresh copy of the runtime against a fresh document. The runtime is an
  * IIFE that reads globals at load, so each case needs its own module instance -
@@ -95,9 +98,9 @@ async function boot(bodyHtml: string, readyState = "complete"): Promise<any> {
   g.HTMLTemplateElement = doc.createElement("template").constructor;
   g.location = { href: "http://localhost/", origin: "http://localhost" };
   g.EventSource = FakeEventSource;
-  // deno-dom has no MutationObserver. examples/client-bus.test.ts covers the
-  // panels that leave the page.
-  g.MutationObserver = function () {
+  // deno-dom has no MutationObserver, so a test reports each change.
+  g.MutationObserver = function (report: typeof reportChange) {
+    reportChange = report;
     return { observe() {}, takeRecords: () => [] };
   };
   opened.length = 0;
@@ -677,4 +680,183 @@ Deno.test("invalid and empty SSE URLs do not open a connection", async () => {
       `<div data-hsx-sse-connect="/failed" data-hsx-sse-error></div>`,
   );
   assertEquals(opened.length, 0);
+});
+
+// =============================================================================
+// Recovery of a live region
+// =============================================================================
+
+const LIVE_REGION =
+  `<div id="stock" data-hsx-live="" data-hsx-sse-connect="/stock" ` +
+  `data-hsx-sse-resume="" hx-swap="innerHTML"><b>7</b></div>`;
+
+/** Boots a page with one live region. The test answers its HTML requests. */
+async function bootLive(answers: ReadonlyArray<Response | Error>) {
+  const doc = await boot(LIVE_REGION);
+  const waits: Array<{ readonly seconds: number; readonly run: () => void }> =
+    [];
+  const requests: Array<{ readonly url: string; readonly accept: unknown }> =
+    [];
+  const events: string[] = [];
+  for (const name of ["hsx:live-lost", "hsx:live-back"]) {
+    doc.body.addEventListener(
+      name,
+      (ev: CustomEvent) => events.push(`${name} ${ev.detail.target}`),
+    );
+  }
+  const real = {
+    fetch: globalThis.fetch,
+    setTimeout: globalThis.setTimeout,
+    clearTimeout: globalThis.clearTimeout,
+  };
+  const stopped = new Set<number>();
+  const g = globalThis as Record<string, unknown>;
+  g.fetch = (url: string, init: { headers: Record<string, string> }) => {
+    const answer = answers[requests.length];
+    requests.push({ url, accept: init.headers.accept });
+    return answer instanceof Error
+      ? Promise.reject(answer)
+      : Promise.resolve(answer);
+  };
+  g.setTimeout = (run: () => void, ms: number) => {
+    const timer = waits.length + 1;
+    // A stopped timer does not run, as in the browser.
+    waits.push({
+      seconds: ms / 1000,
+      run: () => stopped.has(timer) || run(),
+    });
+    return timer;
+  };
+  g.clearTimeout = (timer: number) => stopped.add(timer);
+  return {
+    region: doc.getElementById("stock"),
+    waits,
+    requests,
+    events,
+    settle: () => new Promise<void>((done) => real.setTimeout(done, 0)),
+    restore: () => Object.assign(globalThis, real),
+  };
+}
+
+const htmlAnswer = (status: number, body: string): Response =>
+  new Response(body, { status, headers: { "content-type": "text/html" } });
+
+Deno.test("a lost live region keeps its state, waits longer each time, and returns", async () => {
+  const page = await bootLive([
+    new TypeError("network"),
+    ...[408, 429, 500, 502, 503, 504].map((status) =>
+      htmlAnswer(status, "busy")
+    ),
+    htmlAnswer(200, "<b>9</b>"),
+  ]);
+  try {
+    opened[0].close();
+    opened[0].emit("error");
+    for (const _ of Array(7)) {
+      await page.settle();
+      assertEquals(page.region.getAttribute("data-hsx-live"), "lost");
+      assertEquals(page.region.getAttribute("aria-busy"), "true");
+      assertEquals(page.region.innerHTML, "<b>7</b>");
+      page.waits.at(-1)?.run();
+    }
+    await page.settle();
+
+    // The wait doubles up to 30 seconds, plus a random part of 25 percent.
+    for (const [index, base] of [1, 2, 4, 8, 16, 30, 30].entries()) {
+      const { seconds } = page.waits[index];
+      assertEquals(seconds >= base && seconds <= base * 1.25, true);
+    }
+    assertEquals(page.requests.length, 8);
+    assertEquals(page.requests[0], { url: "/stock", accept: "text/html" });
+    assertEquals(page.region.innerHTML, "<b>9</b>");
+
+    opened[1].emit("open");
+    assertEquals(page.region.getAttribute("data-hsx-live"), "");
+    assertEquals(page.region.getAttribute("aria-busy"), null);
+    assertEquals(page.events, ["hsx:live-lost stock", "hsx:live-back stock"]);
+  } finally {
+    page.restore();
+  }
+});
+
+for (
+  const [name, answer, shown] of [
+    ["an HTML fragment", htmlAnswer(401, "<i>Sign in</i>"), "<i>Sign in</i>"],
+    ["a full document", htmlAnswer(403, "<!doctype html><h1>No</h1>"), null],
+    ["plain text", new Response("secret path", { status: 404 }), null],
+    ["a redirect", Response.redirect("http://localhost/sign-in"), null],
+  ] as const
+) {
+  Deno.test(`a refused live region ends, and its last state goes: ${name}`, async () => {
+    const page = await bootLive([answer]);
+    try {
+      opened[0].close();
+      opened[0].emit("error");
+      await page.settle();
+      assertEquals(page.region.getAttribute("data-hsx-live"), "ended");
+      assertEquals(
+        page.region.innerHTML,
+        shown ?? '<p role="alert">Stream unavailable. Refresh to recover.</p>',
+      );
+      assertEquals(page.waits.length, 0);
+      assertEquals(opened.length, 1);
+      assertEquals(page.events, []);
+    } finally {
+      page.restore();
+    }
+  });
+}
+
+Deno.test("a live region waits when an answer of 200 brings no stream, and asks when the network returns", async () => {
+  const page = await bootLive([
+    htmlAnswer(200, "<b>8</b>"),
+    htmlAnswer(200, "<b>9</b>"),
+  ]);
+  try {
+    opened[0].close();
+    opened[0].emit("error");
+    await page.settle();
+    opened[1].close();
+    opened[1].emit("error");
+    await page.settle();
+    assertEquals(page.requests.length, 1);
+    assertEquals(page.waits.length, 1);
+    assertEquals(page.region.getAttribute("data-hsx-live"), "lost");
+
+    globalThis.dispatchEvent(new Event("online"));
+    await page.settle();
+    assertEquals(page.requests.length, 2);
+    assertEquals(page.region.innerHTML, "<b>9</b>");
+    opened[2].emit("open");
+    assertEquals(page.region.getAttribute("data-hsx-live"), "");
+  } finally {
+    page.restore();
+  }
+});
+
+Deno.test("a panel that leaves the page closes its stream, and a waiting live region sends no more requests", async () => {
+  const page = await bootLive([htmlAnswer(503, "busy")]);
+  try {
+    const doc = page.region.ownerDocument;
+    const side = doc.body.appendChild(doc.createElement("div"));
+    side.setAttribute("data-hsx-sse-connect", "/side");
+    doc.dispatchEvent(new CustomEvent("htmx:after:settle"));
+    opened[0].close();
+    opened[0].emit("error");
+    await page.settle();
+    assertEquals(page.requests.length, 1);
+    assertEquals(page.waits.length, 1);
+
+    side.remove();
+    page.region.remove();
+    reportChange([{ type: "childList", target: doc.body }]);
+    assertEquals(opened[1].closed, true);
+
+    page.waits[0].run();
+    globalThis.dispatchEvent(new Event("online"));
+    await page.settle();
+    assertEquals(page.requests.length, 1);
+  } finally {
+    page.restore();
+  }
 });

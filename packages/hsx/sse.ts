@@ -35,6 +35,8 @@ export type SSEOptions = {
    * browser that can resume the stream then connects again. Default: no limit.
    */
   readonly maxAgeMs?: number;
+  /** Closes the connection in the same way when this signal aborts. */
+  readonly until?: AbortSignal;
   /** Private sink for the cause of a failure. Default: `console.error`. */
   readonly reportError?: (cause: unknown) => void | Promise<void>;
 };
@@ -154,12 +156,15 @@ export function renderSSE(
   let cancelled = false;
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
-      if (!Number.isFinite(maxAgeMs)) return;
-      timer = setTimeout(() => {
+      const end = (): void => {
         cancelled = true;
         finalize();
         controller.close();
-      }, Math.min(maxAgeMs, MAX_TIMER_MS));
+      };
+      if (options.until?.aborted) return end();
+      options.until?.addEventListener("abort", end, { signal: abort.signal });
+      if (!Number.isFinite(maxAgeMs)) return;
+      timer = setTimeout(end, Math.min(maxAgeMs, MAX_TIMER_MS));
     },
     async pull(controller) {
       try {
@@ -168,6 +173,7 @@ export function renderSSE(
           if (cancelled) return;
           if (next.done) {
             clearTimeout(timer);
+            abort.abort();
             controller.enqueue(
               encodeSSEFrame({ event: SSE_CLOSE_EVENT, data: "" }),
             );

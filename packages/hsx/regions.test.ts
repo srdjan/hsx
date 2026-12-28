@@ -334,6 +334,27 @@ Deno.test("a live connection ends after its time limit, and lets the browser ret
   await unlimited.stop();
 });
 
+Deno.test("a live connection ends when its signal aborts, and lets the browser return", async () => {
+  const store = createStore(3);
+  const session = new AbortController();
+  const serve = () =>
+    serveRegion(get(live), stockRegion(store), { until: session.signal });
+  const stream = frames(await serve());
+  assertStringIncludes(String(await stream.next()), "<b>3</b>");
+  assertEquals(store.subscriptions(), 1);
+
+  session.abort();
+  await pause(0);
+  assertEquals(store.subscriptions(), 0);
+  assertEquals(await stream.next(), undefined);
+
+  // The session is over, so a later connection gets no state.
+  const late = await serve();
+  await pause(0);
+  assertEquals(store.subscriptions(), 0);
+  assertEquals(await late.text(), "");
+});
+
 Deno.test("place makes a live region that replaces its nodes, or morphs them", () => {
   const region = stockRegion(createStore(1));
   const replaced = renderHtml(place(region, "Loading", true));

@@ -2,19 +2,29 @@
 /**
  * Runs the client bus and HTMX in Chrome against the server in this file.
  */
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import type { Page } from "playwright";
 import { expect } from "playwright/test";
 import { jsx } from "hsx/jsx-runtime";
 import {
   createSSEResponse,
   encodeSSEFrame,
+  id,
   type Renderable,
   renderHtml,
   renderSSE,
+  route,
   SSE_CLOSE_EVENT,
 } from "@srdjan/hsx";
 import { serveAssets } from "@srdjan/hsx/assets";
+import {
+  changes,
+  ok,
+  place,
+  type Region,
+  serveRegion,
+  watch,
+} from "@srdjan/hsx/regions";
 import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
 import { withPage } from "./test_support.ts";
 
@@ -617,5 +627,259 @@ Deno.test("client bus: native EventSource resumes with Last-Event-ID and stops o
       await page.waitForTimeout(150);
       assertEquals(requests, 2);
     },
+  );
+});
+
+// =============================================================================
+// A placed live region recovers
+// =============================================================================
+
+/** A page with one live region that counts, a note field, and two messages. */
+function liveWall() {
+  const state = { count: 0, streams: 0, requests: 0 };
+  const feed = changes();
+  const wall: Region<number, never> = {
+    target: id("wall"),
+    href: route("/wall").bind(),
+    source: watch(feed.on(), () => Promise.resolve(ok(state.count))),
+    view: (count) => [
+      jsx("output", { children: count }),
+      jsx("input", { id: "note", "aria-label": "Note" }),
+    ],
+    failed: () => "failed",
+  };
+  const document = "<!DOCTYPE html>" + renderHtml(
+    jsx("html", {
+      children: [
+        jsx("head", { children: jsx("title", { children: "Live wall" }) }),
+        jsx("body", {
+          children: [
+            place(wall, "Loading", "morph"),
+            jsx("p", { id: "link", role: "status" }),
+            jsx("template", {
+              on: "hsx:live-lost",
+              act: "set-text lost on #link",
+            }),
+            jsx("template", {
+              on: "hsx:live-back",
+              act: "set-text back on #link",
+            }),
+            jsx("button", {
+              type: "button",
+              get: "/ping",
+              target: "#pong",
+              children: "Ping",
+            }),
+            jsx("p", { id: "pong" }),
+            jsx("button", {
+              type: "button",
+              get: "/other",
+              target: "#wall",
+              swap: "outerMorph",
+              children: "Other",
+            }),
+          ],
+        }),
+      ],
+    }),
+  );
+  const html = { headers: { "content-type": "text/html; charset=utf-8" } };
+  const other = { ...wall, href: route("/other-wall").bind() };
+  /** Answers each path except `/wall`. */
+  const page = async (request: Request): Promise<Response> => {
+    const { pathname } = new URL(request.url);
+    if (pathname === "/other-wall") return serveRegion(request, other);
+    if (pathname === "/other") {
+      return new Response(renderHtml(place(other, "Loading", "morph")), html);
+    }
+    if (pathname !== "/ping") return new Response(document, html);
+    // Longer than the first wait of a region that tries again.
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    return new Response("pong", html);
+  };
+  /** A short stream, so the browser connects again in each test. */
+  const live = (request: Request): Promise<Response> => {
+    state.requests += 1;
+    if (request.headers.get("accept")?.includes("text/event-stream")) {
+      state.streams += 1;
+    }
+    return serveRegion(request, wall, { maxAgeMs: 200 });
+  };
+  const change = (): void => {
+    state.count += 1;
+    feed.notify();
+  };
+  const isWall = (request: Request): boolean =>
+    new URL(request.url).pathname === "/wall";
+  return { state, page, live, change, isWall };
+}
+
+Deno.test("client bus: a placed live region returns after an outage, and keeps the field", () => {
+  const { state, page: other, live, change, isWall } = liveWall();
+  let down = false;
+  return withPage(
+    (request) =>
+      !isWall(request)
+        ? other(request)
+        : down
+        ? new Response("Bad gateway", { status: 503 })
+        : live(request),
+    async (page) => {
+      const wall = page.locator("#wall");
+      const note = page.getByLabel("Note");
+      await expect(wall.locator("output")).toHaveText("0");
+      await note.fill("my words");
+
+      // The stream ends on schedule. That is not a loss.
+      await expect.poll(() => state.streams, { timeout: 15_000 })
+        .toBeGreaterThan(2);
+      change();
+      await expect(wall.locator("output")).toHaveText("1");
+      await expect(page.locator("#link")).toHaveText("");
+
+      // Each stream is short, but the region does not ask without a pause.
+      const asked = state.requests;
+      await page.getByRole("button", { name: "Ping" }).click();
+      await expect(page.locator("#pong")).toHaveText("pong");
+      assert(state.requests - asked <= 2);
+      await note.focus();
+
+      down = true;
+      await expect(wall).toHaveAttribute("data-hsx-live", "lost", {
+        timeout: 15_000,
+      });
+      await expect(wall).toHaveAttribute("aria-busy", "true");
+      await expect(page.locator("#link")).toHaveText("lost");
+      await expect(wall.locator("output")).toHaveText("1");
+
+      change();
+      down = false;
+      await expect(wall.locator("output")).toHaveText("2", { timeout: 15_000 });
+      await expect(wall).toHaveAttribute("data-hsx-live", "");
+      await expect(wall).not.toHaveAttribute("aria-busy");
+      await expect(page.locator("#link")).toHaveText("back");
+      await expect(note).toBeFocused();
+      await expect(note).toHaveValue("my words");
+    },
+    { path: "/wall", status: 503 },
+  );
+});
+
+Deno.test("client bus: a lost live region waits as the server asks, and returns with the network", () => {
+  const { state, page: other, live, isWall } = liveWall();
+  let down = false;
+  return withPage(
+    (request) => {
+      if (!isWall(request)) return other(request);
+      if (!down) return live(request);
+      state.requests += 1;
+      return new Response("Busy", {
+        status: 503,
+        headers: { "retry-after": "30" },
+      });
+    },
+    async (page) => {
+      const wall = page.locator("#wall");
+      await expect(wall.locator("output")).toHaveText("0");
+      down = true;
+      await expect(wall).toHaveAttribute("data-hsx-live", "lost", {
+        timeout: 15_000,
+      });
+      const asked = state.requests;
+      await page.getByRole("button", { name: "Ping" }).click();
+      await expect(page.locator("#pong")).toHaveText("pong");
+      assertEquals(state.requests, asked);
+
+      down = false;
+      await page.evaluate(() => globalThis.dispatchEvent(new Event("online")));
+      await expect(wall).toHaveAttribute("data-hsx-live", "");
+      await expect(page.locator("#link")).toHaveText("back");
+    },
+    { path: "/wall", status: 503 },
+  );
+});
+
+Deno.test("client bus: a new feed in a lost live region is live again", () => {
+  const { page: other, live, isWall } = liveWall();
+  let down = false;
+  return withPage(
+    (request) =>
+      !isWall(request)
+        ? other(request)
+        : down
+        ? new Response("Bad gateway", { status: 503 })
+        : live(request),
+    async (page) => {
+      const wall = page.locator("#wall");
+      await expect(wall.locator("output")).toHaveText("0");
+      down = true;
+      await expect(page.locator("#link")).toHaveText("lost", {
+        timeout: 15_000,
+      });
+      await page.getByRole("button", { name: "Other" }).click();
+      await expect(page.locator("#link")).toHaveText("back");
+      await expect(wall).not.toHaveAttribute("aria-busy");
+      await expect(wall.locator("output")).toHaveText("0");
+    },
+    { path: "/wall", status: 503 },
+  );
+});
+
+Deno.test("client bus: a refused live region shows the answer once, and asks no more", () => {
+  const { state, page: other, live, isWall } = liveWall();
+  let allowed = true;
+  return withPage(
+    (request) => {
+      if (!isWall(request)) return other(request);
+      if (allowed) return live(request);
+      state.requests += 1;
+      return new Response('<p role="alert">Sign in again</p>', {
+        status: 401,
+        headers: { "content-type": "text/html" },
+      });
+    },
+    async (page) => {
+      const wall = page.locator("#wall");
+      await expect(wall.locator("output")).toHaveText("0");
+      allowed = false;
+      await expect(wall).toHaveAttribute("data-hsx-live", "ended", {
+        timeout: 15_000,
+      });
+      await expect(wall.getByRole("alert")).toHaveText("Sign in again");
+      await expect(wall.locator("output")).toHaveCount(0);
+
+      const asked = state.requests;
+      await page.evaluate(() => globalThis.dispatchEvent(new Event("online")));
+      await page.getByRole("button", { name: "Ping" }).click();
+      await expect(page.locator("#pong")).toHaveText("pong");
+      assertEquals(state.requests, asked);
+      await expect(wall.getByRole("alert")).toHaveCount(1);
+    },
+    { path: "/wall", status: 401 },
+  );
+});
+
+Deno.test("client bus: a full document becomes a short message in a live region", () => {
+  const { page: other, live, isWall } = liveWall();
+  let found = true;
+  return withPage(
+    (request) =>
+      !isWall(request) ? other(request) : found ? live(request) : new Response(
+        "<!DOCTYPE html><html><head><title>Lost</title></head>" +
+          "<body><h1>Not found</h1></body></html>",
+        { status: 404, headers: { "content-type": "text/html" } },
+      ),
+    async (page) => {
+      const wall = page.locator("#wall");
+      await expect(wall.locator("output")).toHaveText("0");
+      found = false;
+      await expect(wall).toHaveAttribute("data-hsx-live", "ended", {
+        timeout: 15_000,
+      });
+      await expect(wall.getByRole("alert")).toBeVisible();
+      await expect(wall.locator("output")).toHaveCount(0);
+      await expect(wall.locator("h1")).toHaveCount(0);
+    },
+    { path: "/wall", status: 404 },
   );
 });

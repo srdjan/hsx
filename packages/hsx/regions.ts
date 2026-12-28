@@ -80,6 +80,11 @@ export type ServeRegionOptions = {
    * @default 300_000 (5 minutes)
    */
   readonly maxAgeMs?: number;
+  /**
+   * Ends the live connection when this signal aborts, for example at a sign-out.
+   * The browser then connects again, so the route checks the access again.
+   */
+  readonly until?: AbortSignal;
   /** Private sink for the cause of a failure. Default: `console.error`. */
   readonly reportError?: (cause: unknown) => void | Promise<void>;
 };
@@ -341,7 +346,7 @@ export const serveRegion = async <T, E>(
   region: Region<T, E>,
   options: ServeRegionOptions = {},
 ): Promise<Response> => {
-  const { maxAgeMs = DEFAULT_MAX_AGE_MS, reportError = console.error } =
+  const { maxAgeMs = DEFAULT_MAX_AGE_MS, until, reportError = console.error } =
     options;
 
   if (request.headers.get("accept")?.includes("text/event-stream")) {
@@ -351,7 +356,7 @@ export const serveRegion = async <T, E>(
         shared
           ? shared(signal, reportError)
           : views(region, signal, reportError),
-      { maxAgeMs, reportError },
+      { maxAgeMs, until, reportError },
     );
     response.headers.set("vary", "accept");
     return response;
@@ -467,6 +472,14 @@ const firstState = async <T>(
  * With `"morph"`, a field with the focus keeps its text. A field without the
  * focus keeps its text while each state has the same `value` for it. To keep a
  * field in each case, give it `morphSkip`.
+ *
+ * A live region recovers. When its stream stops, the client bus requests `href`
+ * as HTML. The status 200 makes the region live again. A network failure, 408,
+ * 429, or 5xx keeps the last state, sets `data-hsx-live="lost"` and
+ * `aria-busy="true"`, and tries again after 1, 2, 4, up to 30 seconds. Each
+ * other answer sets `data-hsx-live="ended"`, stops the requests, and puts its
+ * HTML fragment, or a fixed message, in the region. The events `liveLost` and
+ * `liveBack` tell the page.
  */
 export const place = <T, E>(
   region: Region<T, E>,
@@ -486,6 +499,8 @@ export const place = <T, E>(
     ...(live && {
       sseConnect: href.path,
       sseResume: true,
+      // The client bus recovers only a region with this mark.
+      "data-hsx-live": "",
       swap: live === "morph" ? "innerMorph" : "innerHTML",
     }),
     children: stateNode(

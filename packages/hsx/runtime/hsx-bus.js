@@ -502,6 +502,91 @@
       place(el, pos, nodes);
     };
 
+    // ---- Recovery of a live region ---------------------------------------
+    // place() marks a live region with data-hsx-live. Its route also answers
+    // HTML, so a plain request tells why the stream stopped. A stream without
+    // the mark can repeat an effect, and never gets a second request.
+
+    const LIVE = "data-hsx-live";
+    const MAX_WAIT_S = 30;
+    const STREAM_ALERT =
+      '<p role="alert">Stream unavailable. Refresh to recover.</p>';
+    const waiting = new Set(); // feeds between a failed stream and the next one
+    // A swap can reset the attribute, so the events do not depend on it.
+    const lost = new WeakSet();
+
+    const setLive = (feed, state) => {
+      const { el } = feed;
+      const isLost = state === "lost";
+      el.setAttribute(LIVE, state);
+      if (isLost) el.setAttribute("aria-busy", "true");
+      else el.removeAttribute("aria-busy");
+      if (isLost === lost.has(el)) return;
+      if (isLost) lost.add(el);
+      else lost.delete(el);
+      if (state === "ended") return;
+      const name = isLost ? "lost" : "back";
+      log("live", name, feed.url);
+      root.dispatchEvent(
+        new CustomEvent("hsx:live-" + name, {
+          detail: { target: el.id },
+          bubbles: true,
+        }),
+      );
+    };
+
+    const isCurrent = (feed) =>
+      feeds.get(feed.el) === feed && document.contains(feed.el) &&
+      feed.el.getAttribute(CONNECT) === feed.url;
+
+    // Keep the last state, and ask again later. A Retry-After in seconds
+    // replaces the doubling wait. The random part spreads the clients.
+    const lose = (feed, retryAfter) => {
+      setLive(feed, "lost");
+      const seconds = retryAfter > 0 ? retryAfter : 2 ** feed.tries++;
+      feed.timer = setTimeout(
+        () => ask(feed),
+        Math.min(seconds, MAX_WAIT_S) * 1000 * (1 + Math.random() / 4),
+      );
+    };
+
+    const ask = async (feed) => {
+      clearTimeout(feed.timer);
+      if (feed.asking) return;
+      feed.asking = true;
+      // A redirect usually leads to a full sign-in page. Do not follow it.
+      const answer = await fetch(feed.url, {
+        headers: { accept: "text/html" },
+        redirect: "manual",
+        cache: "no-store",
+        signal: AbortSignal.timeout(MAX_WAIT_S * 1000),
+      }).catch(() => null);
+      const html = /html/.test(answer?.headers.get("content-type"))
+        ? await answer.text().catch(() => "")
+        : "";
+      feed.asking = false;
+      if (!isCurrent(feed)) return waiting.delete(feed);
+      const status = answer?.status;
+      if (!answer || status === 408 || status === 429 || status >= 500) {
+        return lose(feed, Number(answer?.headers.get("retry-after")));
+      }
+      // A full document does not belong in a region.
+      const part = /^\s*<(!doctype|html)/i.test(html) ? "" : html;
+      const show = (view) => insert(feed.el, positionOf(feed.el), view);
+      waiting.delete(feed);
+      if (status === 200) {
+        if (part) show(part);
+        feed.answered = true;
+        return connectSSE([feed.el]);
+      }
+      // The access can be at its end, so the last state must not stay.
+      feed.finished = true;
+      show(part || STREAM_ALERT);
+      setLive(feed, "ended");
+    };
+
+    globalThis.addEventListener("online", () => waiting.forEach(ask));
+
     // A panel can leave the page by any route, and an HTMX delete swap fires no
     // settle event. The observer runs after the change is complete, so a panel
     // that only moved is in the document again and keeps its connection.
@@ -511,6 +596,11 @@
           src.close();
           sources.delete(el);
         }
+      }
+      for (const feed of waiting) {
+        if (isCurrent(feed)) continue;
+        clearTimeout(feed.timer);
+        waiting.delete(feed);
       }
     };
 
@@ -533,6 +623,7 @@
           if (!keepMarker && revision(el) !== undefined) el.firstChild.remove();
         }
         if (!url || sources.has(el) || feeds.get(el)?.finished) continue;
+        if (waiting.has(feeds.get(el))) continue;
         if (el.hasAttribute("data-hsx-sse-error")) continue;
 
         // Same-origin only, matching the fetch mode HTMX pins for its own
@@ -585,8 +676,31 @@
           log("sse close", url);
           finish();
         });
+        let open = false;
+        src.addEventListener("open", () => {
+          if (!active() || !el.hasAttribute(LIVE)) return;
+          open = true;
+          feed.tries = 0;
+          feed.answered = false;
+          setLive(feed, "");
+        });
         src.addEventListener("error", () => {
           if (!active()) return;
+          if (el.hasAttribute(LIVE)) {
+            // The first stop of an open stream can be its planned end.
+            // EventSource connects again after some seconds. That wait also
+            // prevents a storm of requests if a proxy cuts each stream.
+            // A second stop is a loss.
+            if (open && src.readyState === EventSource.CONNECTING) {
+              open = false;
+              return;
+            }
+            drop();
+            waiting.add(feed);
+            feed.tries ??= 0;
+            // An answer of 200 with no stream after it is also a loss.
+            return feed.answered ? lose(feed) : ask(feed);
+          }
           if (
             el.hasAttribute("data-hsx-sse-resume") &&
             src.readyState === EventSource.CONNECTING
@@ -599,8 +713,7 @@
           if (el.hasAttribute("data-hsx-sse-resume")) {
             log("sse resume failed", url);
             el.setAttribute("data-hsx-sse-error", "");
-            const alertHtml =
-              '<p role="alert">Stream unavailable. Refresh to recover.</p>';
+            const alertHtml = STREAM_ALERT;
             const pos = positionOf(el);
             if (pos === "none" || pos === "textContent") {
               el.append(...parse(alertHtml).childNodes);
