@@ -11,11 +11,11 @@ existing use.
 
 ## Units
 
-| Unit        | Model  | Hard problem                                                   | HSX feature                                   |
-| ----------- | ------ | -------------------------------------------------------------- | --------------------------------------------- |
-| `board`     | Fable  | Text and focus stay while another person changes the live page | `place(region, fallback, "morph")`            |
-| `copy-desk` | Astra  | Two edits of one article: merge other fields, show a conflict  | `status` of `hsxComponent` accepts a function |
-| (selected)  | Carbon | Selected from its own proposals, without an overlap            | To be decided                                 |
+| Unit             | Model  | Hard problem                                                        | HSX feature                                   |
+| ---------------- | ------ | ------------------------------------------------------------------- | --------------------------------------------- |
+| `board`          | Fable  | Text and focus stay while another person changes the live page      | `place(region, fallback, "morph")`            |
+| `copy-desk`      | Astra  | Two edits of one article: merge other fields, show a conflict       | `status` of `hsxComponent` accepts a function |
+| `trace-explorer` | Carbon | 10,000 rows stay fast and stable while the person types and scrolls | None known                                    |
 
 ### `board`
 
