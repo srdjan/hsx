@@ -480,6 +480,10 @@ const firstState = async <T>(
  * other answer sets `data-hsx-live="ended"`, stops the requests, and puts its
  * HTML fragment, or a fixed message, in the region. The events `liveLost` and
  * `liveBack` tell the page.
+ *
+ * A live region has a stream only while the page is visible. A hidden tab, and
+ * a page in the back/forward cache, close it with no event. A visible page opens
+ * a new stream, whose first event has the present state.
  */
 export const place = <T, E>(
   region: Region<T, E>,

@@ -552,7 +552,7 @@
 
     const ask = async (feed) => {
       clearTimeout(feed.timer);
-      if (feed.asking) return;
+      if (feed.asking || document.hidden) return;
       feed.asking = true;
       // A redirect usually leads to a full sign-in page. Do not follow it.
       const answer = await fetch(feed.url, {
@@ -586,6 +586,22 @@
     };
 
     globalThis.addEventListener("online", () => waiting.forEach(ask));
+
+    // A hidden page is not a viewer: a tab in the background, or a page in the
+    // back/forward cache, where an open stream also uses one of the six
+    // connections of the browser. The first event of each new stream has the
+    // present state, so nothing is lost.
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        waiting.forEach(ask);
+        return connectSSE();
+      }
+      for (const [el, src] of sources) {
+        if (!el.hasAttribute(LIVE)) continue;
+        src.close();
+        sources.delete(el);
+      }
+    });
 
     // A panel can leave the page by any route, and an HTMX delete swap fires no
     // settle event. The observer runs after the change is complete, so a panel
@@ -624,6 +640,7 @@
         }
         if (!url || sources.has(el) || feeds.get(el)?.finished) continue;
         if (waiting.has(feeds.get(el))) continue;
+        if (document.hidden && el.hasAttribute(LIVE)) continue;
         if (el.hasAttribute("data-hsx-sse-error")) continue;
 
         // Same-origin only, matching the fetch mode HTMX pins for its own

@@ -84,14 +84,19 @@ let reportChange: (records: ReadonlyArray<unknown>) => void = () => {};
  * IIFE that reads globals at load, so each case needs its own module instance -
  * hence the cache-busting query.
  */
-// deno-lint-ignore no-explicit-any
-async function boot(bodyHtml: string, readyState = "complete"): Promise<any> {
+async function boot(
+  bodyHtml: string,
+  readyState = "complete",
+  hidden = false,
+  // deno-lint-ignore no-explicit-any
+): Promise<any> {
   const doc = new DOMParser().parseFromString(
     `<html><head></head><body>${bodyHtml}</body></html>`,
     "text/html",
   );
   polyfill(doc);
   Object.defineProperty(doc, "readyState", { value: readyState });
+  Object.defineProperty(doc, "hidden", { value: hidden, writable: true });
 
   const g = globalThis as Record<string, unknown>;
   g.document = doc;
@@ -691,8 +696,11 @@ const LIVE_REGION =
   `data-hsx-sse-resume="" hx-swap="innerHTML"><b>7</b></div>`;
 
 /** Boots a page with one live region. The test answers its HTML requests. */
-async function bootLive(answers: ReadonlyArray<Response | Error>) {
-  const doc = await boot(LIVE_REGION);
+async function bootLive(
+  answers: ReadonlyArray<Response | Error>,
+  { extra = "", hidden = false } = {},
+) {
+  const doc = await boot(LIVE_REGION + extra, "complete", hidden);
   const waits: Array<{ readonly seconds: number; readonly run: () => void }> =
     [];
   const requests: Array<{ readonly url: string; readonly accept: unknown }> =
@@ -734,6 +742,11 @@ async function bootLive(answers: ReadonlyArray<Response | Error>) {
     requests,
     events,
     settle: () => new Promise<void>((done) => real.setTimeout(done, 0)),
+    /** Hides or shows the page, as a tab change or a navigation does. */
+    setHidden: (value: boolean) => {
+      Object.assign(doc, { hidden: value });
+      doc.dispatchEvent(new Event("visibilitychange"));
+    },
     restore: () => Object.assign(globalThis, real),
   };
 }
@@ -856,6 +869,123 @@ Deno.test("a panel that leaves the page closes its stream, and a waiting live re
     globalThis.dispatchEvent(new Event("online"));
     await page.settle();
     assertEquals(page.requests.length, 1);
+  } finally {
+    page.restore();
+  }
+});
+
+// =============================================================================
+// Rest of a live region in a hidden page
+// =============================================================================
+
+Deno.test("a hidden page closes the stream of a live region, and a visible page opens a new one", async () => {
+  const page = await bootLive([], {
+    extra: `<div id="chat" data-hsx-sse-connect="/chat"></div>`,
+  });
+  try {
+    const [live, raw] = opened;
+    live.emit("open");
+    page.setHidden(true);
+    assertEquals(live.closed, true);
+    // A stream without the mark of place() can have an effect. It stays.
+    assertEquals(raw.closed, false);
+
+    page.setHidden(false);
+    assertEquals(opened.map(({ url }) => url), ["/stock", "/chat", "/stock"]);
+    opened[2].emit("open");
+    opened[2].emit("message", "<b>9</b>");
+    assertEquals(page.region.innerHTML, "<b>9</b>");
+    // A rest is not a loss.
+    assertEquals(page.region.getAttribute("data-hsx-live"), "");
+    assertEquals(page.events, []);
+    assertEquals(page.requests, []);
+  } finally {
+    page.restore();
+  }
+});
+
+Deno.test("a hidden page sends no request during an outage, and asks again when it is visible", async () => {
+  const page = await bootLive([
+    htmlAnswer(503, "busy"),
+    htmlAnswer(200, "<b>9</b>"),
+  ]);
+  try {
+    opened[0].close();
+    opened[0].emit("error");
+    await page.settle();
+    assertEquals(page.region.getAttribute("data-hsx-live"), "lost");
+
+    page.setHidden(true);
+    page.waits.forEach((wait) => wait.run());
+    globalThis.dispatchEvent(new Event("online"));
+    await page.settle();
+    assertEquals(page.requests.length, 1);
+    assertEquals(opened.length, 1);
+
+    page.setHidden(false);
+    await page.settle();
+    assertEquals(page.requests.length, 2);
+    assertEquals(page.region.innerHTML, "<b>9</b>");
+    opened[1].emit("open");
+    assertEquals(page.events, ["hsx:live-lost stock", "hsx:live-back stock"]);
+  } finally {
+    page.restore();
+  }
+});
+
+Deno.test("a failed stream after a rest starts the normal recovery", async () => {
+  const page = await bootLive([htmlAnswer(503, "busy")]);
+  try {
+    page.setHidden(true);
+    page.setHidden(false);
+    opened[1].close();
+    opened[1].emit("error");
+    await page.settle();
+    assertEquals(page.region.getAttribute("data-hsx-live"), "lost");
+    assertEquals(page.region.innerHTML, "<b>7</b>");
+    assertEquals(page.events, ["hsx:live-lost stock"]);
+    assertEquals(page.waits.length, 1);
+    assertEquals(page.waits[0].seconds >= 1, true);
+  } finally {
+    page.restore();
+  }
+});
+
+Deno.test("a refusal after a rest ends the live region, and its last state goes", async () => {
+  const page = await bootLive([htmlAnswer(401, "<i>Sign in</i>")]);
+  try {
+    page.setHidden(true);
+    page.setHidden(false);
+    opened[1].close();
+    opened[1].emit("error");
+    await page.settle();
+    assertEquals(page.region.getAttribute("data-hsx-live"), "ended");
+    assertEquals(page.region.innerHTML, "<i>Sign in</i>");
+
+    // An ended region stays ended.
+    page.setHidden(true);
+    page.setHidden(false);
+    await page.settle();
+    assertEquals(page.requests.length, 1);
+    assertEquals(opened.length, 2);
+  } finally {
+    page.restore();
+  }
+});
+
+Deno.test("a live region in a page that starts hidden opens its stream when the page is visible", async () => {
+  const page = await bootLive([], { hidden: true });
+  try {
+    assertEquals(opened.length, 0);
+    page.region.ownerDocument.dispatchEvent(
+      new CustomEvent("htmx:after:settle"),
+    );
+    assertEquals(opened.length, 0);
+
+    page.setHidden(false);
+    await page.settle();
+    assertEquals(opened.map((source) => source.url), ["/stock"]);
+    assertEquals(page.events, []);
   } finally {
     page.restore();
   }

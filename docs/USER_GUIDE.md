@@ -1133,13 +1133,31 @@ example with `swapOob`. For a style, use the attribute:
 `place()`. A stream from `sseConnect` alone never gets a second request, because
 that request can repeat an effect.
 
-**Connections.** Each live region uses one connection for each open window. With
-HTTP/1.1, a browser opens at most six connections to one site, so serve live
-regions with HTTP/2.
+**Connections.** Each live region uses one connection for each visible page.
+With HTTP/1.1, a browser opens at most six connections to one site, so serve
+live regions with HTTP/2.
+
+**Hidden pages.** A live region has a stream only while a person can see the
+page. The bus closes the stream when the tab goes to the background, or when the
+page goes into the back/forward cache of the browser. This causes no event and
+no change of `data-hsx-live`. When the page is visible again, the bus opens a
+new stream, and its first event has the present state. The table above applies
+to that stream, so a refusal removes the last state. A region in an outage sends
+no request while the page is hidden. A page that starts hidden, such as a link
+in a background tab, opens its stream when it becomes visible.
+
+Thus a plain link is a good navigation for a page with live regions: a visitor
+can open many pages, and Back shows the earlier page as it was, with the present
+state.
+
+A hidden page is not a viewer. If your source counts its subscriptions, for
+example to show who is present, the count goes down when a tab goes to the
+background. A stream that must continue in a hidden page, such as a notification
+sound, needs `sseConnect` without `place()`: the bus does not close that stream.
 
 **Runnable examples:** `deno task example:live-region`,
-`deno task example:votes` for `share()`, and `deno task example:status-wall` for
-recovery.
+`deno task example:votes` for `share()`, `deno task example:status-wall` for
+recovery, and `deno task example:parts-catalog` for hidden pages.
 
 ### Refresh related views after a write
 

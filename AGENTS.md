@@ -177,9 +177,11 @@ import { createMcpHandler } from "@srdjan/hsx-mcp";
   live viewers with one key the same source and render. A live region from
   `place()` recovers after its stream stops: the client bus requests `href` as
   HTML, and sets `data-hsx-live` to `lost` or `ended` (events `liveLost` and
-  `liveBack` in `@srdjan/hsx`). Also page streaming: `defer` for one slow part,
-  `renderStream` (`Page.stream()` in `hsxPage`), and `STREAM_SCRIPT_HASH` for a
-  Content Security Policy. A change of `STREAM_SCRIPT` needs a new hash
+  `liveBack` in `@srdjan/hsx`). A hidden page closes the stream of each live
+  region with no event, and a visible page opens a new one. Also page streaming:
+  `defer` for one slow part, `renderStream` (`Page.stream()` in `hsxPage`), and
+  `STREAM_SCRIPT_HASH` for a Content Security Policy. A change of
+  `STREAM_SCRIPT` needs a new hash
 - `@srdjan/hsx/assets` - `serveAssets`, `createAssetHandler`, the HTMX and
   client-bus files for the browser (isolated per-handler ETag caching for fixed
   `extra` files)
