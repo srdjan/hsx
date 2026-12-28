@@ -91,7 +91,7 @@ async function boot(bodyHtml: string): Promise<any> {
   // deno-dom has no MutationObserver. examples/client-bus.test.ts covers the
   // panels that leave the page.
   g.MutationObserver = function () {
-    return { observe() {} };
+    return { observe() {}, takeRecords: () => [] };
   };
   opened.length = 0;
 
@@ -534,6 +534,82 @@ Deno.test("settle discovers new streams", async () => {
   opened[0].emit("message", '<span id="inserted">ready</span>');
   assertEquals(doc.getElementById("inserted").textContent, "ready");
 });
+
+Deno.test("a replacement feed starts its own revisions and ignores old frames", async () => {
+  const doc = await boot(
+    '<div id="panel" data-hsx-sse-connect="/east" hx-swap="innerMorph"><!--hsx-revision:9-->East</div>' +
+      '<output id="total">2</output>',
+  );
+  const panel = doc.getElementById("panel");
+  const east = opened[0];
+  east.emit("message", "<!--hsx-revision:10-->East update");
+  panel.setAttribute("data-hsx-sse-connect", "/west");
+  doc.dispatchEvent(new CustomEvent("htmx:after:settle"));
+
+  east.emit("message", '<output id="total" hx-swap-oob="true">99</output>');
+  east.emit("error");
+  east.emit("hsx-sse-close");
+  opened[1]?.emit("message", "<!--hsx-revision:1-->West");
+  opened[1]?.emit("message", "<!--hsx-revision:0-->Old west");
+
+  assertEquals(panel.textContent, "West");
+  assertEquals(panel.hasAttribute("data-hsx-sse-error"), false);
+  assertEquals(doc.getElementById("total").textContent, "2");
+});
+
+Deno.test("returning to a feed discards its old refresh but keeps its receipt", async () => {
+  const doc = await boot(
+    '<div id="panel" data-hsx-sse-connect="/east"></div><output id="receipt"></output>',
+  );
+  const target = doc.getElementById("panel");
+  const ctx = { target };
+  doc.dispatchEvent(
+    new CustomEvent("htmx:before:request", { detail: { ctx } }),
+  );
+  target.setAttribute("data-hsx-sse-connect", "/west");
+  doc.dispatchEvent(new CustomEvent("htmx:after:settle"));
+  target.setAttribute("data-hsx-sse-connect", "/east");
+  doc.dispatchEvent(new CustomEvent("htmx:after:settle"));
+
+  const fragment = doc.createDocumentFragment();
+  fragment.append("Old east");
+  const tasks = [
+    { type: "main", target, fragment, swapSpec: { style: "innerHTML" } },
+    { type: "oob", target: doc.getElementById("receipt") },
+  ];
+  const detail = { ctx, tasks };
+  doc.dispatchEvent(new CustomEvent("htmx:before:swap", { detail }));
+  assertEquals(tasks.map((task) => task.target.id), ["receipt"]);
+});
+
+for (
+  const { url, expected } of [
+    { url: "/east", expected: [] },
+    {
+      url: "/west",
+      expected: [{ style: "outerMorph", swap: 0, transition: false }],
+    },
+  ]
+) {
+  Deno.test(`a lower revision for ${url} swaps immediately only on a feed change`, async () => {
+    const doc = await boot(
+      '<div id="panel" data-hsx-sse-connect="/east"><!--hsx-revision:9-->East</div>',
+    );
+    const template = doc.createElement("template");
+    template.innerHTML =
+      `<div id="panel" data-hsx-sse-connect="${url}"><!--hsx-revision:1-->New</div>`;
+    const tasks = [{
+      type: "main",
+      target: doc.getElementById("panel"),
+      fragment: template.content,
+      swapSpec: { style: "outerMorph", swap: 500, transition: true },
+    }];
+    doc.dispatchEvent(
+      new CustomEvent("htmx:before:swap", { detail: { tasks } }),
+    );
+    assertEquals(tasks.map((task) => task.swapSpec), expected);
+  });
+}
 
 Deno.test("invalid and empty SSE URLs do not open a connection", async () => {
   await boot(

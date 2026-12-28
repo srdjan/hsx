@@ -5,12 +5,13 @@
 import { assertEquals } from "@std/assert";
 import type { Page } from "playwright";
 import { expect } from "playwright/test";
-import { hsxPage, id, route } from "@srdjan/hsx";
+import { hsxPage, id, render, route } from "@srdjan/hsx";
 import {
   fail,
   ok,
   place,
   type Region,
+  renderStream,
   serveRegion,
   watch,
 } from "@srdjan/hsx/regions";
@@ -218,6 +219,189 @@ for (
       assertEquals(await panel.textContent(), expected);
       stock.set(9);
       await expect(panel).toHaveText("9 available");
+    });
+  });
+}
+
+Deno.test("a live filter switches feeds and ignores a late refresh without losing focus", async () => {
+  const east = createStock();
+  const west = createStock();
+  west.set(2);
+  const captured = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const filter = (
+    <input
+      id="store"
+      name="store"
+      get={route("/choose").bind()}
+      target={id("stock")}
+      swap="outerMorph"
+      trigger="change"
+    />
+  );
+  const region = (store: typeof east, name: string) => ({
+    ...store.region,
+    href: route("/stock/:name").bind({ name }),
+    revision: (n: number) => n,
+    view: (n: number) => (
+      <>
+        {filter}
+        <output>{name} {n}</output>
+      </>
+    ),
+  });
+  const first = region(east, "east");
+  const second = region(west, "west");
+  const Page = hsxPage(() => (
+    <html lang="en">
+      <head>
+        <title>Stores</title>
+      </head>
+      <body>
+        {place(first, filter, "morph")}
+        <div
+          get={route("/held").bind()}
+          target={first.target}
+          swap="innerMorph"
+          trigger="load"
+        />
+        <span id="receipt" />
+      </body>
+    </html>
+  ));
+  await withPage(async (request) => {
+    const url = new URL(request.url);
+    switch (url.pathname) {
+      case "/stock/east":
+        return serveRegion(request, first);
+      case "/stock/west":
+        return serveRegion(request, second);
+      case "/choose": {
+        const next = url.searchParams.get("store") === "west" ? second : first;
+        return render(place(next, filter, "morph"));
+      }
+      case "/held": {
+        const snapshot = await serveRegion(request, {
+          ...first,
+          view: (n) => (
+            <>
+              {first.view(n)}
+              <span id="receipt" swapOob>Delivered</span>
+            </>
+          ),
+        });
+        captured.resolve();
+        await release.promise;
+        return snapshot;
+      }
+      default:
+        return Page.render();
+    }
+  }, async (page) => {
+    const stock = page.locator("#stock");
+    await expect(stock).toHaveText("east 3");
+    await captured.promise;
+    east.set(9);
+    await expect(stock).toHaveText("east 9");
+    const input = await page.getByRole("textbox").elementHandle();
+    await input.fill("west");
+    await input.evaluate((el: HTMLInputElement) => el.setSelectionRange(1, 3));
+    await input.dispatchEvent("change");
+    await expect(stock).toHaveText("west 2").finally(release.resolve);
+    await expect(page.locator("#receipt")).toHaveText("Delivered");
+    assertEquals(await stock.textContent(), "west 2");
+    west.set(4);
+    await expect(stock).toHaveText("west 4");
+    assertEquals(
+      await input.evaluate((el: HTMLInputElement) => [
+        document.activeElement === el,
+        el.value,
+        el.selectionStart,
+        el.selectionEnd,
+      ]),
+      [true, "west", 1, 3],
+    );
+    await expect.poll(east.subscriptions).toBe(0);
+    await input.fill("east");
+    await input.dispatchEvent("change");
+    await expect(stock).toHaveText("east 9");
+  });
+});
+
+for (
+  const [target, swap, feed, snapshot, final, visible] of [
+    ["stock", "outerMorph", "/stock", 8, "9 available", ["9 available"]],
+    ["stock", "outerMorph", "/west", 9, "10 available", [
+      "9 available",
+      "10 available",
+    ]],
+    ["panel", "innerMorph", "/west", 9, "10 available", [
+      "9 available",
+      "10 available",
+    ]],
+  ] as const
+) {
+  Deno.test(`a live ${swap} keeps the newest revision for ${feed}`, async () => {
+    const east = { ...createStock().region, revision: (n: number) => n };
+    const state = (path: string, count: number) => ({
+      ...east,
+      href: route(path).bind(),
+      source: async function* () {
+        yield ok(count);
+      },
+    });
+    let current = state("/stock", 9);
+    const Page = hsxPage(() => (
+      <html lang="en">
+        <head>
+          <title>Stock</title>
+        </head>
+        <body>
+          <main id="panel">{place(east, "Loading", "morph")}</main>
+          <button
+            type="button"
+            get={route("/snapshot").bind()}
+            target={id(target)}
+            swap={swap}
+          >
+            Refresh
+          </button>
+        </body>
+      </html>
+    ));
+    await withPage((request) => {
+      switch (new URL(request.url).pathname) {
+        case "/stock":
+          return serveRegion(request, east);
+        case "/snapshot":
+          return renderStream(place(current, "Loading", "morph"));
+        case "/west":
+          return serveRegion(request, {
+            ...current,
+            source: async function* () {
+              yield ok(1);
+              yield ok(10);
+            },
+          });
+        default:
+          return Page.render();
+      }
+    }, async (page) => {
+      const panel = page.locator("#stock");
+      await expect(panel).toHaveText("3 available");
+      await refreshStock(page);
+      await expect(panel).toHaveText("9 available");
+      current = state(feed, snapshot);
+      const updates = await panel.evaluateHandle((el) => {
+        const texts = new Set([el.textContent]);
+        new MutationObserver(() => texts.add(el.textContent))
+          .observe(el, { childList: true, subtree: true, characterData: true });
+        return texts;
+      });
+      await refreshStock(page);
+      await expect(panel).toHaveText(final);
+      const seen = await updates.evaluate((texts) => [...texts]);
+      assertEquals<readonly string[]>(seen, visible);
     });
   });
 }

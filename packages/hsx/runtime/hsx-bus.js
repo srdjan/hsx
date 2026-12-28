@@ -29,6 +29,21 @@
   if (document[RUNNING]) return;
   document[RUNNING] = true;
 
+  // HTMX can issue trigger="load" requests before the bus starts. Give
+  // the request and the later connection the same feed identity.
+  const CONNECT = "data-hsx-sse-connect";
+  const feeds = new WeakMap();
+  const refreshes = new WeakMap();
+  const feedFor = (el, url) => {
+    if (!feeds.has(el)) feeds.set(el, { el, url });
+    return feeds.get(el);
+  };
+  document.addEventListener("htmx:before:request", ({ detail }) => {
+    const el = detail?.ctx?.target;
+    const url = el?.getAttribute?.(CONNECT);
+    if (url) refreshes.set(detail.ctx, feedFor(el, url));
+  });
+
   const run = () => {
     const meta = document.querySelector('meta[name="hsx-bus-config"]');
     const cfg = { root: "body", debug: false };
@@ -218,10 +233,6 @@
 
     const SSE_CLOSE = "hsx-sse-close";
     const sources = new Map(); // element -> EventSource
-    // Elements whose stream already ended. They keep data-hsx-sse-connect in
-    // the DOM, so without this the next re-scan would reopen the connection and
-    // the server would replay the whole turn.
-    const finished = new WeakSet();
 
     const POSITIONS = {
       innerHTML: "innerHTML",
@@ -395,7 +406,14 @@
     // replace its marker, and another listener can cancel an HTTP swap.
     const revisions = new WeakMap();
     const compare = (el, pos, frame) => {
-      if (pos !== "innerHTML" && pos !== "innerMorph") return;
+      if (pos === "outerMorph") {
+        frame = frame.firstElementChild;
+        const url = frame?.getAttribute(CONNECT);
+        if (!url || !el.id || frame.id !== el.id) return;
+        if (url !== el.getAttribute(CONNECT)) {
+          return revision(frame) === undefined ? undefined : "current";
+        }
+      } else if (pos !== "innerHTML" && pos !== "innerMorph") return;
       const shown = revision(el);
       if (shown !== undefined) revisions.set(el, shown);
       const next = revision(frame);
@@ -414,7 +432,17 @@
     document.addEventListener("htmx:before:swap", (event) => {
       const tasks = event.detail?.tasks;
       const task = tasks?.find((t) => t.type === "main");
-      if (!task?.target?.hasAttribute?.("data-hsx-sse-connect")) return;
+      if (!task?.target) return;
+      const prior = refreshes.get(event.detail.ctx);
+      if (
+        prior?.el === task.target && prior !== feeds.get(task.target) &&
+        (task.swapSpec.style === "innerHTML" ||
+          task.swapSpec.style === "innerMorph")
+      ) {
+        tasks.splice(tasks.indexOf(task), 1);
+        return;
+      }
+      if (!task.target.hasAttribute?.(CONNECT)) return;
       const order = compare(task.target, task.swapSpec.style, task.fragment);
       if (order === "stale") tasks.splice(tasks.indexOf(task), 1);
       // A delayed insertion could overwrite a newer frame after this check.
@@ -451,10 +479,25 @@
       }
     };
 
-    const connectSSE = () => {
-      for (const el of document.querySelectorAll("[data-hsx-sse-connect]")) {
-        const url = el.getAttribute("data-hsx-sse-connect");
-        if (!url || sources.has(el) || finished.has(el)) continue;
+    const connectSSE = (
+      panels = document.querySelectorAll(`[${CONNECT}]`),
+      keepMarker,
+    ) => {
+      for (const el of panels) {
+        const url = el.getAttribute(CONNECT);
+        const previous = feeds.get(el);
+        if (previous && previous.url !== url) {
+          sources.get(el)?.close();
+          sources.delete(el);
+          feeds.delete(el);
+          el.removeAttribute("data-hsx-sse-error");
+          revisions.delete(el);
+          for (const [slot, panel] of pending) {
+            if (panel === el) pending.delete(slot);
+          }
+          if (!keepMarker && revision(el) !== undefined) el.firstChild.remove();
+        }
+        if (!url || sources.has(el) || feeds.get(el)?.finished) continue;
         if (el.hasAttribute("data-hsx-sse-error")) continue;
 
         // Same-origin only, matching the fetch mode HTMX pins for its own
@@ -475,7 +518,10 @@
         const name = el.getAttribute("data-hsx-sse-swap") || "message";
         const pos = positionOf(el);
         const src = new EventSource(url);
+        const feed = feedFor(el, url);
         sources.set(el, src);
+        const active = () =>
+          sources.get(el) === src && el.getAttribute(CONNECT) === url;
         log("sse open", url, name, pos);
 
         // finish() ends the turn for good; drop() frees the slot but lets a
@@ -485,13 +531,14 @@
         const finish = () => {
           src.close();
           sources.delete(el);
-          finished.add(el);
+          feed.finished = true;
         };
         const drop = () => {
           src.close();
           sources.delete(el);
         };
         src.addEventListener(name, (ev) => {
+          if (!active()) return;
           insert(el, pos, ev.data);
           // A frame can carry bus attributes of its own; the settle rescan
           // does not run for an SSE insert, so register them here.
@@ -500,10 +547,12 @@
           if (!document.contains(el)) finish();
         });
         src.addEventListener(SSE_CLOSE, () => {
+          if (!active()) return;
           log("sse close", url);
           finish();
         });
         src.addEventListener("error", () => {
+          if (!active()) return;
           if (
             el.hasAttribute("data-hsx-sse-resume") &&
             src.readyState === EventSource.CONNECTING
@@ -538,14 +587,40 @@
       }
     };
 
+    const reconcile = (records, morph) => {
+      if (!records.length) return;
+      closeDetached();
+      for (const { type, target } of records) {
+        if (type !== "attributes" || !target.isConnected) continue;
+        // A morph can reuse an identical marker. Outside a morph only
+        // a marker inserted with the new URL belongs to the new feed.
+        const keepMarker = morph?.contains(target) ||
+          records.some((r) =>
+            r.target === target && [...r.addedNodes].includes(target.firstChild)
+          );
+        connectSSE([target], keepMarker);
+      }
+    };
+    const observer = new MutationObserver((records) => reconcile(records));
+    document.addEventListener("htmx:before:settle", ({ detail }) => {
+      const task = detail?.task;
+      const style = task?.swapSpec?.style;
+      if (style === "innerMorph" || style === "outerMorph") {
+        reconcile(observer.takeRecords(), task.target);
+      }
+    });
     const scan = () => {
+      reconcile(observer.takeRecords());
       addCustomTriggers();
       register();
       connectSSE();
     };
     scan();
-    new MutationObserver(closeDetached)
-      .observe(document, { childList: true, subtree: true });
+    observer.observe(document, {
+      childList: true,
+      subtree: true,
+      attributeFilter: [CONNECT],
+    });
     // HTMX may swap in subscribers, emitters, or SSE elements; re-scan.
     // Listen on document, not body, so the handler still runs for a swap whose
     // target sits outside <body> or is replaced during the swap.

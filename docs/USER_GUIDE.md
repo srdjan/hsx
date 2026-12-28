@@ -969,12 +969,70 @@ event ID. Send the complete view with the HSX comments intact.
 
 While the live region stays mounted (`true` or `"morph"`), the HSX client bus
 ignores lower revisions from either source. Failures still appear. The same
-revision can restore the view after a failure. Direct `innerHTML` and
-`innerMorph` swaps with a revision run immediately, even with a swap delay or
-view transition. Other swaps keep their normal timing.
+revision can restore the view after a failure.
 
-Keep the same feed and revision sequence for each live element. To change either
-one, replace the whole element with a new `place()` using `swap="outerHTML"`.
+For direct HTTP responses with a revision, HSX skips the swap delay and view
+transition for `innerHTML` and `innerMorph`. It also skips both for `outerMorph`
+when the response keeps the same live host ID, even if the feed URL changes.
+Other swaps keep their normal timing.
+
+### Switch a live feed without losing focus
+
+Keep the region's target ID and change its `href`. Put `swap="outerMorph"` on
+the filter. Give the input the same ID in the fallback and in each live view so
+HTMX can keep its focus, text and selection.
+
+In the stock example, let `shop.stockSource(store)` watch one store and return
+the same type of source as `inventory.source`.
+
+```tsx
+import type { Renderable } from "@srdjan/hsx";
+
+const storeView = (store: string, content: Renderable) => (
+  <section>
+    <label>
+      Store
+      <input
+        id="store-filter"
+        name="store"
+        value={store}
+        get={route("/choose-store").bind()}
+        trigger="input"
+        sync="this:replace"
+        target={inventory.target}
+        swap="outerMorph"
+      />
+    </label>
+    {content}
+  </section>
+);
+
+const stockFor = (store: string): Region<Stock, StockError> => ({
+  ...inventory,
+  href: route("/stock/:store").bind({ store }),
+  source: shop.stockSource(store),
+  view: ({ count }) => storeView(store, <output>{count}</output>),
+  failed: (error) => storeView(store, inventory.failed(error)),
+});
+
+const storePanel = (store: string) =>
+  place(stockFor(store), storeView(store, <Loading />), "morph");
+```
+
+Put `storePanel(store)` on the page. When `/choose-store` receives a valid
+`store` query value, return `renderStream(storePanel(store))` from
+`@srdjan/hsx/regions`. This sends the panel with its first state, even if the
+store did not change. At `/stock/:store`, call
+`serveRegion(req, stockFor(store))`.
+
+When the URL changes, HSX closes the old feed and starts a new revision
+sequence. It ignores events from the old feed. If a direct `innerHTML` or
+`innerMorph` refresh for the old feed arrives after the switch, HSX skips that
+update. HTMX can still apply a delayed swap or view transition it already queued
+for an unversioned response.
+
+To restart the revision sequence at the same URL, replace the whole region with
+`swap="outerHTML"`.
 
 ### Stream a page
 
@@ -1069,10 +1127,10 @@ the element's `swap`:
 <div sseConnect="/stream/42" sseSwap="message" swap="beforeend"></div>;
 ```
 
-The swap must be additive. `outerHTML`, `outerMorph`, `outerSync`, and `delete`
-all detach the element the stream is bound to, so the connection would close
-after the first frame; HSX rejects that combination at render time rather than
-truncating the stream silently.
+HSX rejects `outerHTML`, `outerMorph`, `outerSync` and `delete` on the
+`sseConnect` element. This restriction applies to incoming frames. A separate
+HTTP control can [switch the feed](#switch-a-live-feed-without-losing-focus)
+with `outerMorph`.
 
 Frames may carry `swapOob` elements. HTMX runs its own out-of-band pipeline only
 on responses it fetched, so the bus applies them: an out-of-band element is
@@ -1106,9 +1164,9 @@ On a page without HTMX, `innerMorph` replaces the nodes, as `innerHTML` does.
 The same occurs when the `extensions` setting of HTMX does not include
 `hsx-bus`.
 
-The bus closes the connection when the element with `sseConnect` leaves the
-page, for example after a `delete` swap or the `remove` action. An element that
-only moves keeps its connection.
+The bus closes the connection when the element leaves the page or loses
+`sseConnect`. If the URL changes, the bus connects to the new URL. An element
+that only moves keeps its connection.
 
 Producers must announce the end of the stream. `renderSSE` sends a final
 `hsx-sse-close` frame automatically; a hand-rolled producer must send one too,

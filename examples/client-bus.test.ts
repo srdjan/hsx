@@ -233,6 +233,34 @@ Deno.test("client bus: a frame draws in an SVG panel and an SVG target", () =>
     },
   ));
 
+Deno.test("client bus: a finished panel can switch feeds in place", () =>
+  withBody(
+    [
+      jsx("div", { id: "feed", sseConnect: "/first" }),
+      jsx("button", {
+        get: "/next",
+        target: "#feed",
+        swap: "outerMorph",
+        children: "Next report",
+      }),
+    ],
+    {
+      "/first": stream("First report"),
+      "/second": stream("Second report"),
+      "/next": () =>
+        new Response(
+          renderHtml(jsx("div", { id: "feed", sseConnect: "/second" })),
+          { headers: { "content-type": "text/html" } },
+        ),
+    },
+    async (page) => {
+      const feed = page.locator("#feed");
+      await expect(feed).toHaveText("First report");
+      await page.getByRole("button", { name: "Next report" }).click();
+      await expect(feed).toHaveText("Second report");
+    },
+  ));
+
 Deno.test("client bus: a panel that leaves the page closes its connection", () => {
   const feed = openStream();
   const ticker = openStream();
@@ -327,6 +355,32 @@ Deno.test("htmx: a boosted link with pushUrl false keeps the address", () =>
       await page.locator("#loud").click();
       await expect(page.locator("output")).toHaveText("Loud page");
       assertEquals(new URL(page.url()).pathname, "/loud");
+    },
+  ));
+
+Deno.test("client bus: dismissing a message also refreshes the count", () =>
+  withBody(
+    [
+      jsx("button", { emit: "dismiss", children: "Dismiss" }),
+      jsx("div", {
+        on: "dismiss",
+        act: "remove",
+        get: "/count",
+        trigger: "dismiss from:body",
+        target: "#count",
+        swap: "innerHTML",
+        children: "Current message",
+      }),
+      jsx("output", { id: "count", children: "0" }),
+    ],
+    {
+      "/count": () =>
+        new Response("1", { headers: { "content-type": "text/html" } }),
+    },
+    async (page) => {
+      await page.getByRole("button", { name: "Dismiss" }).click();
+      await expect(page.getByText("Current message")).toHaveCount(0);
+      await expect(page.locator("#count")).toHaveText("1");
     },
   ));
 
