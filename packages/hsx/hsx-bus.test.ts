@@ -50,6 +50,16 @@ Deno.test("busTrigger normalizes to data-hsx-trigger", () => {
   assertStringIncludes(html, 'data-hsx-trigger="change"');
 });
 
+Deno.test("sizeLimit gives the limit and its text to the bus", () => {
+  const sizeLimit = { maxBytes: 1024, message: "Select at most 1 kB." };
+  const html = renderHtml(bodyPage(jsx("input", { type: "file", sizeLimit })));
+  assertStringIncludes(
+    html,
+    '<input type="file" data-hsx-max-bytes="1024" data-hsx-too-large="Select at most 1 kB.">',
+  );
+  assertStringIncludes(html, "/static/hsx-bus.js");
+});
+
 Deno.test("bus attributes never produce hx-* attributes", () => {
   const html = renderHtml(
     jsx("button", { emit: "toast", on: "x", act: "show" }),

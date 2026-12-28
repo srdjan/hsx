@@ -240,6 +240,24 @@ export const saveBack: EventName<"hsx:save-back", { target: string }> = event(
   "hsx:save-back",
 );
 
+/**
+ * The client bus sends this event while a request with a file goes out, when
+ * an element listens for it with `on`. `percent` is the part of the body that
+ * left the browser, from 0 to 100. `target` is the ID of the form.
+ */
+export const uploadProgress: EventName<
+  "hsx:upload-progress",
+  { target: string; percent: number }
+> = event("hsx:upload-progress");
+
+/**
+ * Publish this event with `emit` to stop each request with a file that has no
+ * answer. The form keeps its content, and its button works again.
+ */
+export const uploadStop: EventName<"hsx:upload-stop"> = event(
+  "hsx:upload-stop",
+);
+
 export type HsxSwapStyle =
   | "innerHTML"
   | "outerHTML"

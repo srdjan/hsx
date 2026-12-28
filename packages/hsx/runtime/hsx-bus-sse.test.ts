@@ -1347,3 +1347,183 @@ for (
     }
   });
 }
+
+// =============================================================================
+// A request with a file
+// =============================================================================
+
+/** The XMLHttpRequest double. A test gives the progress and the answer. */
+type FakeUpload = {
+  readonly upload: { onprogress?: (ev: unknown) => void };
+  readonly sent: Record<string, unknown>;
+  status: number;
+  response: ArrayBuffer | null;
+  responseURL: string;
+  onload?: () => void;
+  onerror?: () => void;
+  onabort?: () => void;
+  readonly open: (method: string, url: string) => void;
+  readonly setRequestHeader: (name: string, value: string) => void;
+  readonly getAllResponseHeaders: () => string;
+  readonly send: (body: unknown) => void;
+  readonly abort: () => void;
+  readonly answer: (
+    status: number,
+    headers: string,
+    text: string,
+    url: string,
+  ) => void;
+};
+
+/** The last request that went out. */
+let lastUpload: FakeUpload | undefined;
+
+function fakeUpload(): FakeUpload {
+  const sent: Record<string, unknown> = {};
+  let answerHeaders = "";
+  const xhr: FakeUpload = {
+    upload: {},
+    sent,
+    status: 0,
+    response: null,
+    responseURL: "",
+    open: (method, url) => {
+      Object.assign(sent, { method, url });
+    },
+    setRequestHeader: (name, value) => {
+      sent[name] = value;
+    },
+    getAllResponseHeaders: () => answerHeaders,
+    send: (body) => {
+      sent.body = body;
+      lastUpload = xhr;
+    },
+    abort: () => xhr.onabort?.(),
+    answer: (status, headers, text, url) => {
+      answerHeaders = headers;
+      xhr.status = status;
+      xhr.response = new TextEncoder().encode(text).buffer as ArrayBuffer;
+      xhr.responseURL = url;
+      xhr.onload?.();
+    },
+  };
+  return xhr;
+}
+
+/** Boots a page, and gives the bus a request with a file, as HTMX does. */
+async function bootUpload(listener: string) {
+  const doc = await boot(`<form id="up"></form>${listener}`);
+  lastUpload = undefined;
+  Object.assign(globalThis, { XMLHttpRequest: fakeUpload });
+  const events: number[] = [];
+  doc.body.addEventListener(
+    "hsx:upload-progress",
+    (ev: CustomEvent) =>
+      ev.detail.target === "up" && events.push(ev.detail.percent),
+  );
+  const stop = new AbortController();
+  const body = new FormData();
+  body.set("files", new File(["abc"], "a.txt"));
+  const request = {
+    method: "POST",
+    mode: "same-origin",
+    headers: { "HX-Request": "true" },
+    body,
+    signal: stop.signal,
+    abort: (reason?: unknown) => stop.abort(reason),
+  };
+  const fetch = () => Promise.reject(new Error("fetch"));
+  const ctx = { sourceElement: doc.getElementById("up"), request, fetch };
+  doc.dispatchEvent(
+    new CustomEvent("htmx:before:request", { detail: { ctx } }),
+  );
+  return {
+    doc,
+    events,
+    request,
+    usesFetch: () => ctx.fetch === fetch,
+    /** HTMX reports the end of the request. */
+    finish: () =>
+      doc.dispatchEvent(
+        new CustomEvent("htmx:finally:request", { detail: { ctx } }),
+      ),
+    send: (url: string) =>
+      (ctx.fetch as (url: string, init: unknown) => Promise<Response>)(
+        url,
+        request,
+      ),
+  };
+}
+
+const PROGRESS_LISTENER = `<progress data-hsx-on="hsx:upload-progress">`;
+
+Deno.test("a request with a file reports its progress, and gives the answer of the server", async () => {
+  const page = await bootUpload(PROGRESS_LISTENER);
+  const answer = page.send("/files");
+  const sent = lastUpload;
+  assertEquals(sent?.sent, {
+    method: "POST",
+    url: "/files",
+    "hx-request": "true",
+    body: page.request.body,
+  });
+  sent?.upload.onprogress?.({ loaded: 1, total: 3 });
+  sent?.upload.onprogress?.({ loaded: 3, total: 3 });
+  assertEquals(page.events, [0, 33, 100]);
+
+  sent?.answer(
+    413,
+    "content-type: text/html\r\nhx-retarget: #error\r\nx-empty: \r\n",
+    "Too large",
+    "http://localhost/moved",
+  );
+  const { status, headers, url } = await answer;
+  assertEquals([status, url], [413, "http://localhost/moved"]);
+  assertEquals([...headers], [
+    ["content-type", "text/html"],
+    ["hx-retarget", "#error"],
+    ["x-empty", ""],
+  ]);
+  assertEquals(await (await answer).text(), "Too large");
+});
+
+Deno.test("a request with a file leaves another origin to fetch, and refuses its answer after a redirect", async () => {
+  const page = await bootUpload(PROGRESS_LISTENER);
+  const outside = await page.send("http://other.example/files").catch((e) => e);
+  assertEquals([outside.message, lastUpload], ["fetch", undefined]);
+
+  const moved = page.send("/files").catch((e) => e);
+  lastUpload?.answer(200, "", "Stored", "http://other.example/files");
+  assertEquals((await moved).name, "TypeError");
+});
+
+Deno.test("a request with a file ends as with fetch: without content, a lost connection, or a stop", async () => {
+  const page = await bootUpload(PROGRESS_LISTENER);
+  const empty = page.send("/files");
+  lastUpload?.answer(204, "", "", "http://localhost/files");
+  assertEquals((await empty).status, 204);
+
+  const lost = page.send("/files").catch((e) => e);
+  lastUpload?.onerror?.();
+  assertEquals((await lost).name, "TypeError");
+
+  const stopped = page.send("/files").catch((reason) => reason);
+  page.request.abort("timeout");
+  assertEquals(await stopped, "timeout");
+});
+
+Deno.test("a request with a file keeps fetch when no element shows the progress", async () => {
+  assertEquals((await bootUpload("")).usesFetch(), true);
+  assertEquals((await bootUpload(PROGRESS_LISTENER)).usesFetch(), false);
+});
+
+Deno.test("the stop event stops each request with a file that has no answer", async () => {
+  const page = await bootUpload("");
+  page.doc.body.dispatchEvent(new CustomEvent("hsx:upload-stop"));
+  assertEquals(page.request.signal.aborted, true);
+
+  const later = await bootUpload("");
+  later.finish();
+  later.doc.body.dispatchEvent(new CustomEvent("hsx:upload-stop"));
+  assertEquals(later.request.signal.aborted, false);
+});

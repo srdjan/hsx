@@ -1803,6 +1803,70 @@ changes the root element and logs each event.
 
 **Runnable example:** `deno task example:event-bus`.
 
+### Upload a file with a limit, progress, and Stop
+
+```tsx
+import {
+  hsxComponent,
+  limitBody,
+  uploadProgress,
+  uploadStop,
+} from "@srdjan/hsx";
+
+const MAX_BYTES = 8 * 1024 * 1024;
+
+const Files = hsxComponent("/files", {
+  methods: ["POST"],
+  async handler(req) {
+    const form = await limitBody(req, MAX_BYTES).formData();
+    return { count: form.getAll("files").length };
+  },
+  render: ({ count }) => <p>{count} stored</p>,
+});
+
+const UploadForm = () => (
+  <form post={Files.bind()} enctype="multipart/form-data">
+    <label for="files">Files</label>
+    <input
+      id="files"
+      type="file"
+      name="files"
+      multiple
+      sizeLimit={{ maxBytes: MAX_BYTES, message: "Select at most 8 MB." }}
+    />
+    <button type="submit">Upload</button>
+    <progress
+      max={100}
+      value={0}
+      aria-label="Upload"
+      on={uploadProgress}
+      act="set-attr value=$detail.percent"
+    />
+    <button type="button" emit={uploadStop}>Stop</button>
+  </form>
+);
+```
+
+- `sizeLimit` adds the sizes of the selected files. Above `maxBytes`, the
+  browser shows `message` on the input, and the form sends nothing. The body is
+  a little larger than its files, and a request can come without the browser.
+  Thus `limitBody` on the server uses the same number.
+- The event `uploadProgress` has `percent`, from 0 to 100, and `target`, the ID
+  of the form. `percent` is the part of the body that left the browser. Show it
+  in a `<progress>` element. Do not write it into an element with
+  `role="status"`, because a screen reader then reads each value.
+- The bus sends a request with a file through `XMLHttpRequest` only when an
+  element on the page listens for `uploadProgress`. Each other request uses
+  `fetch`. The answer, the time limit, `sync`, and `once()` work as before.
+- `uploadStop` stops each request with a file that has no answer. The form keeps
+  its files, and its button works again. The body that the server reads fails,
+  so store a file only after `formData()` returns.
+
+Without JavaScript, the browser sends the form itself, and only the server
+applies the limit.
+
+**Runnable example:** `deno task example:file-upload`.
+
 ## Styles
 
 `@srdjan/hsx-styles` is an optional stylesheet: the

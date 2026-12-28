@@ -12,6 +12,8 @@
  *             from core, so this runtime owns it. With swap="innerMorph", a
  *             frame changes the present nodes with the morph of HTMX.
  *   once()    a form with this key goes out again until an answer arrives.
+ *   sizeLimit an input refuses files above the limit, before a request.
+ *   upload    a request with a file reports its progress, and can stop.
  *
  * Verbs: toggle-class|add-class|remove-class <cls>, set-attr n=v, remove-attr n,
  * set-text <text>, show, hide, remove, clone-template #id into <sel> [as append|prepend].
@@ -61,9 +63,25 @@
     } catch { /* keep defaults */ }
 
     const root = document.querySelector(cfg.root) || document.body;
-    const seen = new Set(); // event names with a registered listener
+    // Event names with a registered listener.
+    const seen = new Set();
     const isField = (el) => /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName);
     const log = (...a) => cfg.debug && console.debug("[hsx-bus]", ...a);
+
+    const announce = (name, detail) => {
+      log("emit", name, detail);
+      root.dispatchEvent(new CustomEvent(name, { detail, bubbles: true }));
+    };
+    /** Tells the page that an element lost the server, or has it again. */
+    const announceLost = (kind, isLost, el) =>
+      announce(`hsx:${kind}-${isLost ? "lost" : "back"}`, { target: el.id });
+    const setBusy = (el, isBusy) =>
+      isBusy
+        ? el.setAttribute("aria-busy", "true")
+        : el.removeAttribute("aria-busy");
+    const isOwnOrigin = (url) =>
+      URL.canParse(url, location.href) &&
+      new URL(url, location.href).origin === location.origin;
 
     // ---- Publish --------------------------------------------------------
 
@@ -87,8 +105,7 @@
       // An emit-only form would navigate; stop it. When HTMX owns the form,
       // let HTMX run its request and just emit alongside.
       if (el.tagName === "FORM" && !ownsRequest(el)) ev.preventDefault();
-      log("emit", name, detail);
-      root.dispatchEvent(new CustomEvent(name, { detail, bubbles: true }));
+      announce(name, detail);
     };
 
     const onTrigger = (ev) => {
@@ -115,7 +132,8 @@
     const resolve = (tok, detail) => {
       if (!tok.startsWith("$detail")) return tok;
       if (tok === "$detail") return String(detail);
-      const v = detail?.[tok.slice(8)]; // "$detail." is 8 chars
+      // "$detail." is 8 chars.
+      const v = detail?.[tok.slice(8)];
       return v == null ? "" : String(v);
     };
 
@@ -238,7 +256,8 @@
     // sseConnect at an origin you do not control.
 
     const SSE_CLOSE = "hsx-sse-close";
-    const feeds = new Map(); // live URL or raw element -> feed
+    // Live URL or raw element -> feed.
+    const feeds = new Map();
 
     const POSITIONS = {
       innerHTML: "innerHTML",
@@ -518,27 +537,20 @@
       (1 + Math.random() / 4);
     const STREAM_ALERT =
       '<p role="alert">Stream unavailable. Refresh to recover.</p>';
-    const waiting = new Set(); // feeds between a failed stream and the next one
+    // Feeds between a failed stream and the next one.
+    const waiting = new Set();
     // A swap can reset the attribute, so the events do not depend on it.
     const lost = new WeakSet();
 
     const setLive = (el, state) => {
       const isLost = state === "lost";
       el.setAttribute(LIVE, state);
-      if (isLost) el.setAttribute("aria-busy", "true");
-      else el.removeAttribute("aria-busy");
+      setBusy(el, isLost);
       if (isLost === lost.has(el)) return;
       if (isLost) lost.add(el);
       else lost.delete(el);
       if (state === "ended") return;
-      const name = isLost ? "lost" : "back";
-      log("live", name, el.getAttribute(CONNECT));
-      root.dispatchEvent(
-        new CustomEvent("hsx:live-" + name, {
-          detail: { target: el.id },
-          bubbles: true,
-        }),
-      );
+      announceLost("live", isLost, el);
     };
 
     const drop = (feed) => {
@@ -647,6 +659,90 @@
 
     globalThis.addEventListener("online", () => waiting.forEach(ask));
 
+    // ---- A request with a file -------------------------------------------
+    // fetch gives no progress of an upload. When an element listens for the
+    // progress, a request with a file thus goes out with XMLHttpRequest. Its
+    // answer has the form of a fetch answer, so HTMX and the repeat of a
+    // once() form work as before.
+
+    const MAX_BYTES = "data-hsx-max-bytes";
+    const PROGRESS = "hsx:upload-progress";
+    // Contexts of the requests without an answer.
+    const uploads = new Set();
+
+    // The browser shows the text of the page, and HTMX sends nothing.
+    document.addEventListener("change", ({ target }) => {
+      if (!target.hasAttribute?.(MAX_BYTES)) return;
+      const bytes = [...target.files ?? []].reduce((sum, f) => sum + f.size, 0);
+      target.setCustomValidity(
+        bytes > Number(target.getAttribute(MAX_BYTES))
+          ? target.getAttribute("data-hsx-too-large")
+          : "",
+      );
+      target.reportValidity();
+    });
+
+    const upload = (source, send) => (url, request) =>
+      // XMLHttpRequest follows a redirect to each origin, and fetch does not.
+      !isOwnOrigin(url)
+        ? send(url, request)
+        : new Promise((resolve, reject) => {
+          const { method, headers, body, signal } = request;
+          const fail = () => reject(new TypeError("Failed to fetch"));
+          const show = (percent) =>
+            announce(PROGRESS, { target: source.id, percent });
+          signal.throwIfAborted();
+          signal.addEventListener("abort", () => xhr.abort());
+          const xhr = new XMLHttpRequest();
+          xhr.open(method, url);
+          xhr.responseType = "arraybuffer";
+          new Headers(headers).forEach((value, name) =>
+            xhr.setRequestHeader(name, value)
+          );
+          xhr.upload.onprogress = ({ loaded, total }) =>
+            total && show(Math.floor(loaded / total * 100));
+          xhr.onload = () => {
+            if (!isOwnOrigin(xhr.responseURL)) return fail();
+            // A status such as 204 permits no body, also not an empty one.
+            const answer = new Response(
+              xhr.response.byteLength ? xhr.response : null,
+              {
+                status: xhr.status,
+                headers: xhr.getAllResponseHeaders().split("\r\n")
+                  .filter(Boolean).map((line) => line.split(/: (.*)/, 2)),
+              },
+            );
+            Object.defineProperty(answer, "url", { value: xhr.responseURL });
+            resolve(answer);
+          };
+          // An answer that stops in the middle is an error, not a short answer.
+          xhr.onerror = fail;
+          xhr.onabort = () => reject(signal.reason);
+          show(0);
+          xhr.send(body);
+        });
+
+    // This listener comes before the one of once(), which wraps ctx.fetch.
+    document.addEventListener("htmx:before:request", ({ detail: { ctx } }) => {
+      const body = ctx.request?.body;
+      if (
+        !(body instanceof FormData) ||
+        ![...body.values()].some((value) => value instanceof File)
+      ) return;
+      uploads.add(ctx);
+      if (document.querySelector(`[data-hsx-on~="${PROGRESS}"]`)) {
+        ctx.fetch = upload(ctx.sourceElement, ctx.fetch);
+      }
+    });
+    document.addEventListener(
+      "htmx:finally:request",
+      ({ detail }) => uploads.delete(detail.ctx),
+    );
+    root.addEventListener(
+      "hsx:upload-stop",
+      () => uploads.forEach((ctx) => ctx.request.abort()),
+    );
+
     // ---- Repeat of a form with a once() key ------------------------------
     // The server applies such a form one time, so the bus can send it again
     // until an answer arrives. The repeats stay inside the fetch of one HTMX
@@ -659,21 +755,10 @@
 
     const setSave = (form, isLost) => {
       if (isLost === form.hasAttribute(SAVE)) return;
-      if (isLost) {
-        form.setAttribute(SAVE, "lost");
-        form.setAttribute("aria-busy", "true");
-      } else {
-        form.removeAttribute(SAVE);
-        form.removeAttribute("aria-busy");
-      }
-      const name = isLost ? "lost" : "back";
-      log("save", name, form.id);
-      root.dispatchEvent(
-        new CustomEvent("hsx:save-" + name, {
-          detail: { target: form.id },
-          bubbles: true,
-        }),
-      );
+      if (isLost) form.setAttribute(SAVE, "lost");
+      else form.removeAttribute(SAVE);
+      setBusy(form, isLost);
+      announceLost("save", isLost, form);
     };
 
     /** Ends after the time, with the network, or with an abort. */
@@ -725,10 +810,7 @@
               // follow the effect, so the key stays.
               const input = form.querySelector(`[name="${ONCE}"]`);
               if (answer.status < 500 && input?.value === key) {
-                input.value = Array.from(
-                  crypto.getRandomValues(new Uint8Array(16)),
-                  (byte) => byte.toString(16).padStart(2, "0"),
-                ).join("");
+                input.value = crypto.getRandomValues(new Uint32Array(4)).join();
               }
               return answer;
             }
@@ -872,15 +954,8 @@
         // Same-origin only, matching the fetch mode HTMX pins for its own
         // requests. A frame is inserted as HTML, so an off-origin stream would
         // be script injection with extra steps.
-        let abs;
-        try {
-          abs = new URL(url, location.href);
-        } catch {
-          log("sse bad url", url);
-          continue;
-        }
-        if (abs.origin !== location.origin) {
-          log("sse blocked cross-origin", url);
+        if (!isOwnOrigin(url)) {
+          log("sse blocked", url);
           continue;
         }
 

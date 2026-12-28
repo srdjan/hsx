@@ -24,11 +24,11 @@ export type AssetFiles = Readonly<Record<string, string>>;
 
 const SCRIPTS: AssetFiles = {
   "/static/htmx.js": htmxScript,
-  // The browser does not need the full-line comments and the indentation.
-  "/static/hsx-bus.js": busScript.replace(
-    /^(?:\s|\/\/.*|\/\*[\s\S]*?\*\/)+/gm,
-    "",
-  ),
+  // The browser does not need the full-line comments, the indentation, and a
+  // line break after a character that always continues.
+  "/static/hsx-bus.js": busScript
+    .replace(/^(?:\s|\/\/.*|\/\*[\s\S]*?\*\/)+/gm, "")
+    .replace(/(?<=[;,{([])\n/g, ""),
 };
 
 const bundledEtags = new Map<string, Promise<string>>();

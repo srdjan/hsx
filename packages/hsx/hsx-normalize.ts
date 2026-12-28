@@ -502,10 +502,31 @@ export function normalizeAnchorProps(
   return next;
 }
 
-/** The client bus sends a form with a `once()` key again after a lost answer. */
+const isSizeLimit = (
+  value: unknown,
+): value is { readonly maxBytes: number; readonly message: string } =>
+  typeof value === "object" && value !== null &&
+  "maxBytes" in value && typeof value.maxBytes === "number" &&
+  "message" in value && typeof value.message === "string";
+
+/**
+ * The client bus sends a form with a `once()` key again after a lost answer,
+ * and applies the `sizeLimit` of a file input.
+ */
 export function normalizeInputProps(props: Props, ctx: RenderContext): Props {
-  if (props.name === ONCE_FIELD) markBus(ctx);
-  return baseNormalize(props, ctx);
+  const limit = props.sizeLimit;
+  if (props.name === ONCE_FIELD || limit !== undefined) markBus(ctx);
+  return baseNormalize(
+    isSizeLimit(limit)
+      ? {
+        ...props,
+        sizeLimit: undefined,
+        "data-hsx-max-bytes": limit.maxBytes,
+        "data-hsx-too-large": limit.message,
+      }
+      : props,
+    ctx,
+  );
 }
 
 /**

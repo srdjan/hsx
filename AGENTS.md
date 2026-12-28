@@ -144,6 +144,10 @@ names such as `lines.k3.quantity`.
 form one time. The client bus sends only a form with this key again after a lost
 answer (`data-hsx-save`, events `saveLost` and `saveBack`).
 
+**Uploads:** `sizeLimit` on a file input makes the browser refuse larger files
+before a request. A request with a file reports `uploadProgress` when an element
+listens for it, and `uploadStop` stops it. The bus then uses `XMLHttpRequest`.
+
 **Safety:** `script`/`style` children are not HTML-escaped, but `</script` (and
 `<!--` as `\u003c!--`) inside `<script>` and `</style` inside `<style>` are
 escaped to prevent closing-tag breakout. `unsafeHtml()` emits pre-sanitized HTML

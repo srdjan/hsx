@@ -412,6 +412,12 @@ interface InputAttrs extends GlobalAttrs, SubmitterAttrs, TextEntryAttrs {
   pattern?: string;
   multiple?: boolean;
   accept?: string;
+  /**
+   * For `type="file"`: the browser refuses files with more bytes in total, and
+   * shows `message`. No request goes out. Check the body on the server also,
+   * with `limitBody`. Maps to data-hsx-max-bytes and data-hsx-too-large.
+   */
+  readonly sizeLimit?: { readonly maxBytes: number; readonly message: string };
   readonly alpha?: boolean;
   readonly alt?: string;
   readonly capture?: boolean | "user" | "environment";

@@ -2,6 +2,7 @@
 /**
  * Runs the client bus and HTMX in Chrome against the server in this file.
  */
+import { Buffer } from "node:buffer";
 import { assert, assertEquals } from "@std/assert";
 import type { Page } from "playwright";
 import { expect } from "playwright/test";
@@ -18,6 +19,7 @@ import {
   saveBack,
   saveLost,
   SSE_CLOSE_EVENT,
+  uploadProgress,
 } from "@srdjan/hsx";
 import { serveAssets } from "@srdjan/hsx/assets";
 import {
@@ -1057,4 +1059,84 @@ Deno.test("client bus: a 500, or a form without a key, does not go out again", a
       assertEquals(requests, Array(2).fill(requests[0]));
     }, { path: "/save", status });
   }
+});
+
+Deno.test("client bus: a file with a once() key is stored one time when the answer is lost", () => {
+  const store = once<number>();
+  const stored: string[] = [];
+  let requests = 0;
+  let late = (): void => {};
+  const document = "<!DOCTYPE html>" + renderHtml(
+    jsx("html", {
+      children: [
+        jsx("head", {
+          children: [
+            jsx("title", { children: "Upload" }),
+            // One try takes at most this time.
+            jsx("meta", {
+              name: "htmx-config",
+              content: '{"defaultTimeout":500}',
+            }),
+          ],
+        }),
+        jsx("body", {
+          children: [
+            jsx("form", {
+              post: "/files",
+              enctype: "multipart/form-data",
+              target: "#answer",
+              children: [
+                jsx("input", store.field()),
+                jsx("input", {
+                  type: "file",
+                  name: "file",
+                  "aria-label": "File",
+                }),
+                jsx("button", { type: "submit", children: "Upload" }),
+              ],
+            }),
+            jsx("output", {
+              on: uploadProgress,
+              act: "set-text $detail.percent",
+            }),
+            jsx("p", { id: "answer" }),
+          ],
+        }),
+      ],
+    }),
+  );
+  const respond = async (request: Request): Promise<Response> => {
+    if (new URL(request.url).pathname !== "/files") {
+      return new Response(document, {
+        headers: { "content-type": "text/html" },
+      });
+    }
+    const form = await request.formData();
+    const file = form.get("file");
+    const name = file instanceof File ? file.name : "";
+    await store.run(form, name, () => stored.push(name));
+    requests++;
+    // The first answer comes too late: the form is here a second time.
+    if (requests > 1) {
+      late();
+      return saved();
+    }
+    return new Promise<Response>((resolve) => late = () => resolve(saved()));
+  };
+  return withPage(respond, async (page) => {
+    await page.getByLabel("File").setInputFiles({
+      name: "notes.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.alloc(2048),
+    });
+    await page.getByRole("button", { name: "Upload" }).click();
+    try {
+      await expect(page.locator("#answer")).toHaveText("Saved");
+    } finally {
+      // The server stops only after each answer.
+      late();
+    }
+    await expect(page.getByRole("status")).toHaveText("100");
+    assertEquals([requests, stored], [2, ["notes.txt"]]);
+  });
 });
