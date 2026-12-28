@@ -24,7 +24,11 @@ export type AssetFiles = Readonly<Record<string, string>>;
 
 const SCRIPTS: AssetFiles = {
   "/static/htmx.js": htmxScript,
-  "/static/hsx-bus.js": busScript,
+  // The browser does not need the full-line comments and the indentation.
+  "/static/hsx-bus.js": busScript.replace(
+    /^(?:\s|\/\/.*|\/\*[\s\S]*?\*\/)+/gm,
+    "",
+  ),
 };
 
 const bundledEtags = new Map<string, Promise<string>>();

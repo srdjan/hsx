@@ -314,3 +314,10 @@ Deno.test("createAssetHandler() does not pin a rejected extra ETag promise", asy
     crypto.subtle.digest = originalDigest;
   }
 });
+
+Deno.test("serveAssets() sends a client bus of less than 8 kB after gzip", async () => {
+  const res = await serveAssets(get("/static/hsx-bus.js"));
+  const zipped = res?.body?.pipeThrough(new CompressionStream("gzip"));
+  const { byteLength } = await new Response(zipped).arrayBuffer();
+  assertEquals(byteLength > 1000 && byteLength < 8000, true, `${byteLength}`);
+});
