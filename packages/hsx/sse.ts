@@ -16,6 +16,14 @@ import { renderHtml, type RenderHtmlOptions } from "./render.ts";
 // Types
 // =============================================================================
 
+/**
+ * The values of a stream. Use the function form when the source waits for
+ * events: its signal aborts when the client leaves or the stream fails.
+ */
+export type SSESource =
+  | AsyncIterable<Renderable>
+  | ((signal: AbortSignal) => AsyncIterable<Renderable>);
+
 /** Options for SSE response generation. */
 export type SSEOptions = {
   /** SSE event name. Defaults to "message". */
@@ -101,20 +109,28 @@ export function encodeSSEFrame(frame: SSEFrame): Uint8Array {
  * </div>
  * ```
  *
- * @param chunks - Async iterable producing Renderable values
+ * A source that waits for events must stop when the client leaves. A plain
+ * iterable cannot: a generator runs its `finally` only after its current
+ * `await` ends. Pass a function, and give its signal to each wait.
+ *
+ * @param source - Async iterable of Renderable values, or a function that
+ * takes an AbortSignal and returns one
  * @param options - SSE and render options
  * @returns HTTP Response with Content-Type: text/event-stream
  */
 export function renderSSE(
-  chunks: AsyncIterable<Renderable>,
+  source: SSESource,
   options: SSEOptions = {},
 ): Response {
   const event = options.event ?? "message";
   assertEventName(event);
   const renderOpts = options.renderOptions ?? {};
   const reportError = options.reportError ?? console.error;
+  const abort = new AbortController();
+  const chunks = typeof source === "function" ? source(abort.signal) : source;
   const iterator = chunks[Symbol.asyncIterator]();
   const finalize = (): void => {
+    abort.abort();
     try {
       void Promise.resolve(iterator.return?.()).catch((cause) =>
         reportFailure(reportError, cause)

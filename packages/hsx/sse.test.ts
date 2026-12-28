@@ -272,3 +272,41 @@ Deno.test("renderSSE reports nothing when the client leaves", async () => {
   assertEquals(finished, true);
   assertEquals(reported, []);
 });
+
+// A generator that waits cannot run its `finally`, so the source needs a signal.
+Deno.test("renderSSE stops a source that waits when the client disconnects", async () => {
+  const subscribed = Promise.withResolvers<void>();
+  const released = Promise.withResolvers<void>();
+  const server = Deno.serve(
+    { hostname: "127.0.0.1", port: 0, onListen: () => {} },
+    () =>
+      renderSSE(async function* (signal) {
+        try {
+          yield jsx("p", { children: "first" });
+          subscribed.resolve();
+          await new Promise((_, reject) =>
+            signal.addEventListener("abort", () => reject(signal.reason))
+          );
+        } finally {
+          released.resolve();
+        }
+      }),
+  );
+  const client = new AbortController();
+  const response = await fetch(`http://127.0.0.1:${server.addr.port}/`, {
+    signal: client.signal,
+  });
+  await response.body!.getReader().read();
+  await subscribed.promise;
+  client.abort();
+
+  const outcome = await new Promise((resolve) => {
+    const timer = setTimeout(resolve, 2000, "still waiting");
+    released.promise.then(() => {
+      clearTimeout(timer);
+      resolve("released");
+    });
+  });
+  assertEquals(outcome, "released");
+  await server.shutdown();
+});

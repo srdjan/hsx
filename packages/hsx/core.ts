@@ -63,6 +63,7 @@ export {
   SSE_CLOSE_EVENT,
   type SSEFrame,
   type SSEOptions,
+  type SSESource,
 } from "./sse.ts";
 
 // Loading state
