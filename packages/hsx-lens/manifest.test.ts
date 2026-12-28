@@ -338,6 +338,7 @@ Deno.test("manifest warns when no listed component handles a bound route", () =>
         children: [
           jsx("button", { get: route("/items/:id").bind({ id: "7" }) }),
           jsx("button", { delete: route("/items/:id").bind({ id: "7" }) }),
+          jsx("button", { get: route("/missing").bind() }),
           jsx("button", { get: "/elsewhere" }),
         ],
       }),
@@ -345,7 +346,10 @@ Deno.test("manifest warns when no listed component handles a bound route", () =>
   const manifest = createHsxManifest({
     appName: "Routes",
     pages: [page],
-    components: [{ path: "/items/:id", methods: ["GET"] }],
+    components: [
+      { path: "/items/:id", methods: ["GET"] },
+      { path: "/items/:id", methods: ["GET"] },
+    ],
   });
 
   assertEquals(manifest.warnings, [{
@@ -355,6 +359,17 @@ Deno.test("manifest warns when no listed component handles a bound route", () =>
     elementPath: "main > button",
     routePath: "/items/:id",
     message: "No listed component handles DELETE /items/:id.",
+  }, {
+    tag: "unresolved_route",
+    page: "Home",
+    pagePath: "/",
+    elementPath: "main > button",
+    routePath: "/missing",
+    message: "No listed component handles GET /missing.",
+  }, {
+    tag: "duplicate_component_route",
+    route: "GET /items/:id",
+    message: "Duplicate component route: GET /items/:id",
   }]);
   assertEquals(
     createHsxManifest({ appName: "Routes", pages: [page] }).warnings,

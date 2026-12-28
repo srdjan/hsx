@@ -349,7 +349,7 @@ Deno.test("repository rejects oversized frames before mutating replay state", as
     () =>
       repository.appendFrame(conversation.id, turn.id, {
         event: "message",
-        data: "x".repeat(2_000),
+        data: "é".repeat(512),
       }),
     ReplayCapacityError,
   );
@@ -368,7 +368,7 @@ Deno.test("repository reports a replay gap instead of returning a suffix", async
   const conversation = await repository.createConversation();
   const { turn } = await repository.createTurn(conversation.id, "hello");
   await repository.claimTurn(conversation.id, turn.id);
-  for (const data of ["a".repeat(700), "b".repeat(700)]) {
+  for (const data of ["é".repeat(350), "à".repeat(350)]) {
     await repository.appendFrame(conversation.id, turn.id, {
       event: "message",
       data,

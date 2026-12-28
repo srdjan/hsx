@@ -42,15 +42,19 @@ Deno.test("agent registry discovers tools and validates their arguments", () => 
 });
 
 Deno.test("agent registry ignores components that do not advertise an agent tool", () => {
-  const Plain = hsxComponent("/plain", {
-    methods: ["GET"],
+  const httpOnly = {
+    agentName: "invalid tool name",
     handler: () => ({}),
     render: () => "plain",
-  });
+  };
+  const registry = createAgentRegistry([
+    hsxComponent("/plain", httpOnly),
+    hsxComponent("/description-only", { ...httpOnly, describe: "HTTP only." }),
+    hsxComponent("/input-only", { ...httpOnly, input: { schema: {} } }),
+    componentWithSchema("real_tool", { type: "object" }),
+  ]);
 
-  const registry = createAgentRegistry([Plain]);
-
-  assertEquals(registry.tools, []);
+  assertEquals(registry.tools.map((tool) => tool.name), ["real_tool"]);
   assertEquals(registry.resolve("get_plain", {}), {
     tag: "unknown_tool",
     name: "get_plain",

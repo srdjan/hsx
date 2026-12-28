@@ -9,7 +9,7 @@
  */
 
 import { assertEquals, assertExists, assertThrows } from "@std/assert";
-import { hsxComponent } from "./hsx-component.ts";
+import { hsxComponent, serveComponents } from "./hsx-component.ts";
 import { jsx } from "./jsx-runtime.ts";
 
 const objectSchema = {
@@ -99,35 +99,31 @@ Deno.test("agentName overrides the derived tool name", () => {
   assertEquals(AddTodo.agent?.name, "add_todo");
 });
 
-Deno.test("explicit and generated agent names must be provider-safe", () => {
+Deno.test("invalid agent names reject descriptor access while HTTP routes still work", async () => {
   for (
-    const agentName of ["", "bad name", "bad.name", "bad\nname", "x".repeat(65)]
+    const [path, agentName] of [
+      ...["", "bad name", "bad.name", "bad\nname", "x".repeat(65)].map(
+        (name) => ["/todos", name] as const,
+      ),
+      [`/${"segment".repeat(10)}`, undefined] as const,
+    ]
   ) {
-    assertThrows(
-      () =>
-        hsxComponent("/todos", {
-          agentName,
-          describe: "Manage todos.",
-          input: { schema: {} },
-          handler: () => ({}),
-          render: () => "ok",
-        }),
-      TypeError,
-      "Invalid agent name",
+    const component = hsxComponent(path, {
+      agentName,
+      describe: "Manage todos.",
+      input: { schema: objectSchema },
+      handler: () => ({}),
+      render: () => "ok",
+    });
+    const response = await serveComponents(
+      [component],
+      new Request(`http://localhost${path}`),
     );
+    assertExists(response);
+    assertEquals(response.status, 200);
+    assertEquals(await response.text(), "ok");
+    assertThrows(() => component.agent, TypeError, "Invalid agent name");
   }
-
-  assertThrows(
-    () =>
-      hsxComponent(`/${"segment".repeat(10)}`, {
-        describe: "Long path.",
-        input: { schema: {} },
-        handler: () => ({}),
-        render: () => "ok",
-      }),
-    TypeError,
-    "Invalid agent name",
-  );
 });
 
 // QUERY is a read, so it must not be picked as the mutation an agent invokes.

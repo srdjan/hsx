@@ -50,8 +50,11 @@ const fail = (message: string): never => {
 /** Values that the URL parser removes or reads as a move between segments. */
 const UNBINDABLE_VALUES: readonly string[] = ["", ".", ".."];
 
-function parameterNames(path: string): readonly string[] {
-  const names = path.split("/").flatMap((segment) => {
+function parameterNames(
+  path: string,
+  segments: readonly string[],
+): readonly string[] {
+  const names = segments.flatMap((segment) => {
     if (segment.startsWith(":")) {
       const name = segment.slice(1);
       if (name.length === 0) {
@@ -83,10 +86,14 @@ function parameterNames(path: string): readonly string[] {
 const encodeStatic = (segment: string): string =>
   segment.replace(/\P{ASCII}+/gu, (text) => encodeURIComponent(text));
 
-function pathPattern(path: string): RegExp {
-  const pattern = path.split("/").map((segment) => {
-    if (segment.startsWith(":")) return "([^/]+)";
-    const forms = [segment, encodeStatic(segment)].map((form) =>
+type RouteSegment =
+  | { readonly name: string }
+  | { readonly literal: string; readonly encoded: string };
+
+function pathPattern(segments: readonly RouteSegment[]): RegExp {
+  const pattern = segments.map((segment) => {
+    if ("name" in segment) return "([^/]+)";
+    const forms = [segment.literal, segment.encoded].map((form) =>
       form.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
     );
     return `(?:${forms.join("|")})`;
@@ -96,6 +103,7 @@ function pathPattern(path: string): RegExp {
 
 function bindPath(
   path: string,
+  segments: readonly RouteSegment[],
   names: readonly string[],
   raw: unknown,
 ): string {
@@ -111,9 +119,9 @@ function bindPath(
     return fail(`Invalid parameters for route "${path}" (${details})`);
   }
 
-  return path.split("/").map((segment) => {
-    if (!segment.startsWith(":")) return encodeStatic(segment);
-    const name = segment.slice(1);
+  return segments.map((segment) => {
+    if ("encoded" in segment) return segment.encoded;
+    const { name } = segment;
     const value = params[name];
     if (typeof value !== "string" && typeof value !== "number") {
       return fail(`Route parameter "${name}" must be a string or number`);
@@ -130,12 +138,18 @@ function bindPath(
 
 /** Create a template-derived route with encoded binding and decoded matching. */
 export function route<Path extends string>(path: Path): Route<Path> {
-  const names = parameterNames(path);
-  const pattern = pathPattern(path);
+  const parts = path.split("/");
+  const names = parameterNames(path, parts);
+  const segments = parts.map((segment): RouteSegment =>
+    segment.startsWith(":")
+      ? { name: segment.slice(1) }
+      : { literal: segment, encoded: encodeStatic(segment) }
+  );
+  const pattern = pathPattern(segments);
   const bind = (params?: BuildParamsFromPath<Path>): BoundRoute<Path> => ({
     tag: "bound-route",
     template: path,
-    path: bindPath(path, names, params),
+    path: bindPath(path, segments, names, params),
   });
   const match = (pathname: string): MatchedParamsFromPath<Path> | null => {
     const captures = pathname.match(pattern);

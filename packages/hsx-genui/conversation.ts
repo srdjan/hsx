@@ -182,12 +182,17 @@ export class FutureReplayCursorError extends Error {
   }
 }
 
+type ReplayFrame = {
+  readonly frame: StoredFrame;
+  readonly byteSize: number;
+};
+
 type TurnEntry = {
   readonly id: TurnId;
   readonly conversationId: ConversationId;
   readonly messages: Message[];
   state: TurnState;
-  frames: StoredFrame[];
+  frames: ReplayFrame[];
   frameBytes: number;
   nextSequence: number;
   readonly subscribers: Set<Subscriber>;
@@ -205,7 +210,7 @@ type ConversationEntry = {
 };
 
 type Subscriber = {
-  readonly replay: ReadonlyArray<StoredFrame>;
+  readonly replay: ReadonlyArray<ReplayFrame>;
   replayIndex: number;
   readonly queue: StoredFrame[];
   terminal: boolean;
@@ -262,7 +267,7 @@ const snapshotTurn = (entry: TurnEntry, userMessageIndex: number): Turn =>
     userMessageIndex,
     state: freezeState(entry.state),
     frames: Object.freeze(
-      entry.frames.map((frame) => Object.freeze({ ...frame })),
+      entry.frames.map((stored) => Object.freeze({ ...stored.frame })),
     ),
     createdAt: entry.createdAt,
     updatedAt: entry.updatedAt,
@@ -303,9 +308,6 @@ const lookupSnapshot = (
 
 const terminal = (state: TurnState): boolean =>
   state.tag === "completed" || state.tag === "failed";
-
-const frameSize = (frame: StoredFrame): number =>
-  encoder.encode(`${frame.id}\n${frame.event}\n${frame.data}`).byteLength;
 
 const positiveInteger = (value: number, name: string): number => {
   if (!Number.isSafeInteger(value) || value <= 0) {
@@ -378,10 +380,11 @@ export function buildInMemoryConversationRepository(
     const cutoff = now - replayTtlMs;
     while (
       turn.frames.length > 0 &&
-      (turn.frames[0].createdAt < cutoff || turn.frameBytes > replayMaxBytes)
+      (turn.frames[0].frame.createdAt < cutoff ||
+        turn.frameBytes > replayMaxBytes)
     ) {
       const removed = turn.frames.shift();
-      if (removed) turn.frameBytes -= frameSize(removed);
+      if (removed) turn.frameBytes -= removed.byteSize;
     }
   };
 
@@ -414,7 +417,7 @@ export function buildInMemoryConversationRepository(
     turn: TurnEntry,
     drafts: ReadonlyArray<FrameDraft>,
     now: number,
-  ): ReadonlyArray<StoredFrame> =>
+  ): ReadonlyArray<ReplayFrame> =>
     drafts.map((draft, index) => {
       const sequence = turn.nextSequence + index;
       const frame = Object.freeze({
@@ -424,23 +427,25 @@ export function buildInMemoryConversationRepository(
         data: draft.data,
         createdAt: now,
       });
-      if (frameSize(frame) > replayMaxBytes) {
+      const byteSize =
+        encoder.encode(`${frame.id}\n${frame.event}\n${frame.data}`).byteLength;
+      if (byteSize > replayMaxBytes) {
         throw new ReplayCapacityError(turn.conversationId, turn.id);
       }
-      return frame;
+      return { frame: frame, byteSize: byteSize };
     });
 
   const storeFrames = (
     turn: TurnEntry,
-    frames: ReadonlyArray<StoredFrame>,
+    frames: ReadonlyArray<ReplayFrame>,
     now: number,
   ): void => {
-    for (const frame of frames) {
+    for (const entry of frames) {
       turn.nextSequence++;
-      turn.frames.push(frame);
-      turn.frameBytes += frameSize(frame);
+      turn.frames.push(entry);
+      turn.frameBytes += entry.byteSize;
       trimFrames(turn, now);
-      notifyFrame(turn, frame);
+      notifyFrame(turn, entry.frame);
     }
   };
 
@@ -574,11 +579,11 @@ export function buildInMemoryConversationRepository(
         if (turn.state.tag !== "running") {
           throw new TypeError("Frames can only be appended to a running turn.");
         }
-        const [frame] = prepareFrames(turn, [draft], now);
-        storeFrames(turn, [frame], now);
+        const frames = prepareFrames(turn, [draft], now);
+        storeFrames(turn, frames, now);
         turn.updatedAt = now;
         conversation.updatedAt = now;
-        return frame;
+        return frames[0].frame;
       }),
 
     completeTurn: (conversationId, turnId) =>
@@ -629,7 +634,7 @@ export function buildInMemoryConversationRepository(
             newestSequence,
           );
         }
-        const oldestAvailableSequence = turn.frames[0]?.sequence ??
+        const oldestAvailableSequence = turn.frames[0]?.frame.sequence ??
           turn.nextSequence;
         if (afterSequence < oldestAvailableSequence - 1) {
           throw new ReplayGapError(
@@ -639,7 +644,9 @@ export function buildInMemoryConversationRepository(
           );
         }
         const subscriber: Subscriber = {
-          replay: turn.frames.filter((frame) => frame.sequence > afterSequence),
+          replay: turn.frames.filter((entry) =>
+            entry.frame.sequence > afterSequence
+          ),
           replayIndex: 0,
           queue: [],
           terminal: terminal(turn.state),
@@ -654,7 +661,7 @@ export function buildInMemoryConversationRepository(
               const replay = subscriber.replay[subscriber.replayIndex];
               if (replay) {
                 subscriber.replayIndex++;
-                return { value: replay, done: false };
+                return { value: replay.frame, done: false };
               }
               const live = subscriber.queue.shift();
               if (live) return { value: live, done: false };

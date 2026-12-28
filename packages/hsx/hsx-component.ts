@@ -148,6 +148,7 @@ export interface HsxComponentOptions<Params, Props> {
   /**
    * Override the tool name derived from method + path. Must match
    * /^[a-zA-Z0-9_-]{1,64}$/ to satisfy AI provider tool-name rules.
+   * For agent-callable components, the name is validated when `.agent` is read.
    */
   agentName?: string;
 
@@ -413,19 +414,7 @@ export function hsxComponent<
       ? new Response(null, await respond(new Request(req, { method: "GET" })))
       : respond(req);
 
-  // Agent descriptor: pure metadata, only when both describe and input are set.
-  const agentMethod = primaryMethod(methods);
-  if (agentName !== undefined) assertAgentName(agentName);
-  const agent: AgentDescriptor | undefined =
-    describe !== undefined && input !== undefined
-      ? {
-        name: agentName ?? slugifyToolName(agentMethod, path),
-        description: describe,
-        schema: input.schema,
-        method: agentMethod,
-      }
-      : undefined;
-  if (agent !== undefined) assertAgentName(agent.name);
+  let agent: AgentDescriptor | undefined;
 
   // Events descriptor: pure metadata, only when emits and/or consumes are set.
   const events: EventsDescriptor | undefined =
@@ -442,7 +431,15 @@ export function hsxComponent<
     handle,
     Component: renderFn,
     methods,
-    agent,
+    get agent() {
+      if (describe === undefined || input === undefined) return undefined;
+      if (agent !== undefined) return agent;
+      const method = primaryMethod(methods);
+      const name = agentName ?? slugifyToolName(method, path);
+      assertAgentName(name);
+      agent = { name, description: describe, schema: input.schema, method };
+      return agent;
+    },
     events,
   };
 

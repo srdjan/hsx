@@ -368,16 +368,22 @@ function agentSummary(
   };
 }
 
-function collectComponentWarnings(
+const routeKey = (method: HttpMethod, path: string): string =>
+  `${method} ${path}`;
+
+function indexComponentRoutes(
   components: ReadonlyArray<HsxLensComponent>,
-): HsxWarning[] {
+): {
+  readonly routes: ReadonlySet<string>;
+  readonly warnings: readonly HsxWarning[];
+} {
   const warnings: HsxWarning[] = [];
   const routes = new Set<string>();
   const tools = new Set<string>();
 
   for (const component of components) {
     for (const method of component.methods) {
-      const route = `${method} ${component.path}`;
+      const route = routeKey(method, component.path);
       if (routes.has(route)) {
         warnings.push({
           tag: "duplicate_component_route",
@@ -401,7 +407,7 @@ function collectComponentWarnings(
     }
   }
 
-  return warnings;
+  return { routes: routes, warnings: warnings };
 }
 
 function collectMissingTargetWarnings(
@@ -448,17 +454,16 @@ export function handlesRoute(
   );
 }
 
-/** An empty component list means that the app did not list its routes. */
 function collectUnresolvedRouteWarnings(
   interactions: readonly HsxInteraction[],
-  components: readonly HsxLensComponent[],
+  routes: ReadonlySet<string> | undefined,
 ): readonly HsxWarning[] {
-  if (components.length === 0) return [];
+  if (routes === undefined) return [];
   return interactions.flatMap((interaction): readonly HsxWarning[] => {
-    const routePath = interaction.routePath;
+    const { routePath, method } = interaction;
     if (
       routePath === undefined ||
-      handlesRoute(components, routePath, interaction.method)
+      (method !== undefined && routes.has(routeKey(method, routePath)))
     ) return [];
     return [{
       tag: "unresolved_route",
@@ -488,13 +493,18 @@ export function buildHsxManifest(
 
   const targets = pageCollections.flatMap((entry) => entry.targets);
   const interactions = pageCollections.flatMap((entry) => entry.interactions);
+  const componentIndex = indexComponentRoutes(components);
+  // An empty component list leaves route resolution unspecified.
+  const declaredRoutes = components.length > 0
+    ? componentIndex.routes
+    : undefined;
   const warnings = [
     ...pageCollections.flatMap((entry) => [
       ...entry.warnings,
       ...collectMissingTargetWarnings(entry.interactions, entry.targets),
-      ...collectUnresolvedRouteWarnings(entry.interactions, components),
+      ...collectUnresolvedRouteWarnings(entry.interactions, declaredRoutes),
     ]),
-    ...collectComponentWarnings(components),
+    ...componentIndex.warnings,
   ];
 
   return {
