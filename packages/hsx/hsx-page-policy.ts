@@ -92,6 +92,7 @@ export const TAG_POLICY: { readonly [Tag in IntrinsicTagName]: TagPolicy } = {
   text: "free",
   tspan: "free",
   textPath: "free",
+  desc: "free",
   defs: "free",
   symbol: "free",
   use: "free",

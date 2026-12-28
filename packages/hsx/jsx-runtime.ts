@@ -901,6 +901,8 @@ export namespace JSX {
     text: SvgAttrs;
     tspan: SvgAttrs;
     textPath: SvgAttrs;
+    /** Accessible text description of an SVG graphic. */
+    desc: SvgAttrs;
     defs: SvgAttrs;
     symbol: SvgAttrs;
     use: SvgAttrs;

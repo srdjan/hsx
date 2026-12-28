@@ -41,6 +41,12 @@ function assertClosedAttributeTypes(): void {
       <option value="Oslo" />
     </datalist>
   );
+  void (
+    <svg role="img" aria-labelledby="t d">
+      <title id="t">Durations</title>
+      <desc id="d">40 requests under 100 ms.</desc>
+    </svg>
+  );
   // HTML ignores the case of an attribute name.
   void <input inputmode="numeric" readonly autocomplete="off" />;
   void <input inputMode="numeric" readOnly autoComplete="off" />;

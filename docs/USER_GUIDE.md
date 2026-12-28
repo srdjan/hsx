@@ -541,7 +541,8 @@ validates it for semantic cleanliness:
 - `<style>` tags must live inside `<head>` (put your CSS there). `<Loading/>`
   keeps its own style in `<body>`
 - Composition is limited to semantic HTML, standard document tags (also
-  `<noscript>`), custom elements (a hyphen in the name), and HSX components
+  `<noscript>`), SVG graphics (including `<title>` and `<desc>`), custom
+  elements (a hyphen in the name), and HSX components
 - The rules do not apply in the shadow root of a custom element, which is a
   `<template>` directly in that element
 

@@ -591,6 +591,31 @@ Deno.test("rejects a style in the light DOM of a custom element", () => {
   );
 });
 
+Deno.test("allows svg title and desc text alternatives in hsxPage", () => {
+  const html = renderValidPage(
+    jsx("svg", {
+      role: "img",
+      "aria-labelledby": "chart-title chart-desc",
+      children: [
+        jsx("title", { id: "chart-title", children: "Request durations" }),
+        jsx("desc", {
+          id: "chart-desc",
+          children: "Median 42 ms across 100 requests.",
+        }),
+      ],
+    }),
+  );
+
+  assertStringIncludes(
+    html,
+    '<title id="chart-title">Request durations</title>',
+  );
+  assertStringIncludes(
+    html,
+    '<desc id="chart-desc">Median 42 ms across 100 requests.</desc>',
+  );
+});
+
 Deno.test("hsxPage enforces explicit policy for every intrinsic tag in JSX.IntrinsicElements", () => {
   type IntrinsicTagName = Exclude<
     keyof JSX.IntrinsicElements,
@@ -601,7 +626,7 @@ Deno.test("hsxPage enforces explicit policy for every intrinsic tag in JSX.Intri
   assertEquals(allClassified, true);
 
   const entries = Object.entries(TAG_POLICY);
-  assertEquals(entries.length, 143);
+  assertEquals(entries.length, 144);
 
   const allowedSemantic = ["main", "search", "menu"] as const;
   for (const tag of allowedSemantic) {
@@ -673,7 +698,7 @@ Deno.test("hsxPage enforces explicit policy for every intrinsic tag in JSX.Intri
     }),
     { semantic: 0, page: 0, free: 0, denied: 0 },
   );
-  assertEquals(counts, { semantic: 37, page: 9, free: 85, denied: 12 });
+  assertEquals(counts, { semantic: 37, page: 9, free: 86, denied: 12 });
 });
 
 Deno.test("zero-arg hsxPage.render forwards status and custom headers", async () => {
