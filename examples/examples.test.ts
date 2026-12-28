@@ -129,6 +129,42 @@ Deno.test("form-validation: fields report errors and a valid form succeeds", () 
     await expect(page.getByText("Account created successfully!")).toBeVisible();
   }));
 
+Deno.test("form-validation: a rejected signup keeps only the name and email", () =>
+  withServer("form-validation", (url) =>
+    withChrome(async (page) => {
+      await page.goto(url);
+      const username = page.getByLabel("Username");
+      const email = page.getByLabel("Email");
+      const password = page.getByLabel("Password");
+      const submit = page.getByRole("button", { name: "Create Account" });
+      await username.fill("admin");
+      await email.fill("admin@example.com");
+      await password.fill("Abcdef123456");
+      await expect(page.getByText("Username is already taken")).toBeVisible();
+      await expect(page.getByText("Email is already registered")).toBeVisible();
+
+      const response = page.waitForResponse(`${url}/register`);
+      await submit.press("Enter");
+      assertEquals((await response).status(), 422);
+      await expect(username).toBeFocused();
+      await expect(username).toHaveAccessibleDescription(
+        "Username is already taken",
+      );
+      await expect(email).toHaveAccessibleDescription(
+        "Email is already registered",
+      );
+      await expect(username).toHaveValue("admin");
+      await expect(email).toHaveValue("admin@example.com");
+      await expect(password).toHaveValue("");
+
+      await username.fill("newuser");
+      await email.fill("new@example.com");
+      await password.fill("Abcdef123456");
+      await submit.press("Enter");
+      await expect(page.getByText("Account created successfully!"))
+        .toBeVisible();
+    }, { path: "/register", status: 422 })));
+
 Deno.test("ats: a background check runs to its completed state", () =>
   withExample("ats", async (page, url) => {
     await page.goto(url);

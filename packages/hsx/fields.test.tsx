@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
 import { formFields } from "./components.ts";
-import { renderHtml, route } from "./mod.ts";
+import { id, renderHtml, route } from "./mod.ts";
 
 const task = formFields({
   text: { required: true, description: "The task to add." },
@@ -127,4 +127,92 @@ Deno.test("formFields rejects a file instead of converting it to text", () => {
     ok: false,
     error: { tag: "file", field: "text" },
   });
+});
+
+Deno.test("review links each error and focuses the first declared invalid field", () => {
+  const data = new URLSearchParams("state=closed&text=&note=private");
+  const result = task.review(data, {
+    keep: ["state"],
+    check: {
+      state: (state) => `Cannot use ${state satisfies "open" | "closed"}`,
+    },
+  });
+  assert(!result.ok);
+  assertEquals(result.error.unexpected, false);
+  const { text, state, note } = result.error.fields;
+  assertEquals(text.issue, { tag: "empty" });
+  assertEquals(text.attrs(id("task-text-error")), {
+    "aria-invalid": "true",
+    "aria-describedby": "task-text-error",
+    autoFocus: true,
+  });
+  assertEquals(state.issue, { tag: "invalid", message: "Cannot use closed" });
+  assertEquals(state.value, "closed");
+  assertEquals(state.attrs(id("task-state-error")), {
+    "aria-invalid": "true",
+    "aria-describedby": "task-state-error",
+  });
+  assertEquals(note.value, undefined);
+  assertEquals(note.attrs(id("task-note-error")), {});
+});
+
+Deno.test("review discards ambiguous inputs and parse still reports the first error", () => {
+  const body = new FormData();
+  body.append("extra", "private");
+  body.append("text", "A");
+  body.append("text", "B");
+  body.append("state", "other");
+  body.append("state", "open");
+  body.append("state", "closed");
+  body.append("note", new File(["Plan"], "task.txt"));
+  assertEquals(task.parse(body), {
+    ok: false,
+    error: { tag: "unknown", field: "extra" },
+  });
+  const result = task.review(body, { keep: ["text", "state", "note"] });
+  assert(!result.ok);
+  assertEquals(result.error.unexpected, true);
+  assertEquals(Object.keys(result.error.fields), ["text", "state", "note"]);
+  const { text, state, note } = result.error.fields;
+  assertEquals(text.issue, { tag: "duplicate" });
+  assertEquals(state.issue, { tag: "choice" });
+  assertEquals(note.issue, { tag: "file" });
+  assertEquals(text.value, undefined);
+  assertEquals(state.value, undefined);
+  assertEquals(note.value, undefined);
+});
+
+Deno.test("review keeps no values by default and preserves selected text exactly", () => {
+  const data = new URLSearchParams("text=+Plan+&state=bad&note=");
+  const hidden = task.review(data);
+  assert(!hidden.ok);
+  assertEquals(hidden.error.fields.text.value, undefined);
+  const shown = task.review(data, { keep: ["text", "note"] });
+  assert(!shown.ok);
+  assertEquals(shown.error.fields.text.value, " Plan ");
+  assertEquals(shown.error.fields.note.value, "");
+});
+
+Deno.test("review treats prototype names as fields, never as inherited checks", () => {
+  const fields = formFields({
+    ["__proto__"]: { required: true },
+    constructor: {},
+    toString: {},
+  });
+  const result = fields.review(new URLSearchParams("toString=A"), {
+    keep: ["toString"],
+    check: { ["__proto__"]: (value) => value.trim() },
+  });
+  assert(!result.ok);
+  assertEquals(result.error.fields.__proto__.issue, { tag: "missing" });
+  assertEquals(result.error.fields.constructor.issue, undefined);
+  assertEquals(result.error.fields.toString.issue, undefined);
+  assertEquals(result.error.fields.toString.value, "A");
+});
+
+Deno.test("review returns all typed values on success regardless of retention", () => {
+  const result = task.review(new URLSearchParams("text=Plan&state=open"));
+  assert(result.ok);
+  const values: { text: string; state?: "open" | "closed" } = result.value;
+  assertEquals({ ...values }, { text: "Plan", state: "open" });
 });

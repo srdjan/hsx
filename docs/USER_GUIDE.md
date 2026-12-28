@@ -539,6 +539,86 @@ application must still authorize each call. See
 [Agent-operable apps](#agent-operable-apps) and the
 [Todos Copilot example](../examples/todos-copilot/).
 
+### Return a form with field errors
+
+Use `review()` to show all field errors in one response. On success, you get the
+same typed values as with `parse()`. On failure, `keep` lets you restore
+selected values.
+
+```tsx
+import {
+  type FieldFeedback,
+  formFields,
+  hsxComponent,
+  id,
+  idName,
+  type Renderable,
+  renderHtml,
+} from "@srdjan/hsx";
+
+const fields = formFields({ name: { required: true } });
+const message = id("name-error");
+const Preview = hsxComponent("/preview", {
+  methods: ["POST"],
+  handler: async (req) =>
+    fields.review(await req.formData(), {
+      keep: ["name"],
+      check: {
+        name: (value) => value.trim() ? undefined : "Enter your name.",
+      },
+    }),
+  status: (result) => result.ok ? 200 : 422,
+  render: (result) =>
+    result.ok
+      ? <p>{result.value.name}</p>
+      : editor(result.error.fields.name, result.error.unexpected),
+});
+
+function editor(name?: FieldFeedback, unexpected = false): Renderable {
+  const issue = name?.issue;
+  return (
+    <form
+      post={Preview.bind()}
+      target="this"
+      swap="outerHTML"
+      statusSwap={{ "422": "swap:outerHTML" }}
+    >
+      {unexpected && <p role="alert">The form has an unexpected field.</p>}
+      <label for="name">Display name (required)</label>
+      <input
+        id="name"
+        {...fields.attrs.name}
+        {...name?.attrs(message)}
+        value={name?.value}
+      />
+      {issue && (
+        <p id={idName(message)}>
+          {issue.tag === "invalid" ? issue.message : "Enter one name."}
+        </p>
+      )}
+      <button type="submit">Preview</button>
+    </form>
+  );
+}
+console.log(renderHtml(editor()));
+```
+
+By default, `hsxPage` suppresses swaps for `4xx` responses. The exact `422` rule
+lets HTMX replace the form. Give each message a unique ID. `attrs(message)`
+marks an invalid control with `aria-invalid` and links it to the message with
+`aria-describedby`. It adds `autofocus` to the first invalid field in
+declaration order. Declare the fields in the order they appear.
+
+A synchronous `check` runs only for a single value that passes the field rules.
+Return an error message to reject it or `undefined` to accept it. These checks
+do not change the agent schema.
+
+By default, the feedback keeps no values. `keep` preserves the original text,
+even when a custom check rejects it. It skips missing fields, repeated names,
+files and invalid choices. Unknown names set `unexpected` without exposing their
+contents. Keep passwords out of `keep` and error messages. See the
+[registration example](../examples/form-validation/).
+
 ### Build a filtered link
 
 Use `fields.link()` to format typed values from your application. In the GET

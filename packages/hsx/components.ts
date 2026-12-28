@@ -24,7 +24,13 @@
  * @module
  */
 
-import { buildFields, type FormField, type FormFields } from "./fields.ts";
+import {
+  type BaseFields,
+  buildFields,
+  type FormField,
+  type Reviewed,
+  type ReviewOptions,
+} from "./fields.ts";
 import type { BoundRoute } from "./hsx-types.ts";
 
 // HSX Component and Page
@@ -42,9 +48,9 @@ export {
   serveComponents,
 } from "./hsx-component.ts";
 export type {
+  FieldFeedback,
   FormField,
   FormFieldError,
-  FormFields,
   FormValues,
 } from "./fields.ts";
 export type { Fail, Ok, Result } from "./result.ts";
@@ -65,6 +71,20 @@ export {
   HtmxConfig,
   type HtmxConfigProps,
 } from "./htmx-config.ts";
+
+/** Spread the attributes onto controls. Pass this object as component input. */
+export type FormFields<F extends Record<string, FormField>> = BaseFields<F> & {
+  /**
+   * Collect the first issue per field. Use `parse` for the first issue overall.
+   * Each rule in `check` receives one valid submitted value and returns an
+   * error message or `undefined`. On failure, only fields listed in `keep`
+   * retain their values. Missing, malformed and repeated values are omitted.
+   */
+  readonly review: <K extends keyof F>(
+    data: FormData | URLSearchParams,
+    options?: ReviewOptions<F, K>,
+  ) => Reviewed<F>;
+};
 
 /**
  * Define one string per field. Required fields must be nonempty.
@@ -98,5 +118,9 @@ export function formFields(
       (hash < 0 ? "" : bound.path.slice(hash));
     return { ...bound, path, query };
   };
-  return { ...fields, link };
+  return {
+    ...fields,
+    link,
+    review: (data, options) => fields.review(data, options),
+  };
 }

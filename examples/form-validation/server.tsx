@@ -1,8 +1,13 @@
 // @light-fp adapter -- example app
-import { hsxComponent, hsxPage, serveComponents } from "@srdjan/hsx";
+import {
+  formFields,
+  hsxComponent,
+  hsxPage,
+  serveComponents,
+} from "@srdjan/hsx";
 import { createAssetHandler } from "@srdjan/hsx/assets";
 import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
-import { type Check, Field } from "./components.tsx";
+import { type Check, Field, type FieldState } from "./components.tsx";
 import { ids } from "./ids.ts";
 
 // Simulated taken usernames and emails
@@ -42,49 +47,55 @@ function FormResult(props: { success: boolean; message: string }) {
   );
 }
 
-function UsernameField(props: { check?: Check }) {
+const account = formFields({
+  username: { required: true },
+  email: { required: true },
+  password: { required: true },
+});
+
+function UsernameField(props: FieldState) {
   return (
     <Field
       field={ids.usernameField}
-      name="username"
+      {...account.attrs.username}
       label="Username"
       type="text"
       placeholder="Choose a username"
       minLength={3}
       validate={ValidateUsername.bind()}
       trigger="blur changed delay:300ms"
-      check={props.check}
+      {...props}
     />
   );
 }
 
-function EmailField(props: { check?: Check }) {
+function EmailField(props: FieldState) {
   return (
     <Field
       field={ids.emailField}
-      name="email"
+      {...account.attrs.email}
       label="Email"
       type="email"
       placeholder="you@example.com"
       validate={ValidateEmail.bind()}
       trigger="blur changed delay:300ms"
-      check={props.check}
+      {...props}
     />
   );
 }
 
-function PasswordField(props: { check?: Check }) {
+function PasswordField(props: FieldState) {
   return (
     <Field
       field={ids.passwordField}
-      name="password"
+      {...account.attrs.password}
       label="Password"
       type="password"
       placeholder="At least 8 characters"
       minLength={8}
       validate={ValidatePassword.bind()}
       trigger="keyup changed delay:200ms"
-      check={props.check}
+      {...props}
     >
       {props.check && <PasswordStrength level={props.check.strength ?? 0} />}
     </Field>
@@ -181,30 +192,69 @@ const ValidatePassword = hsxComponent("/validate/password", {
   render: (result) => <PasswordField check={result} />,
 });
 
+function errorMessage(check: Check) {
+  return check.valid ? undefined : check.message;
+}
+
+type Submission = ReturnType<typeof account.review>;
+
+function registration(submission?: Submission) {
+  if (submission?.ok) {
+    return <FormResult success message="Account created successfully!" />;
+  }
+  const feedback = submission?.error;
+  return (
+    <form
+      id="registration"
+      class="card stack"
+      post={Register.bind()}
+      target={ids.formResult}
+      swap="innerHTML"
+      statusSwap={{ "422": "target:#registration swap:outerHTML" }}
+    >
+      <UsernameField feedback={feedback?.fields.username} />
+      <EmailField feedback={feedback?.fields.email} />
+      <PasswordField feedback={feedback?.fields.password} />
+      <button type="submit" data-variant="primary">Create Account</button>
+      <div id="form-result" role="status">
+        {feedback && (
+          <FormResult
+            success={false}
+            message={feedback.unexpected
+              ? "The form contained unexpected fields. Enter your password again."
+              : "Correct the errors and enter your password again."}
+          />
+        )}
+      </div>
+    </form>
+  );
+}
+
 const Register = hsxComponent("/register", {
   methods: ["POST"],
   async handler(req) {
     await new Promise((r) => setTimeout(r, 500));
-    const form = await req.formData();
-    const u = validateUsername(String(form.get("username") ?? ""));
-    const e = validateEmail(String(form.get("email") ?? ""));
-    const p = validatePassword(String(form.get("password") ?? ""));
-    const success = u.valid && e.valid && p.valid;
-    return {
-      success,
-      message: success
-        ? "Account created successfully!"
-        : "Please fix the errors above",
-    };
+    const submission = account.review(await req.formData(), {
+      keep: ["username", "email"],
+      check: {
+        username: (value) => errorMessage(validateUsername(value)),
+        email: (value) => errorMessage(validateEmail(value)),
+        password: (value) => errorMessage(validatePassword(value)),
+      },
+    });
+    return { submission, fragment: req.headers.get("HX-Request") === "true" };
   },
-  render: ({ success, message }) => (
-    <FormResult success={success} message={message} />
-  ),
+  headers: { Vary: "HX-Request" },
+  status: ({ submission }) => submission.ok ? 200 : 422,
+  render: ({ submission, fragment }) =>
+    fragment
+      ? registration(submission)
+      : <Page.Component submission={submission} />,
 });
 
 // Page
 
-const Page = hsxPage(() => (
+const Page = hsxPage<{ submission?: Submission }>(({ submission }) => (
   <html lang="en">
     <head>
       <meta charSet="utf-8" />
@@ -217,19 +267,8 @@ const Page = hsxPage(() => (
       <div class="shell">
         <main class="center stack" data-width="narrow">
           <h1>Create Account</h1>
-          <p>Real-time validation as you type</p>
-          <form
-            class="card stack"
-            post={Register.bind()}
-            target={ids.formResult}
-            swap="innerHTML"
-          >
-            <UsernameField />
-            <EmailField />
-            <PasswordField />
-            <button type="submit" data-variant="primary">Create Account</button>
-            <div id="form-result" role="status"></div>
-          </form>
+          {!submission?.ok && <p>Real-time validation as you type</p>}
+          {registration(submission)}
         </main>
       </div>
     </body>
@@ -245,7 +284,7 @@ export const handler = (req: Request): Response | Promise<Response> => {
   const { pathname } = url;
 
   if (pathname === "/favicon.ico") return new Response(null, { status: 204 });
-  if (pathname === "/") return Page.render();
+  if (pathname === "/") return Page.render({});
 
   const components = [
     ValidateUsername,
