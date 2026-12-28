@@ -166,6 +166,97 @@ Deno.test("a watch sees the latest change made during the first read", async () 
   assertEquals((await states.next()).done, true);
 });
 
+/** Let pending reads settle before advancing the clock to the next instant. */
+const watchClock = () => {
+  const { setTimeout, clearTimeout } = globalThis;
+  const realNow = performance.now;
+  const timers = new Map<number, { at: number; run: () => void }>();
+  let now = 0;
+  let id = 0;
+  performance.now = () => now;
+  Object.assign(globalThis, {
+    setTimeout: (run: () => void, ms: number) => {
+      timers.set(++id, { at: now + ms, run });
+      return id;
+    },
+    clearTimeout: (key: number) => timers.delete(key),
+  });
+  return {
+    async at(time: number) {
+      await new Promise<void>((done) => setTimeout(done, 0));
+      now = time;
+      for (const [key, timer] of [...timers]) {
+        if (timer.at > now) continue;
+        timers.delete(key);
+        timer.run();
+      }
+    },
+    pending: () => timers.size,
+    restore() {
+      performance.now = realNow;
+      Object.assign(globalThis, { setTimeout, clearTimeout });
+    },
+  };
+};
+
+Deno.test("watch spaces read starts and delivers the last change in a burst", async () => {
+  const clock = watchClock();
+  const client = new AbortController();
+  try {
+    const store = createStore(0);
+    const ready = Promise.withResolvers<void>();
+    const source = watch(store.subscribe, async () => {
+      const snapshot = [performance.now(), store.get()];
+      await ready.promise;
+      return snapshot;
+    }, { minIntervalMs: 100 });
+    const states = source(client.signal)[Symbol.asyncIterator]();
+    const first = states.next();
+    await clock.at(60);
+    store.set(1);
+    ready.resolve();
+    assertEquals((await first).value, [0, 0]);
+    const second = states.next();
+    await clock.at(99);
+    store.set(2);
+    await clock.at(100);
+    assertEquals((await second).value, [100, 2]);
+
+    const quiet = states.next();
+    await clock.at(400);
+    store.set(3);
+    assertEquals((await quiet).value, [400, 3]);
+    store.set(4);
+    const last = states.next();
+    await clock.at(500);
+    assertEquals((await last).value, [500, 4]);
+  } finally {
+    client.abort();
+    clock.restore();
+  }
+});
+
+Deno.test("watch aborts a pending read interval and clears its timer", async () => {
+  const clock = watchClock();
+  const client = new AbortController();
+  try {
+    const store = createStore(0);
+    const source = watch(store.subscribe, () => Promise.resolve(store.get()), {
+      minIntervalMs: 100,
+    });
+    const states = source(client.signal)[Symbol.asyncIterator]();
+    await states.next();
+    store.set(1);
+    const pending = states.next();
+    await clock.at(1);
+    client.abort();
+    assertEquals((await pending).done, true);
+    assertEquals(clock.pending(), 0);
+  } finally {
+    clock.restore();
+  }
+});
+
 Deno.test("watch ends with the newest state in each order of reads and changes", async () => {
   const run = async (seed: number): Promise<void> => {
     // Each run has its own repeatable order of delays.

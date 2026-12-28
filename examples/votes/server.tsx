@@ -61,7 +61,9 @@ const results = share((
   return {
     target: id("results"),
     href: resultsRoute.bind({ key }),
-    source: watch(voteChanges.on(key), () => Promise.resolve(ok([...votes]))),
+    source: watch(voteChanges.on(key), () => Promise.resolve(ok([...votes])), {
+      minIntervalMs: 250,
+    }),
     view: (rows) => {
       const total = rows.reduce((sum, [, count]) => sum + count, 0);
       return (

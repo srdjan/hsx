@@ -167,18 +167,34 @@ export const changes = <Key extends readonly string[] = []>(): Changes<Key> => {
   };
 };
 
+/** Ends after the time, or at once with an abort. */
+const pause = (ms: number, signal: AbortSignal): Promise<void> =>
+  new Promise((resolve) => {
+    const end = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", end);
+      resolve();
+    };
+    const timer = setTimeout(end, ms);
+    signal.addEventListener("abort", end);
+  });
+
 /**
  * Create a source from a change feed. It subscribes before it reads, so it
  * misses no change. When changes arrive faster than the client reads them, it
- * skips the old states.
+ * skips the old states. Thus it does not fit a log, where each entry counts.
  *
  * @param subscribe - Calls `wake` after each change, and returns the function
  * that stops this
  * @param read - Reads the complete current state
+ * @param options - `minIntervalMs` is the shortest time between the starts of
+ * two reads. The first change after a quiet time still comes at once, and the
+ * last change always arrives.
  */
 export const watch = <T>(
   subscribe: (wake: () => void) => () => void,
   read: (signal: AbortSignal) => Promise<T>,
+  options?: { readonly minIntervalMs: number },
 ): Source<T> =>
   async function* (signal) {
     let change = Promise.withResolvers<void>();
@@ -189,8 +205,11 @@ export const watch = <T>(
       while (!signal.aborted) {
         // Set before the read, so a change during the read causes one more read.
         change = Promise.withResolvers<void>();
+        const next = performance.now() + (options?.minIntervalMs ?? 0);
         yield await read(signal);
         await change.promise;
+        const rest = next - performance.now();
+        if (rest > 0 && !signal.aborted) await pause(rest, signal);
       }
     } finally {
       stop();

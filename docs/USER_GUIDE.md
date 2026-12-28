@@ -1266,6 +1266,17 @@ stops this. `read` returns the complete current state. When changes arrive
 faster than a client reads them, the client gets only the newest state. For an
 ordered log, such as chat messages, use `renderSSE()`.
 
+**Many changes.** Fifty votes in two seconds cause fifty reads, renders, and
+updates. With a third argument, `watch()` reads less often:
+
+```ts
+source: watch(votes.on(), readVotes, { minIntervalMs: 250 }),
+```
+
+The first change after a quiet time still comes at once. During many changes,
+one read starts in each interval, and it gets the newest state. The last change
+always arrives, at most one interval later.
+
 **Deno KV.** `kv.watch()` sends the current state first, so with `watch()` each
 connection reads the data twice. Write the source as a loop:
 
