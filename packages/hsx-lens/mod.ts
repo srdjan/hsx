@@ -64,8 +64,12 @@ export {
   type HsxLensOptions,
 } from "./workbench.tsx";
 
+export type { Fail, Ok, Result } from "@srdjan/hsx/regions";
+
 export {
+  type HsxStatusTrace,
   type HsxSwapError,
+  type HsxSwapSample,
   type HsxSwapTrace,
   type HsxSwapWarning,
   traceHsxSwap,

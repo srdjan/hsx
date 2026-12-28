@@ -1876,15 +1876,69 @@ Save removes `#total`. Lens reports `missing_target` for the `target` of
 `#refresh`. To keep Refresh total working, include
 `<output id="total">2</output>` in the replacement section.
 
-Set `swap` to `innerHTML` or `outerHTML` on the control. For each `target` or
-`indicator`, use one simple ID selector such as `#total` on the control itself.
-Lens checks all inserted controls for missing IDs. For controls that remain on
-the page, it reports only references that the swap breaks. It also reports new
-duplicate IDs. Lens skips controls inside `<template>` and ignored actions.
+Set `swap` to `innerHTML` or `outerHTML` on the control. For a trace without
+`status`, use a simple ID selector such as `#total` for each direct `target` or
+`indicator`. Lens checks all inserted controls for missing IDs. For controls
+that remain on the page, it reports only references that the swap breaks. It
+also reports new duplicate IDs. Lens skips controls inside `<template>` and
+ignored actions.
+
+### Trace a response by HTTP status
+
+If the control has `statusSwap` rules, pass the response `status`. With a
+status, Lens can also resolve `target="this"` on the control. This standalone
+example checks two outcomes of the same Copy Desk form.
+
+```tsx
+import { id, route } from "@srdjan/hsx";
+import { traceHsxSwap } from "@srdjan/hsx-lens";
+
+const page = {
+  name: "Copy Desk",
+  path: "/",
+  render: () => (
+    <form
+      id="editor"
+      post={route("/save").bind()}
+      target="this"
+      swap="outerHTML"
+      statusSwap={{
+        409: "swap:outerHTML",
+        422: "target:#feedback swap:innerHTML",
+      }}
+    >
+      <p id="feedback" role="status" />
+      <button type="submit">Save</button>
+    </form>
+  ),
+};
+const edit = { page, source: id("editor") };
+console.log(
+  traceHsxSwap({ ...edit, status: 422, response: "Enter a headline." }),
+);
+console.log(traceHsxSwap({
+  ...edit,
+  status: 409,
+  response: <form id="editor">Choose a draft.</form>,
+}));
+```
+
+Rule `"422"` updates `#feedback` with `innerHTML`. Rule `"409"` keeps
+`target="this"` and replaces `#editor` with `outerHTML`. Both traces return
+`warnings: []`. If no rule matches, `rule` is `null`.
+
+HTMX 4.0.2 checks `422`, then `42x`, then `4xx`. At each level, `noSwap` wins a
+tie. Lens uses the `hsxPage` default of `[204, 304, "4xx", "5xx"]`. If your page
+uses a different list, pass it as `noSwap`. For example, `noSwap: [422]` gives
+`swap: "none"` and `reason: "noSwap"` for the first trace.
+
+Use plain string values in `statusSwap`. Lens rejects maps with enumerable
+getters because a getter can change another rule during rendering.
 
 If `ok` is false, Lens could not check the swap. Use a browser to verify
-inherited settings, status rules, response headers, `select`, `preserve`,
-out-of-band updates, raw HTML and browser repairs to the markup.
+inherited settings, response headers, complex selectors, swap modifiers,
+`select`, `preserve`, out-of-band updates, raw HTML and browser repairs to the
+markup.
 
 ## Security
 

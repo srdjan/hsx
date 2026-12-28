@@ -1,5 +1,6 @@
 // @light-fp adapter -- inspect two rendered samples through the Lens collector
-import { type Renderable, renderHtml } from "@srdjan/hsx/core";
+import { DEFAULT_NO_SWAP } from "@srdjan/hsx";
+import { renderHtml } from "@srdjan/hsx/core";
 import type { Result } from "@srdjan/hsx/regions";
 import {
   collectInteraction,
@@ -7,6 +8,7 @@ import {
   type HsxInteraction,
   type HsxPageSample,
   type HsxTarget,
+  isRecord,
 } from "./manifest.ts";
 
 /** A reference that broke or an ID that became ambiguous in this swap. */
@@ -25,6 +27,18 @@ export type HsxSwapTrace = {
   readonly swap: "innerHTML" | "outerHTML";
   readonly warnings: readonly HsxSwapWarning[];
 };
+
+/** The matching HTTP status pattern, or null for the control's own settings. */
+export type HsxStatusTrace =
+  & {
+    readonly status: number;
+    readonly rule: string | null;
+  }
+  & (HsxSwapTrace | {
+    readonly swap: "none";
+    readonly reason: "noSwap" | "swap";
+    readonly warnings: readonly [];
+  });
 
 /** The samples do not describe a single, unambiguous replacement. */
 export type HsxSwapError =
@@ -59,6 +73,7 @@ type Element = {
   readonly ignoredAt: number;
   readonly selector: HsxTarget["selector"] | undefined;
   readonly interaction: HsxInteraction | null;
+  readonly rules: PropertyDescriptorMap | undefined;
 };
 
 const unsupported = (
@@ -93,17 +108,23 @@ const inspect = (
           if (props.preserve) effect = "preserve";
         }
         const path = [...ancestors, tag].join(" > ");
+        const interaction = depth >= ignoredAt ? null : collectInteraction(
+          page,
+          tag,
+          props,
+          path,
+          elements.length + 1,
+        );
+        // Capture the declaration before rendering reads getters or later siblings run.
+        const rules = interaction?.attrs?.statusSwap;
         elements.push({
           depth,
           ignoredAt,
           selector: collectTarget(page, tag, props, path)?.selector,
-          interaction: depth >= ignoredAt ? null : collectInteraction(
-            page,
-            tag,
-            props,
-            path,
-            elements.length + 1,
-          ),
+          interaction,
+          rules: isRecord(rules)
+            ? Object.getOwnPropertyDescriptors(rules)
+            : undefined,
         });
       },
     });
@@ -161,18 +182,81 @@ const changes = (
   return warnings;
 };
 
+/** A page, the control that sent the request and a sample response fragment. */
+export type HsxSwapSample = {
+  readonly page: HsxPageSample;
+  readonly source: HsxTarget["selector"];
+  readonly response: ReturnType<HsxPageSample["render"]>;
+};
+
+type InvalidStatus = {
+  readonly tag: "invalid_status";
+  readonly status: number;
+};
+
+// HTMX 4 checks noSwap before the control's rule at each specificity.
+const statusRule = (
+  status: number,
+  rules: ReadonlyMap<string, string>,
+  noSwap: readonly (number | string)[],
+) => {
+  const code = String(status);
+  for (const rule of [code, code.slice(0, 2) + "x", code[0] + "xx"]) {
+    if (noSwap.some((entry) => String(entry) === rule)) {
+      return { rule, blocked: true };
+    }
+    const spec = rules.get(rule);
+    if (!spec) continue;
+    let target: string | undefined;
+    let swap: string | undefined;
+    for (const field of spec.trim().split(/\s+/)) {
+      if (field.startsWith("target:") && simple(field.slice(7))) {
+        target = field.slice(7);
+      } else if (/^swap:(innerHTML|outerHTML|none)$/.test(field)) {
+        swap = field.slice(5);
+      } else return null;
+    }
+    return { rule, target, swap };
+  }
+  return { rule: null };
+};
+
+/**
+ * Check a response against a control's status rules and the page's noSwap list.
+ * Supply the page's policy if it differs from DEFAULT_NO_SWAP. A matched rule
+ * may set a plain ID target and an innerHTML, outerHTML or none swap.
+ */
+export function traceHsxSwap(
+  options: HsxSwapSample & {
+    readonly status: number;
+    readonly noSwap?: readonly (number | string)[];
+  },
+): Result<
+  HsxStatusTrace,
+  HsxSwapError | { readonly tag: "invalid_status"; readonly status: number }
+>;
 /**
  * Check one explicit innerHTML or outerHTML replacement without calling a handler.
  * Use a light DOM sample with direct ID selectors. This checks HSX declarations,
  * not browser parsing, inherited attributes, response headers or raw HTML.
  */
-export const traceHsxSwap = (
-  { page, source, response }: {
-    readonly page: HsxPageSample;
-    readonly source: HsxTarget["selector"];
-    readonly response: Renderable;
-  },
-): Result<HsxSwapTrace, HsxSwapError> => {
+export function traceHsxSwap(
+  options: HsxSwapSample & { readonly status?: never; readonly noSwap?: never },
+): Result<HsxSwapTrace, HsxSwapError>;
+export function traceHsxSwap(
+  { page, source, response, status, noSwap = DEFAULT_NO_SWAP }:
+    & HsxSwapSample
+    & {
+      readonly status?: number;
+      readonly noSwap?: readonly (number | string)[];
+    },
+): Result<HsxSwapTrace | HsxStatusTrace, HsxSwapError | InvalidStatus> {
+  if (
+    status !== undefined &&
+    (!Number.isInteger(status) || status < 100 || status > 599)
+  ) {
+    return { ok: false, error: { tag: "invalid_status", status } };
+  }
   const initial = inspect(page, "page");
   if (!initial.ok) return initial;
   const before = byId(initial.value);
@@ -187,10 +271,38 @@ export const traceHsxSwap = (
   if (!action?.method) return unsupported("method");
   if (action.select !== undefined) return unsupported("select");
   if (action.attrs?.selectOob !== undefined) return unsupported("selectOob");
-  if (Object.keys(action.attrs?.statusSwap ?? {}).length) {
-    return unsupported("statusSwap");
+  // A getter can change another rule while HSX renders the source.
+  const rules = new Map<string, string>();
+  for (const [key, entry] of Object.entries(sources[0].rules ?? {})) {
+    if (!entry.enumerable) continue;
+    const spec: unknown = entry.value;
+    if (status === undefined || typeof spec !== "string") {
+      return unsupported("statusSwap");
+    }
+    rules.set(key, spec);
   }
-  const { target, swap } = action;
+  const override = status === undefined
+    ? { rule: null }
+    : statusRule(status, rules, noSwap);
+  if (!override) return unsupported("statusSwap");
+  const { rule, blocked } = override;
+  const swap = override.swap ?? action.swap;
+  if (status !== undefined && (blocked || swap === "none")) {
+    const fragment = inspect({ ...page, render: () => response }, "response");
+    if (!fragment.ok) return fragment;
+    return {
+      ok: true,
+      value: {
+        status,
+        rule,
+        swap: "none",
+        reason: blocked ? "noSwap" : "swap",
+        warnings: [],
+      },
+    };
+  }
+  const target = override.target ??
+    (status !== undefined && action.target === "this" ? source : action.target);
   if (!simple(target)) return unsupported("target");
   if (swap !== "innerHTML" && swap !== "outerHTML") return unsupported("swap");
   const targets = before.get(target);
@@ -220,5 +332,9 @@ export const traceHsxSwap = (
     ...initial.value.slice(end < 0 ? initial.value.length : end),
   ];
   const warnings = changes(before, kept, fragment.value);
-  return { ok: true, value: { target, swap, warnings } };
-};
+  const value = { target, swap, warnings } satisfies HsxSwapTrace;
+  return {
+    ok: true,
+    value: status === undefined ? value : { ...value, status, rule },
+  };
+}
