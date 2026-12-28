@@ -935,6 +935,43 @@ regions with HTTP/2.
 **Runnable examples:** `deno task example:live-region`, and
 `deno task example:votes` for `share()`.
 
+### Refresh related views after a write
+
+Create one change feed when the application starts. Use `tea` and `total` as the
+sources of two regions. Call `sell` from the handler that serves both the form
+and the agent. Here, `shop.sell` returns `true` only after it commits a sale.
+
+```ts
+import { changes, ok, watch } from "@srdjan/hsx/regions";
+
+const stockChanges = changes<[store: string, item: string]>();
+const tea = watch(
+  stockChanges.on("north", "tea"),
+  async () => ok(await shop.count("north", "tea")),
+);
+const total = watch(
+  stockChanges.on("north"),
+  async () => ok(await shop.total("north")),
+);
+
+async function sell(store: string, item: string) {
+  const sold = await shop.sell(store, item);
+  if (sold) stockChanges.notify(store, item);
+  return sold;
+}
+```
+
+Pass the full key to `notify()`. A sale of tea at the north store refreshes both
+views. A sale of coffee there refreshes only the total. A sale at another store
+refreshes neither. Use `stockChanges.on()` for a total across all stores.
+
+HSX cannot infer a write from the HTTP status. Send no notice if the handler
+rejects the request or leaves the data unchanged. A notice tells each matching
+source to read again. The `share()` key still determines who gets the same HTML.
+
+Only subscribers to this instance receive notices. If several processes write
+the data, use the database change feed instead.
+
 ### Keep the newest live state
 
 A refresh can read 10 items before a sale. If the live update shows 9 first, the

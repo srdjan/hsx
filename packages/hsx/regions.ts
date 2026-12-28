@@ -109,6 +109,59 @@ const UNAVAILABLE: LoadFault = { tag: "unavailable" };
  */
 const END = unsafeHtml("<!---->");
 
+// A variadic tail has no last segment. Build its prefixes from the front.
+type Prefix<Key extends readonly string[]> = Key extends
+  readonly [...infer Rest extends string[], string] ? Key | Prefix<Rest>
+  : Key extends
+    readonly [infer Head extends string, ...infer Tail extends string[]]
+    ? [] | [Head, ...Prefix<Tail>]
+  : Key;
+
+/** A local change feed for a complete key and its prefixes. */
+export type Changes<Key extends readonly string[] = []> = {
+  /** Pass this subscription to `watch`. An empty prefix selects all changes. */
+  readonly on: (...prefix: Prefix<Key>) => (wake: () => void) => () => void;
+  /** After a write commits, wake the readers that depend on this key. */
+  readonly notify: (...key: Key) => void;
+};
+
+/**
+ * Create one feed per application. A notice carries no data. Each reader
+ * loads its own view. Only subscribers to this instance receive notices.
+ *
+ * @example
+ * ```ts
+ * const stock = changes<[shop: string, item: string]>();
+ * const totals = watch(stock.on("north"), readTotals);
+ * const tea = watch(stock.on("north", "tea"), readTea);
+ * stock.notify("north", "tea"); // Both views read again.
+ * ```
+ */
+export const changes = <Key extends readonly string[] = []>(): Changes<Key> => {
+  const groups = new Map<string, Set<() => void>>();
+  return {
+    on: (...prefix) => (wake) => {
+      const name = JSON.stringify(prefix);
+      const group = groups.get(name) ?? new Set<() => void>();
+      const listener = () => wake();
+      group.add(listener);
+      groups.set(name, group);
+      return () => {
+        if (group.delete(listener) && group.size === 0) groups.delete(name);
+      };
+    },
+    notify: (...key) => {
+      // A wake can change subscriptions at any prefix of this key.
+      const pending: (() => void)[] = [];
+      for (let n = key.length; n >= 0; n--) {
+        const group = groups.get(JSON.stringify(key.slice(0, n)));
+        group?.forEach((wake) => pending.push(wake));
+      }
+      pending.forEach((wake) => wake());
+    },
+  };
+};
+
 /**
  * Create a source from a change feed. It subscribes before it reads, so it
  * misses no change. When changes arrive faster than the client reads them, it

@@ -7,6 +7,7 @@
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { id, route } from "./hsx-types.ts";
 import {
+  changes,
   fail,
   ok,
   place,
@@ -75,6 +76,95 @@ const frames = (response: Response) => {
     stop: () => reader.cancel(),
   };
 };
+
+Deno.test("a change reaches only the item and its groups in the same app", () => {
+  const stock = changes<readonly [shop: string, item: string]>();
+  const other = changes<[string, string]>();
+  const updates = { all: 0, shop: 0, item: 0, unrelated: 0 };
+  const unrelated = () => updates.unrelated++;
+  stock.on()(() => updates.all++);
+  stock.on("north/east")(() => updates.shop++);
+  stock.on("north/east", "tea")(() => updates.item++);
+  stock.on("north/east", "coffee")(unrelated);
+  stock.on("north", "east/tea")(unrelated);
+  stock.on("north")(unrelated);
+  other.on("north/east", "tea")(unrelated);
+
+  stock.notify("north/east", "tea");
+  assertEquals(updates, { all: 1, shop: 1, item: 1, unrelated: 0 });
+});
+
+Deno.test("each subscription stops independently and receives no payload", () => {
+  const feed = changes();
+  const notices: unknown[][] = [];
+  const receive = (...data: unknown[]) => notices.push(data);
+  const stopFirst = feed.on()(receive);
+  const stopSecond = feed.on()(receive);
+
+  feed.notify();
+  assertEquals(notices, [[], []]);
+  stopFirst();
+  feed.notify();
+  stopSecond();
+  feed.notify();
+  assertEquals(notices, [[], [], []]);
+});
+
+Deno.test("a replacement subscription receives only future changes", () => {
+  const feed = changes<readonly [shop: string, ...items: string[]]>();
+  const all = feed.on();
+  let updates = 0;
+  const stopOld = all(() => updates++);
+  stopOld();
+  const stopCurrent = all(() => all(() => updates++));
+  stopOld();
+
+  feed.notify("north", "tea");
+  assertEquals(updates, 0);
+  stopCurrent();
+  feed.notify("south");
+  assertEquals(updates, 1);
+});
+
+Deno.test("a change cannot reach a new subscription in another scope", () => {
+  const feed = changes<[shop: string, item: string]>();
+  const all = feed.on();
+  const tea = feed.on("north", "tea");
+  const updates = { all: 0, tea: 0 };
+  const stopAll = all(() => tea(() => updates.tea++));
+  const stopTea = tea(() => all(() => updates.all++));
+
+  feed.notify("north", "tea");
+  assertEquals(updates, { all: 0, tea: 0 });
+  stopAll();
+  stopTea();
+  feed.notify("north", "tea");
+  assertEquals(updates, { all: 1, tea: 1 });
+});
+
+Deno.test("a watch sees the latest change made during the first read", async () => {
+  const stock = changes<[shop: string]>();
+  const client = new AbortController();
+  const ready = Promise.withResolvers<void>();
+  let count = 1;
+  const source = watch(stock.on("north"), async () => {
+    const snapshot = count;
+    await ready.promise;
+    return snapshot;
+  });
+  const states = source(client.signal)[Symbol.asyncIterator]();
+  const first = states.next();
+  count = 2;
+  stock.notify("north");
+  count = 3;
+  stock.notify("north");
+  ready.resolve();
+
+  assertEquals(await first, { value: 1, done: false });
+  assertEquals(await states.next(), { value: 3, done: false });
+  client.abort();
+  assertEquals((await states.next()).done, true);
+});
 
 Deno.test("watch ends with the newest state in each order of reads and changes", async () => {
   const run = async (seed: number): Promise<void> => {

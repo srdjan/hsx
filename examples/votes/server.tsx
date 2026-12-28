@@ -16,6 +16,7 @@ import {
 } from "@srdjan/hsx";
 import { serveAssets } from "@srdjan/hsx/assets";
 import {
+  changes,
   ok,
   place,
   type Region,
@@ -30,19 +31,18 @@ import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
 type Question = {
   readonly text: string;
   readonly votes: Map<string, number>;
-  readonly listeners: Set<() => void>;
 };
 
 const question = (text: string, answers: readonly string[]): Question => ({
   text,
   votes: new Map(answers.map((answer) => [answer, 0])),
-  listeners: new Set(),
 });
 
 const questions = new Map([
   ["drink", question("Tea or coffee?", ["Tea", "Coffee"])],
   ["season", question("Which season?", ["Spring", "Autumn", "Winter"])],
 ]);
+const voteChanges = changes<[question: string]>();
 
 const questionOf = (key: string): Question => {
   const found = questions.get(key);
@@ -57,14 +57,11 @@ const resultsRoute = route("/questions/:key/results");
 const results = share((
   key: string,
 ): Region<readonly (readonly [string, number])[], never> => {
-  const { votes, listeners } = questionOf(key);
+  const { votes } = questionOf(key);
   return {
     target: id("results"),
     href: resultsRoute.bind({ key }),
-    source: watch((listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    }, () => Promise.resolve(ok([...votes]))),
+    source: watch(voteChanges.on(key), () => Promise.resolve(ok([...votes]))),
     view: (rows) => {
       const total = rows.reduce((sum, [, count]) => sum + count, 0);
       return (
@@ -94,12 +91,12 @@ const Vote = hsxComponent("/questions/:key/votes", {
   methods: ["POST"],
   status: 204,
   async handler(req, { key }) {
-    const { votes, listeners } = questionOf(key);
+    const { votes } = questionOf(key);
     const answer = String((await req.formData()).get("answer"));
     const count = votes.get(answer);
     if (count === undefined) throw new HsxHttpError(400, "Unknown answer");
     votes.set(answer, count + 1);
-    listeners.forEach((listener) => listener());
+    voteChanges.notify(key);
   },
   render: () => null,
 });
