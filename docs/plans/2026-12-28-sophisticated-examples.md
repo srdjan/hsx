@@ -1,6 +1,6 @@
 # Sophisticated examples: implementation plan
 
-Status: in progress. Date: 2026-12-28.
+Status: built. Date: 2026-12-28.
 
 ## Goal
 
@@ -11,11 +11,11 @@ existing use.
 
 ## Units
 
-| Unit             | Model  | Hard problem                                                        | HSX feature                                   |
-| ---------------- | ------ | ------------------------------------------------------------------- | --------------------------------------------- |
-| `board`          | Fable  | Text and focus stay while another person changes the live page      | `place(region, fallback, "morph")`            |
-| `copy-desk`      | Astra  | Two edits of one article: merge other fields, show a conflict       | `status` of `hsxComponent` accepts a function |
-| `trace-explorer` | Carbon | 10,000 rows stay fast and stable while the person types and scrolls | None known                                    |
+| Unit             | Model  | Hard problem                                                        | HSX feature                                                |
+| ---------------- | ------ | ------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `board`          | Fable  | Text and focus stay while another person changes the live page      | `place(region, fallback, "morph")`                         |
+| `copy-desk`      | Astra  | Two edits of one article: merge other fields, show a conflict       | `status` of `hsxComponent` accepts a function              |
+| `trace-explorer` | Carbon | 10,000 rows stay fast and stable while the person types and scrolls | The SVG element `desc` in the types and in the page policy |
 
 ### `board`
 
@@ -34,6 +34,11 @@ show a conflict with a 409 cannot use its `render` function.
 
 The feature: `status?: number | ((props: Props) => number)`.
 
+### `trace-explorer`
+
+The gap: a chart needs a text alternative, and HSX had no type for the SVG
+element `desc`. `hsxPage` also refused it.
+
 ## Order of work for each unit
 
 1. Write a test for the feature that fails for the reason of the gap.
@@ -43,3 +48,12 @@ The feature: `status?: number | ((props: Props) => number)`.
    runs the full gate. Each unit gets its own commits on local `main`.
 
 No unit changes a package version. The next release does that.
+
+## Proposals that are not built
+
+- `import` (Fable): a long import whose log continues after a lost connection.
+  It needs a new API, because `renderSSE` cannot send an event ID.
+- `desk` (Fable), `radio-room` (Astra), and `dispatch-copilot` (Carbon): a
+  person and an agent change the same data.
+- `manifest-rescue` (Astra): a job that stops at a fault and waits for a person.
+- `incident-desk` (Carbon): the same problem as `board`.
