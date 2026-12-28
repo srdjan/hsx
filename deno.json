@@ -72,6 +72,7 @@
     "example:tabs-modal": "deno run --allow-net examples/tabs-modal/server.tsx",
     "example:form-validation": "deno run --allow-net examples/form-validation/server.tsx",
     "example:polling": "deno run --allow-net examples/polling/server.tsx",
+    "example:live-region": "deno run --allow-net examples/live-region/server.tsx",
     "example:hsx-components": "deno run --allow-net examples/hsx-components/server.tsx",
     "example:hsx-page": "deno run --allow-net examples/hsx-page/server.tsx",
     "example:low-level-api": "deno run --allow-net examples/low-level-api/server.tsx",

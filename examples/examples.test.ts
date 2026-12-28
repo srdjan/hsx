@@ -389,6 +389,22 @@ Deno.test("polling: both panels keep updating and the process completes", () =>
     );
   }));
 
+Deno.test("live-region: an order in one window changes both windows", () =>
+  withExample("live-region", async (page, url) => {
+    const other = await page.context().browser()!.newPage();
+    await page.goto(url);
+    await other.goto(url);
+    await expect(page.getByText("10 available")).toBeVisible();
+    await expect(other.getByText("10 available")).toBeVisible();
+
+    await page.getByRole("button", { name: "Order one" }).click();
+    await expect(page.getByText("9 available")).toBeVisible();
+    await expect(other.getByText("9 available")).toBeVisible();
+
+    await other.getByRole("button", { name: "Deliver ten" }).click();
+    await expect(page.getByText("19 available")).toBeVisible();
+  }));
+
 Deno.test("hsx-components: adding todos keeps one correct counter", () =>
   withExample("hsx-components", async (page, url) => {
     await page.goto(url);
