@@ -386,6 +386,14 @@ function baseNormalize(
   return next;
 }
 
+/**
+ * The form method that sends the request of a verb without JavaScript. HTML has
+ * only GET and POST. For another verb, "dialog" makes the browser send nothing:
+ * the default would send the fields to a URL that the author did not choose.
+ */
+const nativeMethod = (verb: string): string =>
+  verb === "get" || verb === "post" ? verb : "dialog";
+
 export function normalizeFormProps(
   props: Props,
   ctx: RenderContext,
@@ -401,16 +409,37 @@ export function normalizeFormProps(
 
   const next = baseNormalize(props, ctx);
 
-  // Without JavaScript, the form still sends its request. An hx-* verb is
-  // present only on the copy that baseNormalize made.
-  const postUrl = next["hx-post"];
-  const url = postUrl ?? next["hx-get"];
-  if (next.action == null && url) {
-    next.action = url;
-    if (next.method == null) next.method = postUrl ? "post" : "get";
-  }
+  const verb = verbs[0];
+  if (verb === undefined || next.action != null) return next;
+  const method = nativeMethod(verb);
+  return {
+    ...next,
+    action: method === "dialog" ? undefined : next[`hx-${verb}`],
+    method: next.method ?? method,
+  };
+}
 
-  return next;
+/** A button in a form submits it, so without JavaScript it needs its own URL. */
+export function normalizeButtonProps(
+  props: Props,
+  ctx: RenderContext,
+): Props {
+  const next = baseNormalize(props, ctx);
+  const verb = HTTP_VERBS.find((name) => props[name] !== undefined);
+  if (
+    verb === undefined || props.trigger !== undefined ||
+    (props.type ?? "submit") !== "submit" ||
+    (props.form === undefined && !ctx.ancestors.includes("form")) ||
+    Object.keys(props).some((key) =>
+      ["formaction", "formmethod"].includes(key.toLowerCase())
+    )
+  ) return next;
+  const method = nativeMethod(verb);
+  return {
+    ...next,
+    formaction: method === "dialog" ? undefined : next[`hx-${verb}`],
+    formmethod: method,
+  };
 }
 
 export function normalizeAnchorProps(

@@ -14,6 +14,7 @@ import {
 } from "./jsx-runtime.ts";
 import {
   normalizeAnchorProps,
+  normalizeButtonProps,
   normalizeFormProps,
   normalizeGenericHsxProps,
   type Props,
@@ -276,6 +277,8 @@ function normalizeProps(tag: string, props: Props, ctx: RenderContext): Props {
       return normalizeFormProps(props, ctx);
     case "a":
       return normalizeAnchorProps(props, ctx);
+    case "button":
+      return normalizeButtonProps(props, ctx);
     case "base":
       // <base target> names a browsing context, never an HTMX target.
       return props;

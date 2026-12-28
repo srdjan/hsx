@@ -4,7 +4,7 @@
  */
 import { assertEquals } from "@std/assert";
 import { expect } from "playwright/test";
-import { hsxComponent, render } from "@srdjan/hsx";
+import { hsxComponent, render, type Renderable } from "@srdjan/hsx";
 import { jsx } from "hsx/jsx-runtime";
 import { withPage } from "./test_support.ts";
 
@@ -39,6 +39,88 @@ Deno.test("text in an SVG or MathML style or script cannot add an element", () =
       await expect(page.locator("b")).toHaveCSS("color", "rgb(4, 5, 6)");
     },
   ));
+
+/** Serves one page, and records each other request. */
+const recordRequests = async (
+  tree: Renderable,
+  injectHtmx: boolean,
+  body: Parameters<typeof withPage>[1],
+): Promise<readonly string[]> => {
+  const requests: string[] = [];
+  await withPage(async (request) => {
+    const url = new URL(request.url);
+    if (url.pathname === "/" && url.search === "" && request.method === "GET") {
+      return render(tree, { doctype: true, injectHtmx });
+    }
+    requests.push(
+      `${request.method} ${url.pathname}${url.search} ${await request.text()}`
+        .trim(),
+    );
+    return render(<p>done</p>, { doctype: true });
+  }, (page) => {
+    page.setDefaultTimeout(5000);
+    return body(page);
+  });
+  return requests;
+};
+
+const verbsWithoutHtml = (
+  <body>
+    <form delete="/items/1" target="#out">
+      <input name="secret" value="s" />
+      <button type="submit">Delete form</button>
+    </form>
+    <form post="/save">
+      <button type="submit" put="/items/1" target="#out">Put button</button>
+    </form>
+    <div id="out"></div>
+  </body>
+);
+
+Deno.test("without HTMX, a verb that HTML does not have sends no request", async () => {
+  const requests = await recordRequests(
+    verbsWithoutHtml,
+    false,
+    async (page) => {
+      await page.getByText("Delete form").click();
+      await page.getByText("Put button").click();
+      await page.waitForLoadState("networkidle");
+    },
+  );
+  assertEquals(requests, []);
+});
+
+Deno.test("with HTMX, a verb that HTML does not have sends its request", async () => {
+  const requests = await recordRequests(
+    verbsWithoutHtml,
+    true,
+    async (page) => {
+      await page.getByText("Delete form").click();
+      await expect(page.getByText("done")).toBeVisible();
+      await page.locator("#out").evaluate((out) => out.replaceChildren());
+      await page.getByText("Put button").click();
+      await expect(page.getByText("done")).toBeVisible();
+    },
+  );
+  assertEquals(requests, ["DELETE /items/1?secret=s", "PUT /items/1"]);
+});
+
+Deno.test("without HTMX, a button in a form sends its own request", async () => {
+  const requests = await recordRequests(
+    <body>
+      <form post="/save">
+        <input name="title" value="t" />
+        <button type="submit" post="/archive">Archive</button>
+      </form>
+    </body>,
+    false,
+    async (page) => {
+      await page.getByText("Archive").click();
+      await expect(page.getByText("done")).toBeVisible();
+    },
+  );
+  assertEquals(requests, ["POST /archive title=t"]);
+});
 
 Deno.test("a form on another site cannot change the application", async () => {
   let saves = 0;

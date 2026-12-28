@@ -141,7 +141,7 @@
     "light-fp/ambient-names": 11,
     "light-fp/no-discarded-values": 3,
     "light-fp/no-throw": 7,
-    "light-fp/operator-forms": 21,
+    "light-fp/operator-forms": 20,
     "light-fp/prefer-type-for-data": 1,
     "light-fp/pure-module": 5,
     "light-fp/readonly-data": 10,
