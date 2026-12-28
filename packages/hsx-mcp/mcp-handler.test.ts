@@ -414,6 +414,25 @@ Deno.test("initialize -> tools/list -> tools/call works statelessly", async () =
   assertStringIncludes(result.content[0].text, "<li>milk</li>");
 });
 
+Deno.test("tools/call through toRequest ignores native navigation headers", async () => {
+  const list = hsxComponent("/items", {
+    describe: "List items.",
+    input: { schema: { type: "object" } },
+    handler: () => ({}),
+    render: () => "fragment",
+    native: () => new Response("page"),
+  });
+  const mcp = createTestMcpHandler({ components: [list] });
+  const call = await mcp.handle(post(
+    rpc(1, "tools/call", { name: "get_items", arguments: {} }),
+    { "Sec-Fetch-Mode": "navigate", Accept: "text/html" },
+  ))!;
+  assertEquals(
+    (await call.json()).result.content[0].text,
+    "HTTP 200\nfragment",
+  );
+});
+
 Deno.test("a custom basePath mounts where asked", async () => {
   const mcp = createTestMcpHandler({
     components: [],

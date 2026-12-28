@@ -6,11 +6,13 @@
  */
 
 import { assertEquals, assertThrows } from "@std/assert";
+import { formFields } from "./components.ts";
 import {
   hsxComponent,
   HsxHttpError,
   serveComponents,
 } from "./hsx-component.ts";
+import { route } from "./hsx-types.ts";
 import { jsx } from "./jsx-runtime.ts";
 
 // =============================================================================
@@ -297,6 +299,136 @@ Deno.test("handle() returns typed HTTP errors from handlers", async () => {
   assertEquals(res.headers.get("content-type"), "text/plain; charset=utf-8");
   assertEquals(res.headers.get("x-error-kind"), "validation");
   assertEquals(await res.text(), "Bad Request");
+});
+
+Deno.test("native GET uses the page response and varies both representations", async () => {
+  const article = hsxComponent("/articles/:id", {
+    handler: (_req, { id }) => ({ id }),
+    status: 206,
+    headers: { Vary: "Accept-Language", "HX-Trigger": "read" },
+    render: ({ id }) => id,
+    native: ({ id }) =>
+      new Response(`Article ${id}`, {
+        status: 203,
+        headers: { Vary: "Cookie", "Cache-Control": "private" },
+      }),
+  });
+  const get = (headers: HeadersInit) =>
+    article.handle(new Request("http://localhost/articles/7", { headers }));
+  const vary = (r: Response) =>
+    r.headers.get("vary")?.toLowerCase().split(/,\s*/).sort();
+  const page = await get({ "Sec-Fetch-Mode": "navigate" });
+  assertEquals(page.status, 203);
+  assertEquals(await page.text(), "Article 7");
+  assertEquals(page.headers.get("cache-control"), "private");
+  assertEquals(page.headers.get("hx-trigger"), null);
+  assertEquals(vary(page), [
+    "accept",
+    "accept-language",
+    "cookie",
+    "hx-request",
+    "hx-request-type",
+    "sec-fetch-mode",
+  ]);
+
+  const fragment = await get({ Accept: "text/html", "Sec-Fetch-Mode": "cors" });
+  assertEquals(fragment.status, 206);
+  assertEquals(await fragment.text(), "7");
+  assertEquals(fragment.headers.get("hx-trigger"), "read");
+  assertEquals(vary(fragment), [
+    "accept",
+    "accept-language",
+    "hx-request",
+    "hx-request-type",
+    "sec-fetch-mode",
+  ]);
+});
+
+Deno.test("native falls back to explicit HTML requests outside HTMX", async () => {
+  const view = hsxComponent("/view", {
+    handler: () => ({}),
+    render: () => "fragment",
+    native: () => new Response("page"),
+  });
+  const read = async (headers: HeadersInit) =>
+    await (await view.handle(new Request("http://localhost/view", { headers })))
+      .text();
+  assertEquals(
+    await read({ Accept: "text/plain, Text/HTML; charset=utf-8" }),
+    "page",
+  );
+  assertEquals(await read({ Accept: "text/html+xml, */*" }), "fragment");
+  assertEquals(await read({ Accept: "text/html;q=0" }), "fragment");
+  assertEquals(
+    await read({
+      Accept: "text/html",
+      "HX-Request": "true",
+      "HX-Request-Type": "partial",
+    }),
+    "fragment",
+  );
+});
+
+Deno.test("native answers HTMX when HTMX replaces the whole body", async () => {
+  const view = hsxComponent("/view", {
+    handler: () => ({}),
+    render: () => "fragment",
+    native: () => new Response("page"),
+  });
+  const response = await view.handle(
+    new Request("http://localhost/view", {
+      headers: {
+        "Sec-Fetch-Mode": "cors",
+        "HX-Request": "true",
+        "HX-Request-Type": "full",
+      },
+    }),
+  );
+  assertEquals(await response.text(), "page");
+});
+
+Deno.test("native POST redirects to the bound query after the origin check", async () => {
+  const fields = formFields({ q: {} });
+  const search = hsxComponent("/search", {
+    methods: ["POST"],
+    handler: (req) => req.text(),
+    headers: { Vary: "*" },
+    render: (q) => q,
+    native: (q) => fields.link(route("/results").bind(), { q }),
+  });
+  const submit = (origin: string) =>
+    search.handle(
+      new Request("http://localhost/search", {
+        method: "POST",
+        headers: { origin, "Sec-Fetch-Mode": "navigate" },
+        body: "A & B",
+      }),
+    );
+  assertEquals((await submit("https://other.example")).status, 403);
+  const response = await submit("http://localhost");
+  assertEquals(response.status, 303);
+  assertEquals(response.headers.get("location"), "/results?q=A+%26+B");
+  assertEquals(response.headers.get("vary"), "*");
+});
+
+Deno.test("native refuses a route that points to another host", async () => {
+  const causes: unknown[] = [];
+  const view = hsxComponent("/view", {
+    handler: () => ({}),
+    render: () => "fragment",
+    reportError: (cause) => {
+      causes.push(cause);
+    },
+    native: () => route("//other.example/").bind(),
+  });
+  const response = await view.handle(
+    new Request("http://localhost/view", {
+      headers: { "Sec-Fetch-Mode": "navigate" },
+    }),
+  );
+  assertEquals(response.status, 500);
+  assertEquals(response.headers.get("location"), null);
+  assertEquals(causes.length, 1);
 });
 
 Deno.test("the status callback and view use the same handler result", async () => {

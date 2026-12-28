@@ -16,6 +16,7 @@ import type { Renderable } from "./jsx-runtime.ts";
 import { reportFailure } from "./report-failure.ts";
 import { isNullBodyStatus, render as renderResponse } from "./render.ts";
 import {
+  type BoundRoute,
   type EventName,
   type MatchedParamsFromPath,
   type Route,
@@ -177,14 +178,22 @@ export interface HsxComponentOptions<Params, Props> {
   render: (props: Props) => Renderable;
 
   /**
-   * HTTP status code for the response, or a function of the handler result.
+   * For a request that needs a full page, use the handler result here instead
+   * of in `render`: a browser navigation, a boosted link, or a history restore.
+   * Return a response with its own status and headers, or a local route for a
+   * 303 redirect. HSX keeps the component's Vary header on both responses.
+   */
+  native?: (props: Props) => Response | BoundRoute<string>;
+
+  /**
+   * HTTP status for `render`, or a function of the handler result.
    * If TypeScript infers the handler parameters, put `handler` before `status`.
    * @default 200
    */
   status?: number | ((props: Props) => number);
 
   /**
-   * Additional headers for the response.
+   * Additional headers for `render`. Only Vary also applies to `native`.
    */
   headers?: HeadersInit;
 
@@ -217,7 +226,7 @@ export type HsxComponent<
 > = Route<Path> & {
   /**
    * Handle an incoming request and return a Response.
-   * Automatically extracts params, calls handler, and renders.
+   * Extract the parameters and pass the handler result to `render` or `native`.
    */
   handle(req: Request): Promise<Response>;
 
@@ -298,6 +307,48 @@ const isFromOtherOrigin = (req: Request): boolean => {
     new URL(origin).host !== new URL(req.url).host;
 };
 
+const isNavigation = (headers: Headers): boolean => {
+  // HTMX asks for a full page on history restore and for a boosted link.
+  if (headers.get("hx-request-type") === "full") return true;
+  const mode = headers.get("sec-fetch-mode");
+  if (mode !== null) return mode === "navigate";
+  if (headers.has("hx-request")) return false;
+  return (headers.get("accept") ?? "").split(",").some((entry) =>
+    /^\s*text\/html\s*(?:;|$)/i.test(entry) &&
+    !/;\s*q\s*=\s*0(?:\.0*)?\s*(?:;|$)/i.test(entry)
+  );
+};
+
+/** Gives null for a route that leaves this origin. */
+const nativeResponse = (result: Response | BoundRoute): Response | null => {
+  if (result instanceof Response) return new Response(result.body, result);
+  const { path } = result;
+  if (
+    !path.startsWith("/") || path.startsWith("//") || /[\\\p{Cc}]/u.test(path)
+  ) {
+    return null;
+  }
+  return new Response(null, { status: 303, headers: { Location: path } });
+};
+
+const varyForNavigation = (
+  response: Response,
+  extra?: HeadersInit,
+): Response => {
+  const { headers } = response;
+  const vary = extra && new Headers(extra).get("vary");
+  if (vary) headers.append("vary", vary);
+  if (headers.get("vary")?.split(/,\s*/).includes("*")) {
+    headers.set("vary", "*");
+  } else {
+    headers.append(
+      "vary",
+      "Sec-Fetch-Mode, HX-Request, HX-Request-Type, Accept",
+    );
+  }
+  return response;
+};
+
 // =============================================================================
 // hsxComponent Factory
 // =============================================================================
@@ -345,6 +396,7 @@ export function hsxComponent<
     methods: configuredMethods = ["GET"],
     handler,
     render: renderFn,
+    native,
     status = 200,
     headers = {},
     describe,
@@ -389,13 +441,18 @@ export function hsxComponent<
       // Call handler to get props
       const props = await handler(req, params);
 
-      // Render with the component
-      const rendered = renderFn(props);
-
-      return renderResponse(rendered, {
+      if (native && isNavigation(req.headers)) {
+        const page = nativeResponse(native(props));
+        if (!page) {
+          throw new Error("native must return a path on this origin.");
+        }
+        return varyForNavigation(page, headers);
+      }
+      const fragment = renderResponse(renderFn(props), {
         status: typeof status === "function" ? status(props) : status,
         headers,
       });
+      return native ? varyForNavigation(fragment) : fragment;
     } catch (error) {
       if (error instanceof HsxHttpError) {
         if (reportError) reportFailure(reportError, error.cause ?? error);

@@ -231,7 +231,7 @@ declare module "@srdjan/hsx/jsx-runtime" {
 | `morphSkip`         | `hx-morph-skip`          | Leave this element untouched when morphing                                               |
 | `morphSkipChildren` | `hx-morph-skip-children` | Leave this element's children untouched when morphing                                    |
 | `ignore`            | `hx-ignore`              | Stop HTMX processing this element and its subtree                                        |
-| `historyElt`        | `hx-history-elt`         | Mark the element HTMX snapshots for history                                              |
+| `historyElt`        | `hx-history-elt`         | Mark the element HTMX replaces on history restore                                        |
 | `behavior="boost"`  | `hx-boost="true"`        | Anchor boost mode                                                                        |
 | `behavior="link"`   | `hx-boost="false"`       | Normal link inside a container with `boostInherited`                                     |
 
@@ -438,12 +438,12 @@ A component has four uses:
 - `TodoList.bind()` is the URL for an attribute:
   `<form post={TodoList.bind()}>`.
 - `TodoList.match(pathname)` returns the path parameters or `null`.
-- `TodoList.handle(req)` runs the handler and returns an HTML `Response`.
+- `TodoList.handle(req)` runs the handler and returns a `Response`.
 - `<TodoList.Component todos={todos} />` renders the view with your props. It
   does not call the handler.
 
 The handler receives the path parameters as its second argument. The options
-`status` and `headers` set the response. `status` is a number, or a function of
+`status` and `headers` apply to `render`. `status` is a number, or a function of
 the handler result. If TypeScript infers the handler parameters, put `handler`
 before `status`:
 
@@ -456,10 +456,10 @@ const Save = hsxComponent("/article", {
 });
 ```
 
-An unexpected error in the handler, the status function, or the render function
-gives a generic `500` response, and HSX logs the cause with `console.error`. To
-send the cause to your own log, set the option `reportError`. For an intended
-failure, throw `HsxHttpError`, which HSX does not log:
+An unexpected error in `handler`, `status`, `render`, or `native` gives a
+generic `500` response, and HSX logs the cause with `console.error`. To send the
+cause to your own log, set the option `reportError`. For an intended failure,
+throw `HsxHttpError`, which HSX does not log:
 
 ```ts
 import { HsxHttpError } from "@srdjan/hsx";
@@ -475,6 +475,43 @@ A component answers 403 when a browser sends a `POST`, `PUT`, `PATCH`, or
 To accept a site, list its origin:
 `allowedOrigins: ["https://admin.example.com"]`. A request without the headers
 `Sec-Fetch-Site` and `Origin` does not come from a browser, and it passes.
+
+### Answer a browser navigation
+
+Add `native` to serve a page or a redirect when a visitor opens a link or
+submits a form without JavaScript. The origin check still comes first. The
+handler runs once, and HSX passes its result to `native` instead of `render`.
+
+```ts
+import { hsxComponent, route } from "@srdjan/hsx";
+
+const Job = route("/jobs/:id");
+const Open = hsxComponent("/open/:id", {
+  handler: (_req, { id }) => ({ id }),
+  render: ({ id }) => `Job ${id}`,
+  native: ({ id }) => Job.bind({ id }),
+});
+const response = await Open.handle(
+  new Request("https://example.org/open/7", {
+    headers: { "Sec-Fetch-Mode": "navigate" },
+  }),
+);
+console.log(response.status, response.headers.get("Location")); // 303 /jobs/7
+```
+
+Return a local bound route, including a `fields.link()` result, for a 303
+redirect. Or return a `Response` such as `Page.render(props, { status: 422 })`
+with its own status and headers. HSX merges the component's `Vary` into the
+native response.
+
+HTMX gets `render`, except when it asks for a full page. It does that when it
+replaces the whole body (a boosted link, or the Back button after `pushUrl`) and
+when the control has `select`. An agent and an MCP client get `render`.
+
+The header `Sec-Fetch-Mode` identifies a navigation. A browser omits it on plain
+HTTP outside localhost. Then the request must accept `text/html` and have no
+`HX-Request`. `Vary` names all these headers, so a cache keeps the page and the
+fragment apart.
 
 ### Share form fields with a handler and an agent
 

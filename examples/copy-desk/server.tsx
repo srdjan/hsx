@@ -3,8 +3,16 @@
  * Open two windows. Change the headline in one and the byline in the other.
  * Save both drafts. Then edit the same field in both windows and save again.
  */
-import { hsxComponent, hsxPage, id, route, serveComponents } from "@srdjan/hsx";
+import {
+  hsxComponent,
+  hsxPage,
+  id,
+  limitBody,
+  route,
+  serveComponents,
+} from "@srdjan/hsx";
 import { serveAssets } from "@srdjan/hsx/assets";
+import { HsxHttpError } from "@srdjan/hsx/components";
 import {
   fail,
   ok,
@@ -76,15 +84,17 @@ const live = share((): Region<Article, never> => ({
   failed: () => <p role="alert">The published text is unavailable.</p>,
 }));
 
+const current = (): Editor => ({ base: published.revision, draft: published });
+
 // Read the latest revision only after the request body arrives. No other
 // request can publish between the comparison and the write.
-const save = (form: FormData | null): Result<Editor, string> => {
+const save = (form: FormData | null): Result<Editor, Editor> => {
   if (
     !form ||
     [...form.keys()].some((key) =>
       !inputs.includes(key) || form.getAll(key).length !== 1
     )
-  ) return fail("Send one value for each field.");
+  ) return fail({ ...current(), message: "Send one value for each field." });
   const text = (key: string) => {
     const value = form.get(key);
     return typeof value === "string" ? value.replace(/\r\n?/g, "\n") : "";
@@ -94,20 +104,34 @@ const save = (form: FormData | null): Result<Editor, string> => {
     summary: text("summary"),
     byline: text("byline"),
   };
+  const base = Number(text("base"));
+  const validBase = Number.isSafeInteger(base) &&
+    text("base") === String(base) &&
+    base >= 1 && base <= published.revision;
+  const seen = form.has("seen") ? Number(text("seen")) : undefined;
+  const choice = (key: Field) => text(`choice-${key}`);
+  const original = history.find((item) => item.revision === base);
+  const conflicts = fields.filter((key) =>
+    choice(key) || (draft[key] !== published[key] &&
+      draft[key] !== original?.[key] && published[key] !== original?.[key])
+  );
+  const review = { original, published, conflicts };
+  const refuse = (message: string) =>
+    fail({
+      ...(validBase ? { base, draft } : current()),
+      review: validBase && seen !== undefined ? review : undefined,
+      message,
+    });
   const invalid = fields.find((key) =>
     !draft[key].trim() || draft[key].length > limits[key] ||
     (key !== "summary" && draft[key].includes("\n"))
   );
   if (invalid) {
-    return fail(`Enter a ${invalid} of 1 to ${limits[invalid]} characters.`);
+    return refuse(`Enter a ${invalid} of 1 to ${limits[invalid]} characters.`);
   }
 
-  const base = Number(text("base"));
-  const seen = form.has("seen") ? Number(text("seen")) : undefined;
-  const choice = (key: Field) => text(`choice-${key}`);
   if (
-    !Number.isSafeInteger(base) || text("base") !== String(base) ||
-    base < 1 || base > published.revision ||
+    !validBase ||
     (seen !== undefined &&
       (!Number.isSafeInteger(seen) || text("seen") !== String(seen) ||
         seen < base ||
@@ -117,21 +141,16 @@ const save = (form: FormData | null): Result<Editor, string> => {
       (seen === undefined ||
         !["original", "published", "draft"].includes(choice(key)))
     )
-  ) return fail("Check the revision and your choices.");
+  ) return refuse("Check the revision and your choices.");
 
-  const original = history.find((item) => item.revision === base);
   const stale = seen !== undefined && seen !== published.revision;
-  const conflicts = fields.filter((key) =>
-    choice(key) || (draft[key] !== published[key] &&
-      draft[key] !== original?.[key] && published[key] !== original?.[key])
-  );
   // If the base is gone, compare every difference with the current article.
   // Keep the draft and require a choice before the next save.
   if (!original || stale || conflicts.some((key) => !choice(key))) {
     return ok({
       base: original ? base : published.revision,
       draft,
-      review: { original, published, conflicts },
+      review,
       message: !original
         ? "Your revision expired. Review the published text. Your draft is intact."
         : stale
@@ -166,7 +185,7 @@ const save = (form: FormData | null): Result<Editor, string> => {
     saved.length ? `Saved ${saved.join(", ")}.` : "",
     merged.length ? `Merged ${merged.join(", ")}.` : "",
   ].filter(Boolean).join(" ") || "No changes.";
-  return ok({ base: published.revision, draft: published, message });
+  return ok({ ...current(), message });
 };
 
 const choices = (key: Field, review: NonNullable<Editor["review"]>) => {
@@ -257,14 +276,27 @@ const editor = ({ base, draft, message, review }: Editor) => (
   </form>
 );
 
+const saveStatus = (result: Result<Editor, Editor>) =>
+  !result.ok ? 422 : result.value.review ? 409 : 200;
+
 const Save = hsxComponent("/save", {
   methods: ["POST"],
-  handler: async (req) => save(await req.formData().catch(() => null)),
-  status: (result) => !result.ok ? 422 : result.value.review ? 409 : 200,
+  handler: async (req) => {
+    const form = await limitBody(req, 16_384).formData().catch((
+      error: unknown,
+    ) => error instanceof HsxHttpError ? Promise.reject(error) : null);
+    return save(form);
+  },
+  status: saveStatus,
   render: (result) =>
     result.ok
       ? editor(result.value)
-      : <span data-tone="danger">{result.error}</span>,
+      : <span data-tone="danger">{result.error.message}</span>,
+  native: (result) =>
+    Page.render(result.ok ? result.value : result.error, {
+      status: saveStatus(result),
+      headers: { "Cache-Control": "no-store" },
+    }),
 });
 
 const STYLES = `
@@ -281,7 +313,7 @@ const STYLES = `
   [data-page-choices] label { min-block-size: var(--control-height-lg); gap: var(--space-2); }
 `;
 
-const Page = hsxPage(() => (
+const Page = hsxPage((state: Editor) => (
   <html lang="en">
     <head>
       <meta charSet="utf-8" />
@@ -295,7 +327,7 @@ const Page = hsxPage(() => (
         <main class="center stack" data-width="narrow">
           <h1>Copy desk</h1>
           <div class="grid" data-page-desk>
-            {editor({ base: published.revision, draft: published })}
+            {editor(state)}
             <div aria-live="polite">
               {place(live(), preview(published), true)}
             </div>
@@ -318,7 +350,7 @@ const components = [
 export const handler = (req: Request): Response | Promise<Response> => {
   const { pathname } = new URL(req.url);
   if (pathname === "/favicon.ico") return new Response(null, { status: 204 });
-  if (pathname === "/") return Page.render();
+  if (pathname === "/") return Page.render(current());
   return serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
     serveComponents(components, req) ??
     new Response("Not found", { status: 404 });

@@ -65,13 +65,14 @@ export async function withServer(
 export async function withChrome(
   body: (page: Page) => Promise<void>,
   expected?: ExpectedError,
+  javaScriptEnabled = true,
 ): Promise<void> {
   const isExpected = (url: string, status: string): boolean =>
     expected !== undefined && url.endsWith(expected.path) &&
     status.includes(String(expected.status));
   const browser = await chromium.launch({ channel: "chrome" });
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage({ javaScriptEnabled });
     const problems: string[] = [];
     page.on("pageerror", (error) => problems.push(error.message));
     page.on("console", (message) => {

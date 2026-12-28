@@ -165,6 +165,24 @@ Deno.test("form-validation: a rejected signup keeps only the name and email", ()
         .toBeVisible();
     }, { path: "/register", status: 422 })));
 
+Deno.test("copy-desk: without JavaScript, a refused draft stays in the form", () =>
+  withServer("copy-desk", (url) =>
+    withChrome(
+      async (page) => {
+        await page.goto(url);
+        await page.getByLabel("Headline").fill(" ");
+        await page.getByLabel("Byline").fill("Ari Lane");
+        await page.getByRole("button", { name: "Save" }).click();
+        await expect(page.getByText("Enter a headline")).toBeVisible();
+        await expect(page.getByLabel("Byline")).toHaveValue("Ari Lane");
+        await page.getByLabel("Headline").fill("Bridge opens");
+        await page.getByRole("button", { name: "Save" }).click();
+        await expect(page.getByText("Saved headline, byline.")).toBeVisible();
+      },
+      { path: "/save", status: 422 },
+      false,
+    )));
+
 Deno.test("ats: a background check runs to its completed state", () =>
   withExample("ats", async (page, url) => {
     await page.goto(url);
