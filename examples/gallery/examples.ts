@@ -24,6 +24,7 @@ import * as lowLevelApi from "../low-level-api/server.tsx";
 import * as mcpTodos from "../mcp-todos/server.tsx";
 import * as pageStream from "../page-stream/server.tsx";
 import * as partsCatalog from "../parts-catalog/server.tsx";
+import * as payoutDesk from "../payout-desk/server.tsx";
 import * as polling from "../polling/server.tsx";
 import * as priceDesk from "../price-desk/server.tsx";
 import * as printRoom from "../print-room/server.tsx";
@@ -61,6 +62,7 @@ export const groups: Readonly<
     "form-validation": { title: "Form validation", ...formValidation },
     "badge-press": { title: "Badge press", ...badgePress },
     "box-office": { title: "Box office", ...boxOffice },
+    "payout-desk": { title: "Payout desk", ...payoutDesk },
     "inline-edit": { title: "Inline edit", ...inlineEdit },
     "file-upload": { title: "File upload", ...fileUpload },
     "active-search": { title: "Active search", ...activeSearch },

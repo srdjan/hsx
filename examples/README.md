@@ -24,6 +24,7 @@ your browser does not find that address, run one example alone with
 | `form-validation` | Validation of one field and of a full form on the server      |
 | `badge-press`     | Fix a roster and prepare badges with or without JavaScript    |
 | `box-office`      | Check which seats a form books with and without JavaScript    |
+| `payout-desk`     | A payment form that applies one time across lost answers      |
 | `polling`         | A dashboard that updates at an interval                       |
 | `live-region`     | One region that stays current in each open window             |
 | `copy-desk`       | Two editors merge changes and resolve conflicts by field      |

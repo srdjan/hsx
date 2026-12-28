@@ -76,6 +76,7 @@
     "example:form-validation": "deno run --allow-net examples/form-validation/server.tsx",
     "example:badge-press": "deno run --allow-net examples/badge-press/server.tsx",
     "example:box-office": "deno run --allow-net examples/box-office/server.tsx",
+    "example:payout-desk": "deno run --allow-net examples/payout-desk/server.tsx",
     "example:polling": "deno run --allow-net examples/polling/server.tsx",
     "example:live-region": "deno run --allow-net examples/live-region/server.tsx",
     "example:copy-desk": "deno run --allow-net examples/copy-desk/server.tsx",

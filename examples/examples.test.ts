@@ -1859,3 +1859,111 @@ Deno.test("release-matrix: without JavaScript, region links revalidate with 304 
       undefined,
       false,
     )));
+
+/** The payments in the account, the newest first. */
+const paymentsOf = (page: Page): Locator =>
+  page.getByRole("list", { name: "Payments" }).getByRole("listitem");
+
+const sendPayment = async (page: Page, amount: string, fault: string) => {
+  await page.getByLabel("Fault to test").selectOption({ label: fault });
+  await page.getByLabel("Amount in dollars").fill(amount);
+  await page.getByRole("button", { name: "Send payment" }).click();
+};
+
+Deno.test("payout-desk: a payment goes out one time after a lost answer and after an outage", () =>
+  withServer("payout-desk", (url) =>
+    withChrome(async (page) => {
+      await page.goto(url);
+      const notice = page.getByRole("status");
+      const amount = page.getByLabel("Amount in dollars");
+
+      await sendPayment(page, "125", "Lose the answer after the payment");
+      await expect(notice).toHaveText(/sends your payment again/);
+      await expect(amount).toHaveValue("125");
+      await expect(notice).toHaveText("$125.00 went to Ana.");
+      await expect(paymentsOf(page)).toHaveText(["Ana$125.00"]);
+      await expect(page.getByText("$875.00 left")).toBeVisible();
+      await expect(amount).toBeFocused();
+
+      await sendPayment(page, "50", "No service for 4 seconds");
+      await expect(notice).toHaveText(/sends your payment again/);
+      await expect(paymentsOf(page)).toHaveCount(1);
+      await expect(notice).toHaveText("$50.00 went to Ana.", {
+        timeout: 15_000,
+      });
+      await expect(paymentsOf(page)).toHaveText(["Ana$50.00", "Ana$125.00"]);
+      for (const width of [375, 1280]) {
+        await page.setViewportSize({ width, height: 800 });
+        assertEquals(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+          width,
+        );
+      }
+    }, [{ path: "/payouts", status: 502 }, {
+      path: "/payouts",
+      status: 503,
+    }])));
+
+Deno.test("payout-desk: a new amount after a lost answer goes out only after a look at the list", () =>
+  withServer("payout-desk", (url) =>
+    withChrome(async (page) => {
+      await page.goto(url);
+      const amount = page.getByLabel("Amount in dollars");
+      await sendPayment(page, "125", "Lose the answer after the payment");
+      await expect(page.getByRole("status")).toHaveText(
+        /sends your payment again/,
+      );
+      await amount.fill("80");
+      await expect(page.getByRole("status")).toHaveText("");
+      await amount.press("Enter");
+      await expect(page.getByRole("alert")).toContainText(
+        "Your payment before this change went out.",
+      );
+      await expect(paymentsOf(page)).toHaveText(["Ana$125.00"]);
+      await expect(amount).toHaveValue("80");
+      await expect(amount).toBeFocused();
+
+      // The person looked at the list and wants both.
+      await amount.press("Enter");
+      await expect(paymentsOf(page)).toHaveText(["Ana$80.00", "Ana$125.00"]);
+    }, [{ path: "/payouts", status: 502 }, {
+      path: "/payouts",
+      status: 409,
+    }])));
+
+Deno.test("payout-desk: without JavaScript, a second click sends no second payment", () =>
+  withServer("payout-desk", (url) =>
+    withChrome(
+      async (page) => {
+        await page.goto(url);
+        await page.getByLabel("Amount in dollars").fill("40");
+        const button = page.getByRole("button", { name: "Send payment" });
+        // The first answer waits for the second click.
+        const [second, first] = [
+          Promise.withResolvers<void>(),
+          Promise.withResolvers<void>(),
+        ];
+        let posts = 0;
+        await page.route("**/payouts", async (route) => {
+          posts += 1;
+          if (posts === 2) {
+            second.resolve();
+            return route.continue();
+          }
+          await route.fetch({ maxRedirects: 0 });
+          first.resolve();
+          await second.promise;
+          await route.abort();
+        });
+        // A locator waits for the page before it clicks, and a person does not.
+        const { x, y } = (await button.boundingBox())!;
+        await page.mouse.click(x + 5, y + 5);
+        await first.promise;
+        await page.mouse.click(x + 5, y + 5);
+        await expect(paymentsOf(page)).toHaveText(["Ana$40.00"]);
+        assertEquals(posts, 2);
+        await expect(page.getByText("$960.00 left")).toBeVisible();
+      },
+      undefined,
+      false,
+    )));
