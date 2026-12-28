@@ -81,6 +81,13 @@
     "example:hsx-widget": "deno run --allow-net examples/hsx-widget/server.tsx",
     "example:todos-copilot": "deno run --allow-net --allow-env examples/todos-copilot/server.tsx",
     "example:mcp-todos": "deno run --allow-net=127.0.0.1 examples/mcp-todos/server.tsx",
-    "example:event-bus": "deno run --allow-net examples/event-bus/server.tsx"
+    "example:event-bus": "deno run --allow-net examples/event-bus/server.tsx",
+    "example:boosted-pages": "deno run --allow-net examples/boosted-pages/server.tsx",
+    "example:inline-edit": "deno run --allow-net examples/inline-edit/server.tsx",
+    "example:file-upload": "deno run --allow-net examples/file-upload/server.tsx",
+    "example:votes": "deno run --allow-net examples/votes/server.tsx",
+    "example:build-log": "deno run --allow-net examples/build-log/server.tsx",
+    "example:generative-ui": "deno run --allow-net examples/generative-ui/server.tsx",
+    "example:lens": "deno run --allow-net examples/lens/server.tsx"
   }
 }

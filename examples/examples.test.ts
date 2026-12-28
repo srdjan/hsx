@@ -2,6 +2,7 @@
 /**
  * Runs each example server as a separate process and uses it in Chrome.
  */
+import { Buffer } from "node:buffer";
 import { assert, assertEquals } from "@std/assert";
 import type { Locator, Page } from "playwright";
 import { expect } from "playwright/test";
@@ -603,4 +604,143 @@ Deno.test("hsx-components: a second page load transfers no browser file", () =>
     await page.getByRole("button", { name: "Add" }).click();
     await expect(page.getByText("Water plants")).toBeVisible();
     assertEquals(new URL(page.url()).pathname, "/");
+  }));
+
+// =============================================================================
+// Pages, forms, streams, and tools
+// =============================================================================
+
+Deno.test("boosted-pages: a link changes the page and keeps the list", () =>
+  withExample("boosted-pages", async (page, url) => {
+    await page.goto(url);
+    const shopping = page.getByLabel("Shopping list");
+    await shopping.fill("Lentils");
+    await page.getByRole("link", { name: "Lentil soup" }).click();
+
+    await expect(page.getByRole("heading", { name: "Lentil soup" }))
+      .toBeVisible();
+    await expect(page).toHaveTitle("Lentil soup");
+    await expect(page).toHaveURL(`${url}/recipes/lentil-soup`);
+    await expect(shopping).toHaveValue("Lentils");
+
+    await page.goBack();
+    await expect(page.getByRole("heading", { name: "Recipes" })).toBeVisible();
+
+    const missing = await fetch(`${url}/recipes/none`);
+    assertEquals(missing.status, 404);
+    assert((await missing.text()).includes("Recipe not found"));
+  }));
+
+Deno.test("inline-edit: a contact is edited, deleted, and restored", () =>
+  withExample("inline-edit", async (page, url) => {
+    await page.goto(url);
+    await page.getByRole("button", { name: "Edit Ada Lovelace" }).click();
+    const name = page.getByLabel("Name");
+    await expect(name).toBeFocused();
+    await name.fill(" ");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(name).toHaveAccessibleDescription("Enter a name");
+
+    await name.fill("Ada King");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("button", { name: "Edit Ada King" }))
+      .toBeFocused();
+
+    await page.getByRole("button", { name: "Delete Grace Hopper" }).click();
+    await expect(page.getByText("Grace Hopper is deleted")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Undo" })).toBeFocused();
+    await page.reload();
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Delete Grace Hopper" }))
+      .toBeVisible();
+    await expect(page.getByText("Ada King")).toBeVisible();
+  }));
+
+Deno.test("file-upload: a large file shows an error, and a small one arrives", () =>
+  withServer("file-upload", (url) =>
+    withChrome(async (page) => {
+      await page.goto(url);
+      const input = page.getByLabel("Files, 1 MB in total");
+      const upload = async (name: string, bytes: number) => {
+        await input.setInputFiles({
+          name,
+          mimeType: "text/plain",
+          buffer: Buffer.alloc(bytes),
+        });
+        await page.getByRole("button", { name: "Upload" }).click();
+      };
+      await upload("video.txt", 3 * 1024 * 1024);
+      await expect(page.getByRole("alert")).toHaveText(
+        "Request body is too large.",
+      );
+      await expect(page.getByRole("listitem")).toHaveCount(0);
+
+      await upload("notes.txt", 2048);
+      await expect(page.getByRole("listitem")).toHaveText(["notes.txt 2 kB"]);
+      await expect(page.getByRole("alert")).toBeEmpty();
+    }, { path: "/files", status: 413 })));
+
+Deno.test("votes: a vote arrives in each window with that question", () =>
+  withExample("votes", async (page, url) => {
+    const browser = page.context().browser()!;
+    const [same, other] = [await browser.newPage(), await browser.newPage()];
+    await page.goto(url);
+    await same.goto(url);
+    await other.goto(url);
+    await other.getByRole("link", { name: "Which season?" }).click();
+    await expect(same.getByText("Tea: 0")).toBeVisible();
+    await expect(other.getByText("Spring: 0")).toBeVisible();
+
+    await page.getByRole("button", { name: "Tea" }).click();
+    await expect(page.getByText("Tea: 1")).toBeVisible();
+    await expect(same.getByText("Tea: 1")).toBeVisible();
+    await expect(same.getByText("Coffee: 0")).toBeVisible();
+
+    await other.getByRole("button", { name: "Winter" }).click();
+    await expect(other.getByText("Winter: 1")).toBeVisible();
+    await expect(same.getByText("Tea: 1")).toBeVisible();
+  }));
+
+Deno.test("build-log: the lines arrive in order, and the build passes", () =>
+  withExample("build-log", async (page, url) => {
+    await page.goto(url);
+    await page.getByRole("button", { name: "Start a build" }).click();
+    await expect(page.getByText("Running")).toBeVisible();
+    await expect(page.getByText("Passed")).toBeVisible();
+    await expect(page.getByText("Running")).toHaveCount(0);
+    await expect(page.getByRole("listitem")).toHaveText([
+      "Read 42 files",
+      "Check the types",
+      "Run 128 tests",
+      "Write the bundle, 31 kB",
+    ]);
+  }));
+
+Deno.test("generative-ui: the chat answers with widgets", () =>
+  withExample("generative-ui", async (page, url) => {
+    await page.goto(url);
+    const chat = page.getByRole("log");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(chat.getByRole("region", { name: "Weather in Oslo" }))
+      .toContainText("18 °C");
+
+    await page.getByLabel("Message").fill("Compare the sales");
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(chat.getByRole("table", { name: "Sales" }))
+      .toContainText("180");
+  }));
+
+Deno.test("lens: the workbench finds the two faults of the shop", () =>
+  withExample("lens", async (page, url) => {
+    await page.goto(url);
+    await page.getByRole("link", { name: "Open the Lens" }).click();
+    await expect(page.getByText('No element with id "#stock"')).toBeVisible();
+    await expect(page.getByText("GET /items/new shadowed by /items/:item"))
+      .toBeVisible();
+
+    await page.goBack();
+    await page.getByRole("button", { name: "New item" }).click();
+    await expect(page.getByText('You see the item "new".')).toBeVisible();
   }));

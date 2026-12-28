@@ -9,16 +9,23 @@ Run each example with `deno task example:<name>`, and open
 | `hsx-components`  | The smallest route, handler, and render definitions           |
 | `hsx-page`        | The checks that `hsxPage` makes on a full document            |
 | `low-level-api`   | `render`, `renderHtml`, and `route` without components        |
+| `boosted-pages`   | Several pages with one typed layout and boosted links         |
+| `inline-edit`     | A contact that you edit, delete, and restore in place         |
+| `file-upload`     | A multipart form with a size limit and its error              |
 | `active-search`   | A search that updates while you type                          |
 | `lazy-loading`    | Content that loads after the page, or when it becomes visible |
 | `form-validation` | Validation of one field and of a full form on the server      |
 | `polling`         | A dashboard that updates at an interval                       |
 | `live-region`     | One region that stays current in each open window             |
+| `votes`           | Live results that all windows with one question share         |
+| `build-log`       | A log that arrives line by line, and then ends                |
 | `page-stream`     | A page that shows at once, and gets its slow parts later      |
 | `tabs-modal`      | Tabs and a modal dialog from server fragments                 |
 | `event-bus`       | Client events: filters, a toast, and an optimistic add        |
 | `ats`             | Light DOM custom elements that use the styles of the host     |
 | `hsx-widget`      | Two widgets as HSX routes                                     |
+| `generative-ui`   | A chat that answers with widgets, without an API key          |
+| `lens`            | The HSX Lens on a shop with two faults                        |
 | `todos-copilot`   | An AI copilot and an MCP server on the same components        |
 | `mcp-todos`       | Keyless loopback MCP server with `list_todos` + HTMX UI       |
 

@@ -678,6 +678,8 @@ names, IDs, and retry values.
 To close a long stream after a time, set `maxAgeMs`. The stream then ends
 without its final close frame, so an element with `sseResume` connects again.
 
+**Runnable example:** `deno task example:build-log`.
+
 ## Regions
 
 A region is one part of a page that you write once. The page shows it with
@@ -793,7 +795,8 @@ your route checks the access again. To change the time, set `maxAgeMs`.
 HTTP/1.1, a browser opens at most six connections to one site, so serve live
 regions with HTTP/2.
 
-**Runnable example:** `deno task example:live-region`.
+**Runnable examples:** `deno task example:live-region`, and
+`deno task example:votes` for `share()`.
 
 ### Stream a page
 
@@ -1402,6 +1405,8 @@ Both come from `@srdjan/hsx-genui`. An individual frame larger than
 entering its retry state, the bus marks the stream as failed and shows a generic
 refresh-to-recover message.
 
+**Runnable example:** `deno task example:generative-ui`, which needs no API key.
+
 ### Design guidelines
 
 The model fills in widget props. It does not write HTML or CSS. Put the rules
@@ -1780,6 +1785,8 @@ const trace = traceHsxEvent("todo:changed", manifest, components);
 - `traceHsxEvent()` traces a client-bus event across manifest interactions
   (`emitters`, `listeners`, `htmxTriggers`, `unanalysedTriggers`) and optional
   component `.events` descriptors (`declaredEmitters`, `declaredConsumers`).
+
+**Runnable example:** `deno task example:lens`.
 
 ## Security
 
