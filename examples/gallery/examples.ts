@@ -23,6 +23,7 @@ import * as pageStream from "../page-stream/server.tsx";
 import * as polling from "../polling/server.tsx";
 import * as tabsModal from "../tabs-modal/server.tsx";
 import * as todos from "../todos/server.tsx";
+import * as traceExplorer from "../trace-explorer/server.tsx";
 import * as votes from "../votes/server.tsx";
 
 export type Example = {
@@ -55,6 +56,7 @@ export const groups: Readonly<
     "active-search": { title: "Active search", ...activeSearch },
     "lazy-loading": { title: "Lazy loading", ...lazyLoading },
     "tabs-modal": { title: "Tabs and dialog", ...tabsModal },
+    "trace-explorer": { title: "Trace explorer", ...traceExplorer },
   },
   "Live": {
     "live-region": { title: "Live region", windows: 2, ...liveRegion },

@@ -954,3 +954,116 @@ Deno.test("lens: the workbench finds the two faults of the shop", () =>
     await page.getByRole("button", { name: "New item" }).click();
     await expect(page.getByText('You see the item "new".')).toBeVisible();
   }));
+
+Deno.test("trace-explorer: filters, streams, pages by cursor, and opens a trace", () =>
+  withExample("trace-explorer", async (page, url) => {
+    await page.goto(url);
+    const rows = page.getByRole("table").getByRole("button", { name: /^tr-/ });
+    const chart = page.getByRole("img", {
+      name: /Request duration histogram/,
+    });
+    await expect(rows.first()).toHaveText("tr-10000");
+    await expect(chart).toHaveAccessibleName(/peak 0-120 ms/);
+
+    // Newer live traces do not move current rows; cursor pagination avoids duplicates.
+    const loadNewer = page.getByRole("button", { name: "Load newer traces" });
+    await expect(loadNewer).toBeVisible();
+    await expect(rows.first()).toHaveText("tr-10000");
+
+    await page.getByRole("button", { name: "Load next 40 traces" })
+      .scrollIntoViewIfNeeded();
+    await expect(rows).toHaveCount(80);
+    const seen = await rows.allTextContents();
+    assertEquals(new Set(seen).size, 80);
+
+    await loadNewer.click();
+    await expect(rows.first()).not.toHaveText("tr-10000");
+
+    // Reset history stack to verify filter URL replacement and late-response dropping.
+    await page.goto("about:blank");
+    await page.goto(url);
+
+    const firstHeld = Promise.withResolvers<void>();
+    const releaseFirst = Promise.withResolvers<void>();
+    const firstDone = Promise.withResolvers<void>();
+    let intercepted = false;
+    await page.route("**/traces?*", async (route) => {
+      const q = new URL(route.request().url()).searchParams.get("q");
+      if (!intercepted && q === "a") {
+        intercepted = true;
+        const req = route.request();
+        const finish = (r: unknown) => {
+          if (r === req) firstDone.resolve();
+        };
+        page.on("requestfinished", finish);
+        page.on("requestfailed", finish);
+        firstHeld.resolve();
+        const response = await route.fetch();
+        await releaseFirst.promise;
+        try {
+          await route.fulfill({ response });
+        } catch { /* Aborted by sync="this:replace". */ }
+        return;
+      }
+      await route.continue();
+    });
+
+    const search = page.getByLabel("Search");
+    await search.click();
+    await search.pressSequentially("a");
+    await firstHeld.promise;
+    await search.press("Backspace");
+    await search.pressSequentially("ledger");
+
+    await expect(page).toHaveURL(`${url}/?q=ledger`);
+    await expect(search).toBeFocused();
+    await expect(chart).toHaveAccessibleName(/peak (960|1080|1200)-/);
+    await expect(page.getByText(/^9\d\d matching traces$/)).toBeVisible();
+
+    releaseFirst.resolve();
+    await firstDone.promise;
+    await page.evaluate(() =>
+      new Promise<void>((r) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => r()))
+      )
+    );
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+
+    // Late "a" answer must not replace the newer "ledger" answer or histogram.
+    await expect(chart).toHaveAccessibleName(/peak (960|1080|1200)-/);
+    await expect(page.getByRole("table")).not.toContainText("POST /token");
+
+    // Reload keeps the filter; Back does not step through typed letters.
+    await page.reload();
+    await expect(page.getByLabel("Search")).toHaveValue("ledger");
+    await expect(chart).toHaveAccessibleName(/peak (960|1080|1200)-/);
+    await page.goBack();
+    assertEquals(page.url(), "about:blank");
+
+    // Dialog opens at its own URL, closes on Escape with focus restored and clean URL,
+    // and also cleans the URL on Escape after a reload.
+    await page.goto(`${url}/?q=ledger`);
+    const traceBtn = page.getByRole("button", { name: "tr-09998" });
+    const dialog = page.getByRole("dialog");
+    await traceBtn.click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText("lock wait timeout on ledger_accounts");
+    await expect(page).toHaveURL(`${url}/?q=ledger&trace=tr-09998`);
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(traceBtn).toBeFocused();
+    await expect(page).toHaveURL(`${url}/?q=ledger`);
+
+    await traceBtn.click();
+    await expect(dialog).toBeVisible();
+    await expect(page).toHaveURL(`${url}/?q=ledger&trace=tr-09998`);
+    await page.reload();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(`${url}/?q=ledger`);
+    await page.goBack();
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(`${url}/?q=ledger`);
+  }));
