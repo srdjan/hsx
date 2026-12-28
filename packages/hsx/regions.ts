@@ -33,7 +33,7 @@
 
 import { type BoundRoute, type Id, idName } from "./hsx-types.ts";
 import { jsx, type Renderable } from "./jsx-runtime.ts";
-import { render, unsafeHtml } from "./render.ts";
+import { render, renderHtml, unsafeHtml } from "./render.ts";
 import { reportFailure } from "./report-failure.ts";
 import { fail, type Result } from "./result.ts";
 import { MAX_TIMER_MS, renderSSE } from "./sse.ts";
@@ -156,6 +156,110 @@ async function* views<T, E>(
   }
 }
 
+type LiveViews = (
+  signal: AbortSignal,
+  reportError: (cause: unknown) => void | Promise<void>,
+) => AsyncIterable<Renderable>;
+
+/** The live views of each region that `share()` made. */
+const sharedViews = new WeakMap<object, LiveViews>();
+
+/** The newest view of a shared region. `done` marks the last one. */
+type Shown = { readonly view: Renderable; readonly done: boolean };
+
+/** Runs one source, and gives its newest view to each client. */
+const startShared = <T, E>(
+  region: Region<T, E>,
+  reportError: (cause: unknown) => void | Promise<void>,
+  onEnd: () => void,
+): Source<Shown> => {
+  const own = new AbortController();
+  const wakes = new Set<() => void>();
+  const first = Promise.withResolvers<Shown>();
+  let newest = first.promise;
+  let clients = 0;
+  const end = (): void => {
+    if (own.signal.aborted) return;
+    own.abort();
+    onEnd();
+  };
+  const run = async (): Promise<Shown> => {
+    let view: Renderable = null;
+    for await (const next of views(region, own.signal, reportError)) {
+      view = unsafeHtml(renderHtml(next));
+      const shown = { view, done: false };
+      first.resolve(shown);
+      newest = Promise.resolve(shown);
+      wakes.forEach((wake) => wake());
+    }
+    return { view, done: true };
+  };
+  const last = run();
+  last.then(first.resolve, first.reject).then(() => {
+    newest = last;
+    end();
+    wakes.forEach((wake) => wake());
+  });
+  const states = watch((wake) => {
+    wakes.add(wake);
+    return () => void wakes.delete(wake);
+  }, () => newest);
+  return (signal) => {
+    clients++;
+    signal.addEventListener("abort", () => {
+      if (--clients === 0) end();
+    }, { once: true });
+    return states(signal);
+  };
+};
+
+/**
+ * Give all live clients with the same key one source and one render.
+ *
+ * Without this, each live client reads the data again after each change. A page
+ * and a fragment still read the data themselves, so a user sees their own change.
+ *
+ * All clients with one key get the same HTML. So the key must contain each fact
+ * that decides who can see the region, such as a tenant or a role. Call this
+ * once, and keep the result for the life of the server.
+ *
+ * @param open - Makes the region for a key
+ *
+ * @example
+ * ```tsx
+ * const scores = share((game: string): Region<Score[], never> => ({
+ *   target: id("scores"),
+ *   href: scoresRoute.bind({ game }),
+ *   source: watch(onScore, async () => ok(await readScores(game))),
+ *   view: (rows) => <Scores rows={rows} />,
+ *   failed: () => <p role="alert">There are no scores now.</p>,
+ * }));
+ *
+ * serveRegion(request, scores("chess"));
+ * ```
+ */
+export const share = <Key extends readonly string[], T, E>(
+  open: (...key: Key) => Region<T, E>,
+): (...key: Key) => Region<T, E> => {
+  const running = new Map<string, Source<Shown>>();
+  return (...key) => {
+    const name = JSON.stringify(key);
+    const region = { ...open(...key) };
+    sharedViews.set(region, async function* (signal, reportError) {
+      const source = running.get(name) ??
+        startShared(region, reportError, () => running.delete(name));
+      running.set(name, source);
+      let last: Renderable;
+      for await (const { view, done } of source(signal)) {
+        if (view !== last) yield view;
+        last = view;
+        if (done) return;
+      }
+    });
+    return region;
+  };
+};
+
 /**
  * Answer a GET request for a region.
  *
@@ -171,8 +275,12 @@ export const serveRegion = async <T, E>(
     options;
 
   if (request.headers.get("accept")?.includes("text/event-stream")) {
+    const shared = sharedViews.get(region);
     const response = renderSSE(
-      (signal) => views(region, signal, reportError),
+      (signal) =>
+        shared
+          ? shared(signal, reportError)
+          : views(region, signal, reportError),
       { maxAgeMs, reportError },
     );
     response.headers.set("vary", "accept");

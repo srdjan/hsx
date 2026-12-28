@@ -1,6 +1,6 @@
 # Regions: implementation plan
 
-Status: phases A and B are built. Phase C is not built. Date: 2026-12-27.
+Status: phases A, B, and C are built. Date: 2026-12-27.
 
 Phase A differs from the plan in three points. `LoadFault` has the one tag
 `unavailable`, so that phase B can use it for a late region too. `renderSSE` got
@@ -12,6 +12,11 @@ Phase B differs from the plan in three points. The options of `defer()` are
 `ok()` is a function in the same entry point. A late part that breaks a page
 rule shows `failed`. The start script tells the client bus about each part with
 the event `hsx:part`.
+
+Phase C is the function `share()`, not a key in `Region`. The key would need one
+list for the process, and two applications in one process could then show each
+other's data. Only live clients share: a page and a fragment read the current
+state themselves, so that a user sees their own change.
 
 The research and the measured values are in
 [2026-12-27-streaming-regions-research.md](2026-12-27-streaming-regions-research.md).

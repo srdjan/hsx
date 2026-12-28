@@ -755,8 +755,30 @@ source: async function* (signal) {
 `kv.watch()` accepts exact keys, not a prefix. Write one key, such as
 `["scores-changed"]`, in the same atomic operation as the data.
 
-**Cost.** Each open window reads the data again after each change. Measure this
-before you make a slow or paid read live for many people.
+**Many viewers.** Each open window reads the data again after each change. When
+the same HTML is correct for all viewers, `share()` gives them one read and one
+render:
+
+```tsx
+const scores = share((game: string): Region<Score[], never> => ({
+  target: id("scores"),
+  href: scoresRoute.bind({ game }),
+  source: watch(onScore, async () => ok(await readScores(game))),
+  view: (rows) => <Scores rows={rows} />,
+  failed: () => <p role="alert">There are no scores now.</p>,
+}));
+
+place(scores("chess"), <Loading />, true);
+serveRegion(req, scores("chess"));
+```
+
+The arguments are the key, and all live viewers with one key get the same HTML.
+Put each fact that decides who can see the region in the key, such as a tenant
+or a role, and check the access before `serveRegion()`. Call `share()` once,
+when the server starts. The source stops when the last viewer leaves.
+
+A page and an HTMX fragment still read the data themselves, so a user sees their
+own change at once. Each server process has its own read.
 
 **Failures.** Return `fail()` for a failure that you expect. If the source
 throws, `failed` gets the tag `unavailable`, and the cause goes to the option

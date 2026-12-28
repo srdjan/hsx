@@ -12,6 +12,7 @@ import {
   place,
   type Region,
   serveRegion,
+  share,
   watch,
 } from "@srdjan/hsx/regions";
 import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
@@ -35,7 +36,8 @@ const onStockChange = (listener: () => void) => {
 
 const stockRoute = route("/stock");
 
-const stock: Region<number, never> = {
+// All windows show the same stock, so they share one read of each state.
+const stock = share((): Region<number, never> => ({
   target: id("stock"),
   href: stockRoute.bind(),
   source: watch(onStockChange, () => Promise.resolve(ok(count))),
@@ -43,7 +45,7 @@ const stock: Region<number, never> = {
     <output>{value === 0 ? "Sold out" : `${value} available`}</output>
   ),
   failed: () => <p role="alert">The stock is not available.</p>,
-};
+}));
 
 // The changes. The live region shows the result, so the response is empty.
 
@@ -74,7 +76,7 @@ const Page = hsxPage(() => (
         <main class="center stack" data-width="narrow">
           <h1>Live Region</h1>
           <div class="card stack">
-            {place(stock, <p>Loading...</p>, true)}
+            {place(stock(), <p>Loading...</p>, true)}
             <div class="cluster">
               <form post={Order.bind()}>
                 <button type="submit" data-variant="primary">Order one</button>
@@ -96,7 +98,7 @@ const components = [
   {
     ...stockRoute,
     methods: ["GET"] as const,
-    handle: (req: Request) => serveRegion(req, stock),
+    handle: (req: Request) => serveRegion(req, stock()),
   },
 ];
 

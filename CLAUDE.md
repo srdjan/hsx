@@ -167,10 +167,11 @@ import { createMcpHandler } from "@srdjan/hsx-mcp";
 - `@srdjan/hsx/regions` - `Region`, `watch`, `place`, `serveRegion`, and the
   `Result` helpers. One view for a page, an HTMX fragment, and a live SSE panel.
   A source sends complete states, and `serveRegion` closes a live connection
-  after `maxAgeMs` so that the route checks the access again. Also page
-  streaming: `defer` for one slow part, `renderStream` (`Page.stream()` in
-  `hsxPage`), and `STREAM_SCRIPT_HASH` for a Content Security Policy. A change
-  of `STREAM_SCRIPT` needs a new hash
+  after `maxAgeMs` so that the route checks the access again. `share` gives all
+  live viewers with one key the same source and render. Also page streaming:
+  `defer` for one slow part, `renderStream` (`Page.stream()` in `hsxPage`), and
+  `STREAM_SCRIPT_HASH` for a Content Security Policy. A change of
+  `STREAM_SCRIPT` needs a new hash
 - `@srdjan/hsx/assets` - `serveAssets`, `createAssetHandler`, the HTMX and
   client-bus files for the browser (isolated per-handler ETag caching for fixed
   `extra` files)
