@@ -123,6 +123,11 @@ parameterized `hsxPage<P>((props) => ...)` layouts with `status`/`headers` on
 **Origins:** `hsxComponent` refuses POST, PUT, PATCH, and DELETE from another
 origin with a 403, unless its `allowedOrigins` option lists the origin.
 
+**Navigations and 304:** The `native` option of `hsxComponent` answers a browser
+navigation with a page or a 303, and `render` answers HTMX. The `etag` option
+gives a value that changes with the HTML: a browser that holds it gets a 304,
+without a call of `render` or `native`.
+
 **Safety:** `script`/`style` children are not HTML-escaped, but `</script` (and
 `<!--` as `\u003c!--`) inside `<script>` and `</style` inside `<style>` are
 escaped to prevent closing-tag breakout. `unsafeHtml()` emits pre-sanitized HTML

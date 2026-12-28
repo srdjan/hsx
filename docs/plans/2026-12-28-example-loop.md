@@ -23,11 +23,12 @@ evidence.
 
 ## Round 1
 
-| Unit          | Model | Hard problem                                                    | HSX feature                          |
-| ------------- | ----- | --------------------------------------------------------------- | ------------------------------------ |
-| `badge-press` | Astra | A form gives a page to a browser and a fragment to HTMX         | `native` of `hsxComponent`           |
-| `status-wall` | Fable | A live page returns after an outage, a restart, or a sign-out   | Recovery of a placed region, `until` |
-| Renderer      | Astra | A page of 1,000 rows was slower than the same page in React DOM | None: less time for the same HTML    |
+| Unit             | Model  | Hard problem                                                    | HSX feature                          |
+| ---------------- | ------ | --------------------------------------------------------------- | ------------------------------------ |
+| `badge-press`    | Astra  | A form gives a page to a browser and a fragment to HTMX         | `native` of `hsxComponent`           |
+| `status-wall`    | Fable  | A live page returns after an outage, a restart, or a sign-out   | Recovery of a placed region, `until` |
+| `release-matrix` | Carbon | A page asks for the same 1,000 rows every 2 seconds             | `etag` of `hsxComponent`             |
+| Renderer         | Astra  | A page of 1,000 rows was slower than the same page in React DOM | None: less time for the same HTML    |
 
 ### `native`
 
@@ -52,6 +53,24 @@ The generative UI chat uses the same attribute, and a second request there can
 repeat an effect. `until?: AbortSignal` of `serveRegion` and `renderSSE` ends a
 live view at once, for example at a sign-out.
 
+### `etag`
+
+The gap: a poll rendered and sent the complete HTML, also when nothing changed.
+Other frameworks compute an `ETag` from the finished response, so they save the
+bytes but not the render.
+
+`etag?: (props) => string | number | undefined` runs after the handler. A
+browser that holds the HTML for this value gets a 304, and HSX calls neither
+`render` nor `native`. For 1,000 rows, the server time falls from 0.83 ms to
+0.02 ms, and the body from 203,044 bytes to 0. Each value is the median of 500
+runs. The browser needs 3 to 7 ms to compare the unchanged rows.
+
+Two rules came from tests in Chrome. A page and a fragment at one address never
+share a tag, because Chrome sends the tag of a cached fragment when it asks for
+the page. A tag of an earlier process never matches, because new view code can
+give other HTML for the same value. `serveRegion` has no automatic 304: two
+people who use one browser can have the same revision and different HTML.
+
 ### Renderer
 
 Time for one page, with the conversion to bytes. Each renderer ran in its own
@@ -66,23 +85,33 @@ process, in alternating order. Each value is the median of 5 rounds.
 | React DOM server 19.3.1        |    1.12 ms |         2.00 ms |
 | Hono JSX 5.0.6                 |    1.54 ms |         3.05 ms |
 
-Preact is still faster: 7 percent for the rows and 14 percent for the forms. HSX
-does more checks: it refuses unsafe element and attribute names, and `hsxPage`
-checks the page policies.
+Preact is still faster: HSX needs 7 percent more time for the rows and 16
+percent more for the forms. HSX does more checks: it refuses unsafe element and
+attribute names, and `hsxPage` checks the page policies.
 
 The comparison before the commit: 86 responses of the examples and 557 of 560
 difficult inputs were identical. The other 3 pass an object as an element name,
 and HSX now refuses it.
 
+## Round 2
+
+| Unit            | Model | Hard problem                                                    | HSX feature                                      |
+| --------------- | ----- | --------------------------------------------------------------- | ------------------------------------------------ |
+| `parts-catalog` | Fable | The seventh page of a visit does not load, and Back loses state | A placed region rests while nobody sees the page |
+| `print-room`    | Astra | Eight live parts of one page need eight connections             | One stream for all live regions of a page        |
+
+The gap of `parts-catalog`, measured in Chrome with its default settings: the
+back/forward cache keeps a page with an open live stream, and the stream stays
+open. After six pages with one live region each, the seventh page showed nothing
+in 5 seconds. With closed streams, ten pages loaded with one open stream.
+
 ## Candidates
 
-- **Connections.** Six live regions block each other request of a page over
-  HTTP/1.1. A click got no answer in 5 seconds with six regions, and an answer
-  in 77 ms with five. A hidden tab can close its streams, and one stream can
-  serve all live regions of a page.
 - **A failed save.** A `post` that fails shows nothing. `retry` can send it
   again with one key, and a store on the server can apply it one time.
 - **`formRows()`.** Typed repeated rows with fixed keys.
 - **`memoView()`.** The HTML of an unchanged row stays for the next render. The
   faster renderer makes it less useful.
 - **`prefetch`.** A page or a fragment loads on hover or tap.
+- **The newest click wins.** With boosted links, a slow answer replaces the page
+  of a later click. `sync` on the body repairs it, but stops other requests too.
