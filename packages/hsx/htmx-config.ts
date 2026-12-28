@@ -66,6 +66,8 @@ export interface HtmxConfigProps {
 function configOf(props: HtmxConfigProps): Record<string, unknown> {
   const cfg: Record<string, unknown> = {
     noSwap: props.noSwap ?? DEFAULT_NO_SWAP,
+    // HTMX also reads data-hx-*, which an HTML sanitizer usually keeps.
+    prefix: "",
   };
   if (props.transitions) cfg.transitions = true;
   if (props.history !== undefined && props.history !== true) {

@@ -423,7 +423,7 @@ Deno.test("hsxPage adds a default htmx-config meta to head", async () => {
   assertEquals(
     html.includes(
       '<meta name="htmx-config" content="{&quot;noSwap&quot;:' +
-        '[204,304,&quot;4xx&quot;,&quot;5xx&quot;]}"></head>',
+        '[204,304,&quot;4xx&quot;,&quot;5xx&quot;],&quot;prefix&quot;:&quot;&quot;}"></head>',
     ),
     true,
     html,

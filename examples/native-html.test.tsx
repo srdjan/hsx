@@ -4,7 +4,14 @@
  */
 import { assertEquals } from "@std/assert";
 import { expect } from "playwright/test";
-import { hsxComponent, id, render, type Renderable } from "@srdjan/hsx";
+import {
+  hsxComponent,
+  hsxPage,
+  id,
+  render,
+  type Renderable,
+  unsafeHtml,
+} from "@srdjan/hsx";
 import { jsx } from "hsx/jsx-runtime";
 import { withPage } from "./test_support.ts";
 
@@ -150,6 +157,36 @@ Deno.test("a branded id names the element that a button or label operates", () =
       await expect(page.getByText("Dialog")).toBeVisible();
     },
   );
+});
+
+Deno.test("data-hx attributes in sanitized HTML send no request", async () => {
+  const requests: string[] = [];
+  const Page = hsxPage(() => (
+    <html lang="en">
+      <head>
+        <title>Comments</title>
+      </head>
+      <body>
+        <main>
+          {unsafeHtml(
+            '<div data-hx-get="/hit" data-hx-trigger="load">comment</div>',
+          )}
+          <button type="button" get="/more" target="#more">More</button>
+          <div id="more"></div>
+        </main>
+      </body>
+    </html>
+  ));
+  await withPage((request) => {
+    const { pathname } = new URL(request.url);
+    if (pathname === "/") return Page.render();
+    requests.push(pathname);
+    return render(<p>loaded</p>);
+  }, async (page) => {
+    await page.getByText("More").click();
+    await expect(page.getByText("loaded")).toBeVisible();
+  });
+  assertEquals(requests, ["/more"]);
 });
 
 Deno.test("a form on another site cannot change the application", async () => {
