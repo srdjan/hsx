@@ -389,12 +389,19 @@ const firstState = async <T>(
  * In a streamed page, the first state arrives in the same response. In each
  * other page, the browser requests it.
  *
- * @param live - Keep the region current through Server-Sent Events
+ * @param live - Keep the region current through Server-Sent Events. `true`
+ * replaces the nodes of the region with each state. `"morph"` changes the
+ * present nodes with the morph of HTMX, so the focus, the selection, and the
+ * scroll position stay. Give an `id` to each element that can move.
+ *
+ * With `"morph"`, a field with the focus keeps its text. A field without the
+ * focus keeps its text while each state has the same `value` for it. To keep a
+ * field in each case, give it `morphSkip`.
  */
 export const place = <T, E>(
   region: Region<T, E>,
   fallback: Renderable,
-  live = false,
+  live: boolean | "morph" = false,
 ): Renderable => {
   const { target, href, source, view, failed } = region;
   const loader = jsx("div", {
@@ -406,8 +413,11 @@ export const place = <T, E>(
   });
   return jsx("div", {
     id: idName(target),
-    ...(live &&
-      { sseConnect: href.path, sseResume: true, swap: "innerHTML" }),
+    ...(live && {
+      sseConnect: href.path,
+      sseResume: true,
+      swap: live === "morph" ? "innerMorph" : "innerHTML",
+    }),
     children: stateNode(
       (signal) => firstState(source, signal),
       { fallback, view, failed },

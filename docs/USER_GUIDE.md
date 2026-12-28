@@ -739,6 +739,14 @@ With `true`, the region then stays current:
 place(stock, <Loading />, true);
 ```
 
+With `"morph"`, each state changes the present nodes, and does not replace them.
+Use it when the region contains a field or a control that a person uses while
+the region changes. See [a panel that morphs](#a-panel-that-morphs).
+
+```tsx
+place(board, <Loading />, "morph");
+```
+
 Answer its route. A region can be in the list for `serveComponents()`:
 
 ```tsx
@@ -915,6 +923,29 @@ into the panel. If its selector is not valid, only that element is not applied.
 A frame can contain a widget with a Declarative Shadow DOM. Scripts in a frame
 do not run. With `swap="textContent"`, the panel shows the text of the frame,
 without the tags.
+
+#### A panel that morphs
+
+With `swap="innerMorph"`, the bus gives each frame to the morph of HTMX. The
+morph changes the present nodes until they match the frame. A node that stays
+keeps its focus, its selection, and its scroll position. Give an `id` to each
+element that can move, such as a card in a list: the morph then moves the node.
+
+```tsx
+<div sseConnect="/board" swap="innerMorph"></div>;
+```
+
+A field with the focus keeps the text that the person typed. A field without the
+focus keeps its text while each frame has the same `value` for it. A new `value`
+replaces the text. To keep a field in each case, give it `morphSkip`.
+
+When a frame adds an element with `autoFocus` and no element has the focus, the
+new element gets it. A widget that stays keeps its shadow root, and the frame
+does not change the content of that root.
+
+On a page without HTMX, `innerMorph` replaces the nodes, as `innerHTML` does.
+The same occurs when the `extensions` setting of HTMX does not include
+`hsx-bus`.
 
 The bus closes the connection when the element with `sseConnect` leaves the
 page, for example after a `delete` swap or the `remove` action. An element that

@@ -115,3 +115,76 @@ Deno.test("the route checks the access again after the time limit", async () => 
     { path: "/stock", status: 403 },
   );
 });
+
+Deno.test("a live region with morph keeps the node, the text, the selection, and the focus", async () => {
+  const wakes = new Set<() => void>();
+  let rows = ["Tea"];
+  const region: Region<readonly string[], never> = {
+    target: id("orders"),
+    href: stockRoute.bind(),
+    source: watch((wake) => {
+      wakes.add(wake);
+      return () => wakes.delete(wake);
+    }, () => Promise.resolve(ok(rows))),
+    view: (items) => (
+      <ul>
+        {items.map((item) => (
+          <li>
+            {item}
+          </li>
+        ))}
+        <li>
+          <label for="note">Note</label>
+          <input id="note" name="note" value="" />
+        </li>
+      </ul>
+    ),
+    failed: () => <p role="alert">No orders.</p>,
+  };
+  const Page = hsxPage(() => (
+    <html lang="en">
+      <head>
+        <title>Orders</title>
+      </head>
+      <body>
+        <main>{place(region, <p>Loading</p>, "morph")}</main>
+      </body>
+    </html>
+  ));
+  await withPage(
+    (request) =>
+      stockRoute.match(new URL(request.url).pathname)
+        ? serveRegion(request, region)
+        : Page.render(),
+    async (page) => {
+      const note = page.getByLabel("Note");
+      await note.fill("two sugars");
+      const before = await note.elementHandle();
+      await note.evaluate((input: HTMLInputElement) =>
+        input.setSelectionRange(4, 10)
+      );
+
+      rows = ["Coffee", "Tea"];
+      wakes.forEach((wake) => wake());
+      await expect(page.getByRole("listitem")).toHaveText([
+        "Coffee",
+        "Tea",
+        "Note",
+      ]);
+
+      assertEquals(
+        await note.evaluate(
+          (input: HTMLInputElement, old) => [
+            input === old,
+            input.value,
+            input.selectionStart,
+            input.selectionEnd,
+            document.activeElement === input,
+          ],
+          before,
+        ),
+        [true, "two sugars", 4, 10, true],
+      );
+    },
+  );
+});

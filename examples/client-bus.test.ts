@@ -110,6 +110,108 @@ Deno.test("client bus: a frame keeps shadow roots, finds its targets, and runs n
     },
   ));
 
+for (const injectHtmx of [true, false]) {
+  const how = injectHtmx ? "with HTMX" : "without HTMX";
+  Deno.test(`client bus: a morph panel ${how} shows each frame, its shadow roots, and its targets`, () => {
+    const card = jsx("x-card", {
+      children: jsx("template", {
+        shadowrootmode: "open",
+        children: jsx("p", { children: "Shadow content" }),
+      }),
+    });
+    const document = "<!DOCTYPE html>" + renderHtml(
+      jsx("html", {
+        children: [
+          jsx("head", { children: jsx("title", { children: "Morph" }) }),
+          jsx("body", {
+            children: [
+              jsx("p", { id: "count", children: "old" }),
+              jsx("div", { sseConnect: "/frames", swap: "innerMorph" }),
+            ],
+          }),
+        ],
+      }),
+      { injectHtmx },
+    );
+    const frames = stream(
+      [
+        jsx("p", { id: "count", swapOob: "true", children: "new" }),
+        card,
+        jsx("output", { children: "first frame" }),
+      ],
+      [card, jsx("output", { children: "last frame" })],
+    );
+    return withPage(
+      (request) =>
+        new URL(request.url).pathname === "/frames"
+          ? frames()
+          : new Response(document, {
+            headers: { "content-type": "text/html; charset=utf-8" },
+          }),
+      async (page) => {
+        await expect(page.locator("output")).toHaveText(["last frame"]);
+        await expect(page.locator("x-card p")).toHaveText("Shadow content");
+        await expect(page.locator("#count")).toHaveText("new");
+        assertEquals(
+          await page.evaluate(() => "htmx" in globalThis),
+          injectHtmx,
+        );
+      },
+    );
+  });
+}
+
+Deno.test("client bus: a morph gives a new autofocus field the focus only when no element has it", () => {
+  const live = openStream();
+  const field = (name: string) =>
+    jsx("input", { id: name, "aria-label": name, autoFocus: true });
+  return withBody(
+    [
+      field("outside"),
+      jsx("div", { sseConnect: "/fields", swap: "innerMorph" }),
+    ],
+    { "/fields": live.respond },
+    async (page) => {
+      await expect(page.getByText("connected")).toBeVisible();
+      await page.getByLabel("outside").blur();
+      live.state.send(renderHtml(field("first")));
+      await expect(page.getByLabel("first")).toBeFocused();
+      live.state.send(renderHtml([field("second"), field("first")]));
+      await expect(page.getByLabel("second")).toBeVisible();
+      await expect(page.getByLabel("first")).toBeFocused();
+    },
+  );
+});
+
+Deno.test("client bus: a field that a morph moves keeps the focus in a browser without moveBefore", () => {
+  const live = openStream();
+  const item = jsx("li", {
+    id: "item",
+    children: jsx("input", { id: "name", "aria-label": "Name" }),
+  });
+  const lists = (left: Renderable, right: Renderable) =>
+    renderHtml([
+      jsx("ul", { id: "left", children: left }),
+      jsx("ul", { id: "right", children: right }),
+    ]);
+  return withBody(
+    jsx("div", { sseConnect: "/lists", swap: "innerMorph" }),
+    { "/lists": live.respond },
+    async (page) => {
+      await expect(page.getByText("connected")).toBeVisible();
+      await page.evaluate(() =>
+        Reflect.deleteProperty(Element.prototype, "moveBefore")
+      );
+      live.state.send(lists(item, null));
+      await page.locator("#left").getByLabel("Name").fill("Ana");
+      live.state.send(lists(null, item));
+      const moved = page.locator("#right").getByLabel("Name");
+      await expect(moved).toHaveValue("Ana");
+      await expect(moved).toBeFocused();
+    },
+  );
+});
+
 Deno.test("client bus: a frame draws in an SVG panel and an SVG target", () =>
   withBody(
     [

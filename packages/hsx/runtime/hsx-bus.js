@@ -9,7 +9,8 @@
  *   on + act  run fixed declarative verbs in the browser, no round-trip.
  *   sseConnect + sseSwap
  *             open an EventSource and swap each frame in. HTMX 4 dropped SSE
- *             from core, so this runtime owns it.
+ *             from core, so this runtime owns it. With swap="innerMorph", a
+ *             frame changes the present nodes with the morph of HTMX.
  *
  * Verbs: toggle-class|add-class|remove-class <cls>, set-attr n=v, remove-attr n,
  * set-text <text>, show, hide, remove, clone-template #id into <sel> [as append|prepend].
@@ -224,7 +225,7 @@
 
     const POSITIONS = {
       innerHTML: "innerHTML",
-      innerMorph: "innerHTML",
+      innerMorph: "innerMorph",
       outerHTML: "outerHTML",
       outerMorph: "outerHTML",
       outerSync: "outerHTML",
@@ -249,6 +250,8 @@
     // The DOM method that puts nodes at each position.
     const PLACE = new Map([
       ["innerHTML", "replaceChildren"],
+      // Without the morph of HTMX, a morph position replaces the children.
+      ["innerMorph", "replaceChildren"],
       ["outerHTML", "replaceWith"],
       ["beforebegin", "before"],
       ["afterbegin", "prepend"],
@@ -293,13 +296,40 @@
       return [...context.childNodes];
     };
 
+    // HTMX gives its morph function only to an extension. A page without HTMX,
+    // or with a list of permitted extensions that omits this one, has none.
+    let htmxMorph = null;
+    const morphOf = () => {
+      globalThis.htmx?.registerExtension?.("hsx-bus", {
+        init: (api) => htmxMorph = api.morph,
+      });
+      return typeof htmxMorph === "function" ? htmxMorph : null;
+    };
+
     const place = (el, pos, nodes) => {
       // outerHTML, beforebegin, and afterend put the new nodes in the parent,
       // so processing el would miss them.
       const inParent = pos === "outerHTML" || pos === "beforebegin" ||
         pos === "afterend";
       const host = (inParent ? el.parentNode : el) ?? el;
-      el[PLACE.get(pos)](...inNamespaceOf(host, nodes));
+      const fresh = inNamespaceOf(host, nodes);
+      const morph = pos === "innerMorph" && morphOf();
+      if (morph) {
+        // The morph changes the present nodes to match the frame. Thus the
+        // focus, the selection, and the text that a person typed stay.
+        const frame = document.createDocumentFragment();
+        frame.append(...fresh);
+        const active = document.activeElement;
+        const before = el.querySelector("[autofocus]");
+        morph(el, frame, true);
+        if (document.activeElement === document.body) {
+          const next = el.querySelector("[autofocus]");
+          // Without moveBefore, a node that moves loses the focus.
+          if (el.contains(active)) active.focus();
+          // A browser ignores autofocus after the load of the page.
+          else if (next !== before) next?.focus();
+        }
+      } else el[PLACE.get(pos)](...fresh);
       globalThis.htmx?.process?.(host);
     };
 

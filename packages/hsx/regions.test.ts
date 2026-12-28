@@ -9,12 +9,14 @@ import { id, route } from "./hsx-types.ts";
 import {
   fail,
   ok,
+  place,
   type Region,
   serveRegion,
   type Source,
   watch,
 } from "./regions.ts";
 import { jsx } from "./jsx-runtime.ts";
+import { renderHtml } from "./render.ts";
 
 /** A value with a change feed. It counts the active subscriptions. */
 const createStore = <T>(initial: T) => {
@@ -194,4 +196,17 @@ Deno.test("a live connection ends after its time limit, and lets the browser ret
   await pause(20);
   assertEquals(store.subscriptions(), 1);
   await unlimited.stop();
+});
+
+Deno.test("place makes a live region that replaces its nodes, or morphs them", () => {
+  const region = stockRegion(createStore(1));
+  const replaced = renderHtml(place(region, "Loading", true));
+  const morphed = renderHtml(place(region, "Loading", "morph"));
+  assertStringIncludes(replaced, 'hx-swap="innerHTML"');
+  assertStringIncludes(morphed, 'hx-swap="innerMorph"');
+  assertEquals(morphed.replace("innerMorph", "innerHTML"), replaced);
+  assertEquals(
+    renderHtml(place(region, "Loading")).includes("data-hsx-sse-connect"),
+    false,
+  );
 });
