@@ -18,7 +18,7 @@ your browser does not find that address, run one example alone with
 | `low-level-api`   | `render`, `renderHtml`, and `route` without components        |
 | `boosted-pages`   | Several pages with one typed layout and boosted links         |
 | `inline-edit`     | A contact that you edit, delete, and restore in place         |
-| `file-upload`     | A multipart form with a size limit and its error              |
+| `file-upload`     | An upload with a size limit, a progress bar, and Stop         |
 | `active-search`   | A search that updates while you type                          |
 | `lazy-loading`    | Content that loads after the page, or when it becomes visible |
 | `form-validation` | Validation of one field and of a full form on the server      |

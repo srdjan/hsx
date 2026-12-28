@@ -1177,29 +1177,93 @@ Deno.test("inline-edit: a contact is edited, deleted, and restored", () =>
     await expect(page.getByText("Ada King")).toBeVisible();
   }));
 
-Deno.test("file-upload: a large file shows an error, and a small one arrives", () =>
-  withServer("file-upload", (url) =>
-    withChrome(async (page) => {
-      await page.goto(url);
-      const input = page.getByLabel("Files, 1 MB in total");
-      const upload = async (name: string, bytes: number) => {
-        await input.setInputFiles({
-          name,
-          mimeType: "text/plain",
-          buffer: Buffer.alloc(bytes),
-        });
-        await page.getByRole("button", { name: "Upload" }).click();
-      };
-      await upload("video.txt", 3 * 1024 * 1024);
-      await expect(page.getByRole("alert")).toHaveText(
-        "Request body is too large.",
-      );
-      await expect(page.getByRole("listitem")).toHaveCount(0);
+const megabytes = (count: number, name: string) => ({
+  name,
+  mimeType: "application/octet-stream",
+  buffer: Buffer.alloc(count * 1024 * 1024),
+});
 
-      await upload("notes.txt", 2048);
-      await expect(page.getByRole("listitem")).toHaveText(["notes.txt 2 kB"]);
-      await expect(page.getByRole("alert")).toBeEmpty();
-    }, { path: "/files", status: 413 })));
+Deno.test("file-upload: a file above the limit sends nothing, and a small one arrives", () =>
+  withExample("file-upload", async (page, url) => {
+    const posts: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "POST") posts.push(request.url());
+    });
+    await page.goto(url);
+    const input = page.getByLabel("Files, 8 MB in total");
+    // Each file is below the limit, and both together are above it.
+    await input.setInputFiles([megabytes(5, "a.bin"), megabytes(4, "b.bin")]);
+    await expect(input).toHaveJSProperty(
+      "validationMessage",
+      "Select at most 8 MB.",
+    );
+    await page.getByRole("button", { name: "Upload" }).click();
+
+    await input.setInputFiles({
+      name: "notes.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.alloc(2048),
+    });
+    await page.getByRole("button", { name: "Upload" }).click();
+    await expect(page.getByRole("listitem")).toHaveText(["notes.txt 2 kB"]);
+    assertEquals(posts.length, 1);
+  }));
+
+Deno.test("file-upload: the bar rises before the answer, and Stop keeps the file", () =>
+  withExample("file-upload", async (page, url) => {
+    await page.goto(url);
+    const input = page.getByLabel("Files, 8 MB in total");
+    const upload = page.getByRole("button", { name: "Upload" });
+    const status = page.getByRole("status");
+    /** The percentage of the bar, and the number of stored files. */
+    const shown = () =>
+      page.evaluate(() => [
+        document.querySelector("progress")?.value ?? 0,
+        document.querySelectorAll("#files li").length,
+      ]);
+    await input.setInputFiles(megabytes(3, "video.bin"));
+    await upload.click();
+    await expect(page.getByRole("progressbar")).toBeVisible();
+    await expect.poll(async () => (await shown())[0]).toBeGreaterThan(0);
+    const [percent, stored] = await shown();
+    assert(percent > 0 && percent <= 100 && stored === 0);
+
+    await page.getByRole("button", { name: "Stop" }).click();
+    await expect(status).toHaveText("Upload stopped.");
+    // The button works again before an answer can arrive.
+    await expect(upload).toBeEnabled();
+    assertEquals((await shown())[1], 0);
+    await expect(input).toHaveValue(/video\.bin$/);
+
+    // The stopped upload left nothing. The same selection goes out again.
+    await upload.click();
+    await expect(status).toBeEmpty();
+    await expect(page.getByRole("listitem")).toHaveText([
+      "video.bin 3,072 kB",
+    ]);
+    await expect(page.getByRole("progressbar")).toBeHidden();
+  }));
+
+Deno.test("file-upload: without JavaScript, a file arrives, and the server refuses a large one", () =>
+  withServer("file-upload", (url) =>
+    withChrome(
+      async (page) => {
+        await page.goto(url);
+        const input = page.getByLabel("Files, 8 MB in total");
+        await input.setInputFiles(megabytes(1, "notes.bin"));
+        await page.getByRole("button", { name: "Upload" }).click();
+        await expect(page.getByRole("listitem")).toHaveText([
+          "notes.bin 1,024 kB",
+        ]);
+
+        await input.setInputFiles(megabytes(9, "video.bin"));
+        await page.getByRole("button", { name: "Upload" }).click();
+        await expect(page.getByText("Request body is too large."))
+          .toBeVisible({ timeout: 20_000 });
+      },
+      { path: "/files", status: 413 },
+      false,
+    )));
 
 Deno.test("votes: a vote arrives in each window with that question", () =>
   withExample("votes", async (page, url) => {
