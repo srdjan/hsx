@@ -266,6 +266,62 @@ Deno.test("badge-press: without JavaScript, correct the roster and reload one jo
       false,
     )));
 
+Deno.test("box-office: book in both modes and detect an old address without changing seats", () =>
+  withServer("box-office", async (url) => {
+    await withChrome(async (page) => {
+      await page.setViewportSize({ width: 375, height: 800 });
+      await page.goto(url);
+      const remaining = page.locator("#remaining");
+      const book = page.locator("#book-19");
+      await book.press("Enter");
+      await expect(remaining).toContainText("19:00 · 2 left");
+      await expect(book).toBeFocused();
+
+      const version = page.locator("#version");
+      const run = page.getByRole("button", { name: "Run check" });
+      const results = page.locator("#results").getByRole("article");
+      const withJS = results.filter({ hasText: "With JavaScript" });
+      const withoutJS = results.filter({ hasText: "Without JavaScript" });
+      await version.selectOption({ label: "Correct" });
+      await run.press("Enter");
+      await expect(results).toContainText(["Passed", "Passed"]);
+      await expect(results).toContainText(["19:00 · 1 left", "19:00 · 1 left"]);
+      await expect(run).toBeFocused();
+      const layout = () =>
+        results.evaluateAll(([a, b]) => ({
+          width: document.documentElement.scrollWidth,
+          stacked:
+            a.getBoundingClientRect().bottom <= b.getBoundingClientRect().top,
+        }));
+      assertEquals(await layout(), { width: 375, stacked: true });
+
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await version.selectOption({ label: "Old address" });
+      await run.press("Enter");
+      await expect(withoutJS).toContainText("Failed");
+      await expect(withoutJS).toContainText("15:00 · 1 left");
+      await expect(withJS).toContainText("Passed");
+      await expect(withJS).toContainText("19:00 · 1 left");
+      assertEquals(await layout(), { width: 1280, stacked: false });
+      await expect(remaining).toContainText("15:00 · 3 left");
+      await expect(remaining).toContainText("19:00 · 2 left");
+    });
+    await withChrome(
+      async (page) => {
+        await page.goto(url);
+        const remaining = page.locator("#remaining");
+        await expect(remaining).toContainText("15:00 · 3 left");
+        await expect(remaining).toContainText("19:00 · 2 left");
+        await page.getByLabel("Seats at 15:00").selectOption("2");
+        await page.locator("#book-15").click();
+        await expect(remaining).toContainText("15:00 · 1 left");
+        await expect(remaining).toContainText("19:00 · 2 left");
+      },
+      undefined,
+      false,
+    );
+  }));
+
 Deno.test("ats: a background check runs to its completed state", () =>
   withExample("ats", async (page, url) => {
     await page.goto(url);

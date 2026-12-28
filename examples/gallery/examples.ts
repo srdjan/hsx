@@ -5,6 +5,7 @@ import * as ats from "../ats/server.tsx";
 import * as badgePress from "../badge-press/server.tsx";
 import * as board from "../board/server.tsx";
 import * as boostedPages from "../boosted-pages/server.tsx";
+import * as boxOffice from "../box-office/server.tsx";
 import * as buildLog from "../build-log/server.tsx";
 import * as copyDesk from "../copy-desk/server.tsx";
 import * as eventBus from "../event-bus/server.tsx";
@@ -58,6 +59,7 @@ export const groups: Readonly<
   "Forms and lists": {
     "form-validation": { title: "Form validation", ...formValidation },
     "badge-press": { title: "Badge press", ...badgePress },
+    "box-office": { title: "Box office", ...boxOffice },
     "inline-edit": { title: "Inline edit", ...inlineEdit },
     "file-upload": { title: "File upload", ...fileUpload },
     "active-search": { title: "Active search", ...activeSearch },
