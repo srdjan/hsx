@@ -27,11 +27,14 @@
 import {
   type BaseFields,
   buildFields,
+  type Definition,
   type FormField,
+  type FormRows,
   type Reviewed,
   type ReviewOptions,
 } from "./fields.ts";
 import type { BoundRoute } from "./hsx-types.ts";
+import type { AgentInputSchema } from "./hsx-component.ts";
 
 // HSX Component and Page
 export {
@@ -52,6 +55,7 @@ export type {
   FieldFeedback,
   FormField,
   FormFieldError,
+  FormRows,
   FormValues,
 } from "./fields.ts";
 export type { Fail, Ok, Result } from "./result.ts";
@@ -76,12 +80,14 @@ export {
 } from "./htmx-config.ts";
 
 /** Spread the attributes onto controls. Pass this object as component input. */
-export type FormFields<F extends Record<string, FormField>> = BaseFields<F> & {
+export type FormFields<F extends Definition> = BaseFields<F> & {
   /**
    * Collect the first issue per field. Use `parse` for the first issue overall.
    * Each rule in `check` receives one valid submitted value and returns an
    * error message or `undefined`. On failure, only fields listed in `keep`
    * retain their values. Missing, malformed and repeated values are omitted.
+   * For rows, `keep` has the name of the group, and `check` has its columns.
+   * Only the first invalid control of the form gets the focus.
    */
   readonly review: <K extends keyof F>(
     data: FormData | URLSearchParams,
@@ -90,23 +96,35 @@ export type FormFields<F extends Record<string, FormField>> = BaseFields<F> & {
 };
 
 /**
- * Define one string per field. Required fields must be nonempty.
+ * Define one string per field, or rows with `{ rows, max }`. The attributes of
+ * a row are `attrs.lines(key)`. A key has 1 to 64 letters, digits, "-", or "_",
+ * and the name of a group has no dot. Rows keep the order of the form.
+ * Required fields must be nonempty.
  * The parser preserves whitespace, ignores the key of `once()`, and rejects
  * extra names, duplicates and files.
  */
-export function formFields<const F extends Record<string, FormField>>(
+export function formFields<const F extends Definition>(
   definition:
     & F
     & {
-      [K in keyof F]: Record<Exclude<keyof F[K], keyof FormField>, never>;
+      [K in keyof F]: F[K] extends FormRows
+        ? Record<Exclude<keyof F[K], keyof FormRows>, never> & {
+          rows: {
+            [C in keyof F[K]["rows"]]: Record<
+              Exclude<keyof F[K]["rows"][C], keyof FormField>,
+              never
+            >;
+          };
+        }
+        : Record<Exclude<keyof F[K], keyof FormField>, never>;
     },
 ): FormFields<F>;
 export function formFields(
-  definition: Record<string, FormField>,
-): FormFields<Record<string, FormField>> {
+  definition: Definition,
+): AgentInputSchema & { readonly link: unknown } {
   // An omitted field such as "constructor" must read as undefined.
   const fields = buildFields(definition, () => Object.create(null));
-  const names = Object.keys(fields.attrs);
+  const names = Object.keys(definition);
   const link = <Path extends string>(
     bound: BoundRoute<Path>,
     values: Readonly<Record<string, string | undefined>>,
@@ -122,9 +140,5 @@ export function formFields(
       (hash < 0 ? "" : bound.path.slice(hash));
     return { ...bound, path, query };
   };
-  return {
-    ...fields,
-    link,
-    review: (data, options) => fields.review(data, options),
-  };
+  return { ...fields, link };
 }

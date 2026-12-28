@@ -136,6 +136,10 @@ that the person saw: other data gives a 409 with the new preview. `hsx-agent`
 and `hsx-mcp` remove the approval from each text for a model (`removeApprovals`)
 and refuse it as an argument.
 
+**Rows in a form:** `formFields({ lines: { rows, max } })` reads rows that a
+person or an agent adds and removes. Each row has a key, and its controls have
+names such as `lines.k3.quantity`.
+
 **Repeated forms:** `once()` gives a form a hidden key, and `run()` applies the
 form one time. The client bus sends only a form with this key again after a lost
 answer (`data-hsx-save`, events `saveLost` and `saveBack`).

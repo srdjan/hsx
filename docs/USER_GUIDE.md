@@ -797,6 +797,56 @@ files and invalid choices. Unknown names set `unexpected` without exposing their
 contents. Keep passwords out of `keep` and error messages. See the
 [registration example](../examples/form-validation/).
 
+### Add and remove rows
+
+An invoice has lines, and a person adds and removes them. Declare the columns of
+a line in `rows`, and the largest number of lines in `max`.
+
+```tsx
+import { formFields, id } from "@srdjan/hsx";
+
+const invoice = formFields({
+  customer: { required: true },
+  lines: { rows: { text: { required: true }, quantity: {} }, max: 20 },
+});
+
+const Line = ({ row }: { readonly row: string }) => {
+  const line = invoice.attrs.lines(row);
+  return <input {...line.quantity} aria-label="Quantity" />; // lines.k3.quantity
+};
+
+const read = (form: FormData) => {
+  const sent = invoice.review(form, {
+    keep: ["customer", "lines"],
+    check: {
+      lines: { quantity: (q) => /^\d+$/.test(q) ? undefined : "Use digits." },
+    },
+  });
+  if (sent.ok) {
+    return sent.value.lines.map(({ key, quantity }) => [key, quantity]);
+  }
+  return sent.error.fields.lines.map((
+    { key, fields },
+  ) => [key, fields.quantity.value, fields.quantity.attrs(id(`${key}-error`))]);
+};
+```
+
+Give each row a key of 1 to 64 letters, digits, `-`, or `_`, for example
+`crypto.randomUUID()`. A row keeps its key when the person removes another row,
+so each text and each error stays in its row. The rows have the order of the
+form, and a form without rows gives `[]`. Only the first invalid control of the
+whole form gets the focus.
+
+Make "Add a line" and "Remove" normal submit buttons with a `name`, a `value`,
+and `formNoValidate`. The server then answers with one more or one less row,
+also without JavaScript. Put the main button first in the form, because Enter
+uses the first submit button.
+
+An agent sends `lines` as a list of objects, and `toRequest()` makes the same
+form fields from it. `link()` takes only the flat fields.
+
+**Runnable example:** `deno task example:invoice-desk`.
+
 ### Build a filtered link
 
 Use `fields.link()` to format typed values from your application. In the GET

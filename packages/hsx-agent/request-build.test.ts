@@ -5,6 +5,7 @@
 
 import { assertEquals, assertThrows } from "@std/assert";
 import { hsxComponent } from "@srdjan/hsx";
+import { formFields } from "@srdjan/hsx/components";
 import { toRequest } from "./request-build.ts";
 
 const sourceRequest = () =>
@@ -157,21 +158,24 @@ Deno.test("toRequest JSON-encodes structured body fields", async () => {
   const SaveFilter = hsxComponent("/filters", {
     methods: ["POST"],
     describe: "Save a structured filter.",
-    input: { schema: {} },
+    input: {
+      schema: {
+        properties: { rules: { type: "array", items: { type: "object" } } },
+      },
+    },
     handler: () => ({}),
     render: () => "ok",
   });
 
   const req = toRequest(
     SaveFilter,
-    { filter: { tags: ["urgent", "today"] } },
+    { filter: { tags: ["urgent", "today"] }, rules: [{ text: "Paper" }] },
     sourceRequest(),
   );
 
-  assertEquals(
-    (await req.formData()).get("filter"),
-    JSON.stringify({ tags: ["urgent", "today"] }),
-  );
+  const form = await req.formData();
+  assertEquals(form.get("filter"), '{"tags":["urgent","today"]}');
+  assertEquals(form.get("rules"), '{"text":"Paper"}');
 });
 
 Deno.test("toRequest sends an array as one field per item, as a form does", async () => {
@@ -198,6 +202,30 @@ Deno.test("toRequest sends an array as one field per item, as a form does", asyn
     sourceRequest(),
   );
   assertEquals(new URL(get.url).search, "?tags=urgent&tags=2");
+});
+
+Deno.test("toRequest expands only declared rows into indexed form fields", async () => {
+  const Invoice = hsxComponent("/invoices", {
+    methods: ["POST"],
+    describe: "Create an invoice.",
+    input: formFields({
+      customer: { required: true },
+      lines: { rows: { text: {}, quantity: {} }, max: 2 },
+    }),
+    handler: () => ({}),
+    render: () => "ok",
+  });
+  const req = toRequest(Invoice, {
+    customer: "A & B",
+    lines: [{ text: "Ink", quantity: "2" }, { text: "Pen", quantity: "1" }],
+  }, sourceRequest());
+  assertEquals([...(await req.formData())], [
+    ["customer", "A & B"],
+    ["lines.0.text", "Ink"],
+    ["lines.0.quantity", "2"],
+    ["lines.1.text", "Pen"],
+    ["lines.1.quantity", "1"],
+  ]);
 });
 
 Deno.test("toRequest rejects non-scalar path parameters", () => {

@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "@std/assert";
-import { formFields } from "./components.ts";
+import { formFields, once } from "./components.ts";
 import { id, renderHtml, route } from "./mod.ts";
 
 const task = formFields({
@@ -32,6 +32,152 @@ function checkFieldOptions(
   task.link("/tasks", { text: "Plan" });
 }
 void checkFieldOptions;
+
+const invoice = formFields({
+  customer: { required: true },
+  lines: {
+    rows: { quantity: { required: true }, unit: { choices: ["g", "kg"] } },
+    max: 2,
+  },
+});
+
+function checkColumns(): void {
+  // @ts-expect-error The key belongs to the row.
+  formFields({ lines: { rows: { key: {} }, max: 1 } });
+  // @ts-expect-error The column option is required.
+  formFields({ lines: { rows: { text: { require: true } }, max: 1 } });
+  // @ts-expect-error Only declared columns have attributes.
+  void invoice.attrs.lines("a").quanity;
+  // @ts-expect-error Only declared columns can have checks.
+  invoice.review(new FormData(), { check: { lines: { quanity: () => "" } } });
+  const sent = invoice.parse(new FormData());
+  if (sent.ok) {
+    const line: { key: string; quantity: string; unit?: "g" | "kg" } =
+      sent.value.lines[0];
+    // @ts-expect-error Only declared columns have values.
+    void sent.value.lines[0].quanity;
+    // @ts-expect-error Rows cannot be put in a link.
+    invoice.link(route("/").bind(), { customer: "Ana", lines: [line] });
+  }
+}
+void checkColumns;
+
+Deno.test("formFields reads keyed rows in submission order", () => {
+  const sent = invoice.review(
+    new URLSearchParams("customer=Ana&lines.9.quantity=4&lines.2.quantity=1"),
+  );
+  assert(sent.ok);
+  assertEquals(sent.value.customer, "Ana");
+  assertEquals({ ...sent.value.lines[0] }, { key: "9", quantity: "4" });
+  assertEquals({ ...sent.value.lines[1] }, { key: "2", quantity: "1" });
+});
+
+Deno.test("row controls use the stable key and accept the once field", () => {
+  assertEquals(invoice.attrs.lines("A_2-").quantity, {
+    name: "lines.A_2-.quantity",
+    required: true,
+  });
+  const form = new FormData();
+  const key = once().field();
+  form.set(key.name, key.value);
+  form.set("customer", "Ana");
+  form.set("lines.A_2-.quantity", "3");
+  form.set("lines.A_2-.unit", "kg");
+  const sent = invoice.parse(form);
+  assert(sent.ok);
+  assertEquals({ ...sent.value.lines[0] }, {
+    key: "A_2-",
+    quantity: "3",
+    unit: "kg",
+  });
+  assertEquals(
+    invoice.link(route("/").bind(), { customer: "Ana" }).query,
+    "customer=Ana",
+  );
+});
+
+Deno.test("row feedback keeps text and focuses the first invalid control", () => {
+  const form = new URLSearchParams(
+    "lines.z.unit=kg&lines.a.quantity=&lines.z.quantity=+x+&customer=Ana",
+  );
+  const sent = invoice.review(form, {
+    keep: ["lines"],
+    check: {
+      lines: { quantity: (v) => v === " x " ? "Use digits" : undefined },
+    },
+  });
+  assert(!sent.ok);
+  const [first, second] = sent.error.fields.lines;
+  assertEquals(sent.error.fields.customer.value, undefined);
+  assertEquals(first.key, "z");
+  assertEquals(first.fields.unit.value, "kg");
+  assertEquals(first.fields.quantity.value, " x ");
+  assertEquals(first.fields.quantity.issue, {
+    tag: "invalid",
+    message: "Use digits",
+  });
+  assertEquals(first.fields.quantity.attrs(id("z-error")), {
+    "aria-invalid": "true",
+    "aria-describedby": "z-error",
+    autoFocus: true,
+  });
+  assertEquals(second.key, "a");
+  assertEquals(second.fields.quantity.issue, { tag: "empty" });
+  assertEquals(
+    second.fields.quantity.attrs(id("a-error")).autoFocus,
+    undefined,
+  );
+  form.delete("customer");
+  const missing = invoice.review(form);
+  assert(!missing.ok);
+  assertEquals(
+    missing.error.fields.customer.attrs(id("customer")).autoFocus,
+    true,
+  );
+  assertEquals(
+    missing.error.fields.lines[1].fields.quantity.attrs(id("q")).autoFocus,
+    undefined,
+  );
+  // Without `keep`, no text comes back to the page.
+  assertEquals(missing.error.fields.lines[0].fields.unit.value, undefined);
+
+  const extra = invoice.review(
+    new URLSearchParams("customer=Ana&lines.a.quantity=1&lines.a.other=x"),
+  );
+  assertEquals(!extra.ok && extra.error.unexpected, true);
+});
+
+Deno.test("row errors identify the key and column and enforce max", () => {
+  const cases = [
+    ["lines..quantity=2", { field: "lines..quantity", tag: "unknown" }],
+    ["lines.a!.quantity=2", { field: "lines.a!.quantity", tag: "unknown" }],
+    [
+      "lines.12345678901234567890123456789012345678901234567890123456789012345.quantity=2",
+      {
+        field:
+          "lines.12345678901234567890123456789012345678901234567890123456789012345.quantity",
+        tag: "unknown",
+      },
+    ],
+    ["lines.a.other=1", { field: "lines.a.other", tag: "unknown" }],
+    ["lines.a.unit=g", { field: "lines.a.quantity", tag: "missing" }],
+    ["lines.a.unit=m", { field: "lines.a.unit", tag: "choice" }],
+    ["lines.a.quantity=1&lines.a.quantity=2", {
+      field: "lines.a.quantity",
+      tag: "duplicate",
+    }],
+    ["lines.a.quantity=1&lines.b.quantity=2&lines.c.quantity=3", {
+      field: "lines.c.quantity",
+      tag: "unknown",
+    }],
+  ] as const;
+  for (const [query, error] of cases) {
+    const form = new URLSearchParams(query);
+    form.set("customer", "Ana");
+    assertEquals(invoice.parse(form), { ok: false, error });
+    assertEquals(invoice.review(form).ok, false);
+  }
+});
 
 Deno.test("field links encode the declared query once for both anchor URLs", () => {
   const base = route("/teams/:team/tasks").bind({ team: "A/B" });

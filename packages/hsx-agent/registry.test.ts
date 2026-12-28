@@ -42,6 +42,26 @@ Deno.test("agent registry discovers tools and validates their arguments", () => 
   }
 });
 
+Deno.test("the registry refuses a row that the form refuses too", () => {
+  const { resolve } = createAgentRegistry([
+    componentWithSchema(
+      "add_invoice",
+      formFields({ lines: { rows: { text: {}, unit: {} }, max: 2 } }).schema,
+    ),
+  ]);
+  const tagOf = (...lines: unknown[]) => resolve("add_invoice", { lines }).tag;
+  assertEquals(tagOf({ text: "Ink" }, { text: "Pen", unit: "box" }), "ready");
+  assertEquals(tagOf(), "ready");
+  // A row without a column has no form field, so it would disappear.
+  for (const row of [{}, "Ink", { text: 2 }, { txt: "Ink" }]) {
+    assertEquals(tagOf(row), "invalid_arguments");
+  }
+  assertEquals(
+    tagOf({ text: "1" }, { text: "2" }, { text: "3" }),
+    "invalid_arguments",
+  );
+});
+
 Deno.test("the registry and the submitted form share the same field rules", async () => {
   const fields = formFields({
     title: { required: true, description: "The issue title." },

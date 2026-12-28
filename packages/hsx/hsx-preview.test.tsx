@@ -3,7 +3,12 @@
  * that the person saw.
  */
 import { assert, assertEquals, assertThrows } from "@std/assert";
-import { APPROVAL_FIELD, hsxComponent, removeApprovals } from "./components.ts";
+import {
+  APPROVAL_FIELD,
+  formFields,
+  hsxComponent,
+  removeApprovals,
+} from "./components.ts";
 import { render } from "./render.ts";
 
 type Prices = Record<string, number>;
@@ -123,6 +128,38 @@ Deno.test("preview: the approval of the same preview runs the handler with the s
     '<p>Done in a: [["percent","50"]]</p>',
   );
   assertEquals(prices, { tent: 50 });
+});
+
+Deno.test("preview: the approved request keeps row keys, texts and order", async () => {
+  const fields = formFields({
+    lines: { rows: { text: { required: true } }, max: 2 },
+  });
+  const Invoice = hsxComponent("/invoice", {
+    methods: ["POST"],
+    preview: {
+      plan: async (req) => fields.parse(await req.formData()),
+      view: (plan) => <p>{JSON.stringify(plan)}</p>,
+    },
+    handler: async (req) => fields.parse(await req.formData()),
+    render: (sent) => (
+      <p>
+        {sent.ok &&
+          sent.value.lines.map((line) => (
+            <b key={line.key}>{line.key}={line.text}</b>
+          ))}
+      </p>
+    ),
+  });
+  const { form } = await ask(Invoice, "/invoice", [
+    ["lines.z.text", "a & b"],
+    ["lines.2.text", " c "],
+  ]);
+  const approved = await Invoice.handle(post("/invoice", form));
+  assertEquals(approved.status, 200);
+  assertEquals(
+    unescape(await approved.text()),
+    "<p><b>z=a & b</b><b>2= c </b></p>",
+  );
 });
 
 Deno.test("preview: after a change, the approval gets a 409 with the new preview, and its approval writes", async () => {

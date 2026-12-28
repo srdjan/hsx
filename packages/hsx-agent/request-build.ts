@@ -2,7 +2,7 @@
 /**
  * toRequest - synthesize a Request from AI tool-call arguments.
  *
- * The agent calls a tool with a flat object of arguments. This splits those
+ * The agent calls a tool with an object of arguments. This splits those
  * arguments into path parameters (named in the route) and body fields, then
  * builds a Request the component's own `handle()` can serve - the same code
  * path a human's HTMX request would take. Path params go in the URL; the rest
@@ -32,6 +32,10 @@ function paramNamesOf(path: string): Set<string> {
   );
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 /** Coerce a tool-call argument value to a form/query string value. */
 function toFieldValue(value: unknown): string {
   if (typeof value === "string") return value;
@@ -48,6 +52,7 @@ export type ToRequestOptions = {
 
 /**
  * Build a Request that drives `component.handle()` from tool-call `args`.
+ * For rows from `formFields()`, the array index supplies the row key.
  *
  * The source request contributes only its URL origin. Credentials, cookies,
  * and `sourceRequest.signal` are never copied into the synthesized request.
@@ -61,6 +66,7 @@ export function toRequest(
   const pathNames = paramNamesOf(component.path);
   const pathParams: Record<string, string | number> = {};
   const bodyFields: Array<[name: string, value: string]> = [];
+  const properties = component.agent?.schema.properties;
   for (const [key, value] of Object.entries(args)) {
     if (pathNames.has(key)) {
       if (typeof value !== "string" && typeof value !== "number") {
@@ -70,9 +76,15 @@ export function toRequest(
       }
       pathParams[key] = value;
     } else {
-      // A form sends a list as one field per item.
-      for (const item of Array.isArray(value) ? value : [value]) {
-        bodyFields.push([key, toFieldValue(item)]);
+      const field = isRecord(properties) ? properties[key] : undefined;
+      const isRows = isRecord(field) && field.$comment === "hsx:rows";
+      // A form sends a list as one field per item, and a row as one per column.
+      for (const [index, item] of [value].flat().entries()) {
+        if (isRows && isRecord(item)) {
+          for (const [column, cell] of Object.entries(item)) {
+            bodyFields.push([`${key}.${index}.${column}`, toFieldValue(cell)]);
+          }
+        } else bodyFields.push([key, toFieldValue(item)]);
       }
     }
   }
