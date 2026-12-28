@@ -185,9 +185,11 @@ forms of the examples, and it reports the other four as not supported.
 
 ## Round 4
 
-| Unit          | Model | Hard problem                                          | HSX feature                                                   |
-| ------------- | ----- | ----------------------------------------------------- | ------------------------------------------------------------- |
-| `import-desk` | Fable | A long import stops when the person closes the window | `work()`: it continues, starts one time, and stops on request |
+| Unit           | Model | Hard problem                                          | HSX feature                                                   |
+| -------------- | ----- | ----------------------------------------------------- | ------------------------------------------------------------- |
+| `import-desk`  | Fable | A long import stops when the person closes the window | `work()`: it continues, starts one time, and stops on request |
+| `invoice-desk` | Astra | A form has lines that a person adds and removes       | Rows in `formFields()`                                        |
+| `file-upload`  | Fable | A file that is too large shows its error after 31 s   | `sizeLimit`, `uploadProgress`, and `uploadStop`               |
 
 ### `work()`
 
@@ -200,19 +202,71 @@ nothing. In Chrome, the window closed at 600 rows, and a new window showed
 1,100. Stop got its answer in 321 ms. The work is in the memory of one process,
 and a restart of the server ends it.
 
+### Rows in a form
+
+The gap: `formFields()` read only fields with a fixed name. An invoice needed
+its own parser, its own errors, and its own schema for an agent.
+
+`formFields({ lines: { rows, max } })` reads a group of rows. Each row has a
+key, and its controls have names such as `lines.k3.quantity`. An error stays at
+its row after a person removes another row. The agent gets an array for the same
+group. The lead rewrote the parser: each row is a small flat form. A break of
+the code in 20 ways found four promises without a test and one filter that did
+nothing.
+
+### Upload
+
+The gap: `fetch` reports no upload progress, and HTMX 4 uses `fetch`. A file
+above the limit went to the server completely before its error came.
+
+`sizeLimit` on a file input refuses a large file before a request. The events
+`uploadProgress` and `uploadStop` show the progress and stop the request. Fable
+measured a file of 30 MB at 1,000 kB per second: the message now comes after 21
+ms with 0 requests, and before it came after 30.9 seconds.
+
+Two limits stay. An answer 307 to another origin that permits it still receives
+the file. A selection that the browser restores gets only the check of the
+server.
+
+### A smaller client bus
+
+The bus went to the browser with its comments. It now goes out without them:
+from 11,612 to 7,307 bytes after gzip, and 7,847 bytes with the upload. A test
+keeps it below 8,000 bytes.
+
+## Round 5
+
+| Unit          | Model  | Hard problem                                     | HSX feature                  |
+| ------------- | ------ | ------------------------------------------------ | ---------------------------- |
+| `final-eight` | Astra  | Fifty changes in two seconds cause fifty updates | `minIntervalMs` of `watch()` |
+| Task `dev`    | Carbon | After an edit, the browser keeps the old page    | In work: `@srdjan/hsx/dev`   |
+
+### `minIntervalMs`
+
+The gap: when each viewer reads fast enough, each change causes a read, a
+render, and an update for each viewer.
+
+`watch(subscribe, read, { minIntervalMs })` starts at most one read in each
+interval. The first change after a quiet time comes at once, and the last change
+always arrives. Astra measured `votes` with 1,000 viewers and 50 votes at
+intervals of 40 ms. Each value is the median of five runs.
+
+| Measurement                          |   Before | With 250 ms |
+| ------------------------------------ | -------: | ----------: |
+| Processor time of the server         |   451 ms |      210 ms |
+| Bytes of all updates                 |  11.8 MB |      2.3 MB |
+| All viewers have the last vote after | 1,970 ms |    2,159 ms |
+
 ## Candidates
 
-- **Repeated rows in `formFields()`.** In work: an invoice with lines that a
-  person adds and removes.
-- **Upload progress, Stop, and an early refusal.** In work. Measured before: a
-  file above the limit showed its error after 30.9 seconds, although the server
-  answered after 1.1 seconds.
-- **A development reload.** `deno run --watch` starts the server again, but the
-  browser keeps the old page.
+- **A development reload.** In work, see round 5.
+- **`watchSwaps`.** In development, the page says why nothing changed, for
+  example a 4xx answer without a status rule.
 - **Stop of an agent turn.** After the reader left at step 2, all 8 steps ran.
-- **`memoView()`.** The HTML of an unchanged row stays for the next render. The
-  faster renderer makes it less useful.
 - **`prefetch`.** A page or a fragment loads on hover or tap. Speculation rules
   work today by hand: 390 ms without them, 79 ms with them.
 - **The newest click wins.** With boosted links, a slow answer replaces the page
   of a later click. `sync` on the body repairs it, but stops other requests too.
+
+Rejected: `memoView()`, which keeps the HTML of an unchanged row. A table of
+1,000 rows renders in 1.01 ms, so the cost is higher than the gain.
