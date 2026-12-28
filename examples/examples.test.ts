@@ -1299,6 +1299,110 @@ Deno.test("price-desk: without JavaScript, a person approves the card of the for
       false,
     )));
 
+/** The number at the start of a line such as "1,200 contacts". */
+const countIn = async (line: Locator): Promise<number> =>
+  Number((await line.innerText()).split(" ")[0].replaceAll(",", ""));
+
+Deno.test("import-desk: the import continues with no window, and writes each row once", () =>
+  withServer("import-desk", (url) =>
+    withChrome(async (page) => {
+      await page.goto(url);
+      await page.getByRole("button", { name: "Import" }).focus();
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("status")).toHaveText("The import runs.");
+      await expect(page.getByRole("button", { name: "Stop" })).toBeFocused();
+      await expect.poll(() => countIn(page.locator("#written")))
+        .toBeGreaterThan(0);
+      const seen = await countIn(page.locator("#written"));
+      await page.close();
+
+      // No window is open. Each request here reads one page, and leaves.
+      const written = async (): Promise<number> =>
+        Number(
+          /<strong>([\d,]+)<\/strong> contacts/.exec(
+            await (await fetch(url)).text(),
+          )?.[1].replaceAll(",", ""),
+        );
+      await expect.poll(written).toBeGreaterThan(seen);
+      const later = await written();
+
+      const next = await page.context().browser()!.newPage();
+      await next.goto(url);
+      assert(await countIn(next.locator("#written")) >= later);
+
+      // A second start during the run starts nothing.
+      assertEquals(
+        await next.evaluate(() =>
+          fetch("/start", { method: "POST" }).then(({ status }) => status)
+        ),
+        204,
+      );
+      await next.getByRole("button", { name: "Stop" }).focus();
+      await next.keyboard.press("Enter");
+      await expect(next.getByRole("status")).toHaveText("Stopped.");
+      const action = next.getByRole("button", { name: "Continue" });
+      await expect(action).toBeFocused();
+      await next.keyboard.press("Enter");
+      await expect(next.getByRole("status")).toHaveText("The import runs.");
+
+      await expect(next.getByRole("status")).toHaveText(
+        "The import is complete.",
+        { timeout: 60_000 },
+      );
+      await expect(next.locator("#rows")).toHaveText("5,000 of 5,000 rows");
+      await expect(next.locator("#written")).toHaveText("4,940 contacts");
+      await expect(next.locator("#bad")).toHaveText("60 rows with an error");
+      await expect(next.getByText("Row 83: the email has no @")).toBeVisible();
+      for (const width of [375, 1280]) {
+        await next.setViewportSize({ width, height: 800 });
+        assertEquals(
+          await next.evaluate(() => document.documentElement.scrollWidth),
+          width,
+        );
+      }
+    })));
+
+Deno.test("import-desk: a stop in one window shows the same row in both", () =>
+  withExample("import-desk", async (page, url) => {
+    const other = await page.context().browser()!.newPage();
+    await page.goto(url);
+    await other.goto(url);
+    await page.getByRole("button", { name: "Import" }).click();
+    await expect(other.getByRole("status")).toHaveText("The import runs.");
+    await expect.poll(() => countIn(other.locator("#rows"))).toBeGreaterThan(0);
+
+    await other.getByRole("button", { name: "Stop" }).click();
+    await expect(other.getByRole("status")).toHaveText("Stopped.");
+    await expect(page.getByRole("status")).toHaveText("Stopped.");
+    const rows = await other.locator("#rows").innerText();
+    await expect(page.locator("#rows")).toHaveText(rows);
+    await expect(page.getByRole("button", { name: "Continue" })).toBeVisible();
+  }));
+
+Deno.test("import-desk: without JavaScript, each page load shows the present state", () =>
+  withServer("import-desk", (url) =>
+    withChrome(
+      async (page) => {
+        await page.goto(url);
+        await page.getByRole("button", { name: "Import" }).click();
+        await expect(page).toHaveURL(`${url}/`);
+        await expect(page.getByRole("status")).toHaveText("The import runs.");
+        await expect(async () => {
+          await page.reload();
+          assert(await countIn(page.locator("#rows")) > 0);
+        }).toPass();
+
+        await page.getByRole("button", { name: "Stop" }).click();
+        await expect(page.getByRole("status")).toHaveText("Stopped.");
+        const rows = await countIn(page.locator("#rows"));
+        assert(rows > 0 && rows < 5000);
+        await page.getByRole("button", { name: "Continue" }).click();
+        await expect(page.getByRole("status")).toHaveText("The import runs.");
+      },
+      undefined,
+      false,
+    )));
+
 Deno.test("board: the text of a person stays, and a save of an old version gets a 409", () =>
   withServer("board", (url) =>
     withChrome(async (ana) => {

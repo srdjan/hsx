@@ -33,6 +33,7 @@ your browser does not find that address, run one example alone with
 | `status-wall`     | A live list that returns after an outage and a lost session   |
 | `parts-catalog`   | Live stock on many pages: one stream, and Back keeps the list |
 | `build-log`       | A log that arrives line by line, and then ends                |
+| `import-desk`     | A long import that continues after its window closes          |
 | `page-stream`     | A page that shows at once, and gets its slow parts later      |
 | `tabs-modal`      | Tabs and a modal dialog from server fragments                 |
 | `release-matrix`  | 1,000 services in four regions with 304 polls and deploys     |

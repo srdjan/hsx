@@ -15,6 +15,7 @@ import * as generativeUi from "../generative-ui/server.tsx";
 import * as hsxComponents from "../hsx-components/server.tsx";
 import * as hsxPage from "../hsx-page/server.tsx";
 import * as hsxWidget from "../hsx-widget/server.tsx";
+import * as importDesk from "../import-desk/server.tsx";
 import * as inlineEdit from "../inline-edit/server.tsx";
 import * as lazyLoading from "../lazy-loading/server.tsx";
 import * as lens from "../lens/server.tsx";
@@ -74,6 +75,7 @@ export const groups: Readonly<
     "votes": { title: "Votes", windows: 2, ...votes },
     "board": { title: "Shared board", windows: 2, ...board },
     "print-room": { title: "Print room", windows: 2, ...printRoom },
+    "import-desk": { title: "Import desk", windows: 2, ...importDesk },
     "status-wall": { title: "Status wall", ...statusWall },
     "parts-catalog": { title: "Parts catalog", ...partsCatalog },
     "page-stream": { title: "Page stream", ...pageStream },
