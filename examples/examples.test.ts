@@ -416,6 +416,81 @@ Deno.test("live-region: an order in one window changes both windows", () =>
     await expect(page.getByText("19 available")).toBeVisible();
   }));
 
+Deno.test("copy-desk: editors merge fields and review a newer conflict", () =>
+  withServer("copy-desk", (url) =>
+    withChrome(async (page) => {
+      const browser = page.context().browser();
+      assert(browser);
+      const other = await browser.newPage({
+        viewport: { width: 1280, height: 800 },
+      });
+      await page.setViewportSize({ width: 375, height: 800 });
+      await page.goto(url);
+      await other.goto(url);
+      const save = async (editor: Page, status: number) => {
+        const response = editor.waitForResponse((res) =>
+          res.url() === `${url}/save` && res.request().method() === "POST"
+        );
+        await editor.getByRole("button", { name: "Save" }).click();
+        assertEquals((await response).status(), status);
+      };
+      const headline = page.getByRole("textbox", { name: /Headline/i });
+      const summary = page.getByLabel("Summary");
+      const byline = page.getByLabel("Byline");
+      const peer = other.getByLabel("Headline");
+      const preview = page.getByRole("article");
+      const width = () => document.documentElement.scrollWidth;
+
+      await byline.fill("Jo Park");
+      await peer.fill("Night trains return on Monday");
+      await save(other, 200);
+      await expect(preview.getByText("Night trains return on Monday"))
+        .toBeVisible();
+      await expect(byline).toBeFocused();
+      await expect(byline).toHaveValue("Jo Park");
+      await save(page, 200);
+      await expect(page.getByRole("status")).toHaveText(
+        "Saved byline. Merged headline.",
+      );
+      await expect(headline).toBeFocused();
+      await expect(headline).toHaveValue("Night trains return on Monday");
+      await expect(other.getByText("By Jo Park")).toBeVisible();
+      assertEquals(await other.evaluate(width), 1280);
+
+      await headline.fill("Late trains resume");
+      await summary.fill("Service starts at midnight.");
+      await peer.fill("Night trains return on Tuesday");
+      await save(other, 200);
+      await expect(peer).toBeFocused();
+      await save(page, 409);
+      await expect(page.getByRole("radio", { name: /Original.*Monday/ }))
+        .toBeFocused();
+      await expect(headline).toHaveValue("Late trains resume");
+      await expect(summary).toHaveValue("Service starts at midnight.");
+      assertEquals(await page.evaluate(width), 375);
+
+      await page.getByRole("radio", { name: /Published.*Tuesday/ }).check();
+      await peer.fill("Night trains return on Wednesday");
+      await save(other, 200);
+      await save(page, 409);
+      await expect(page.getByRole("radio", { name: /Published.*Wednesday/ }))
+        .toBeVisible();
+      await expect(page.getByRole("radio", { name: /Original.*Monday/ }))
+        .toBeVisible();
+      await expect(headline).toHaveValue("Late trains resume");
+      await expect(summary).toHaveValue("Service starts at midnight.");
+      await page.getByRole("radio", { name: /Use draft/ }).check();
+      await headline.fill("Night service resumes on Wednesday");
+      await save(page, 200);
+      await expect(headline).toBeFocused();
+      await expect(other.getByRole("article")).toContainText(
+        "Night service resumes on Wednesday",
+      );
+      await expect(other.getByRole("article")).toContainText(
+        "Service starts at midnight.",
+      );
+    }, { path: "/save", status: 409 })));
+
 Deno.test("hsx-components: adding todos keeps one correct counter", () =>
   withExample("hsx-components", async (page, url) => {
     await page.goto(url);

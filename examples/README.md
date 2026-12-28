@@ -24,6 +24,7 @@ your browser does not find that address, run one example alone with
 | `form-validation` | Validation of one field and of a full form on the server      |
 | `polling`         | A dashboard that updates at an interval                       |
 | `live-region`     | One region that stays current in each open window             |
+| `copy-desk`       | Two editors merge changes and resolve conflicts by field      |
 | `votes`           | Live results that all windows with one question share         |
 | `build-log`       | A log that arrives line by line, and then ends                |
 | `page-stream`     | A page that shows at once, and gets its slow parts later      |
