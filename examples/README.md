@@ -28,6 +28,7 @@ your browser does not find that address, run one example alone with
 | `copy-desk`       | Two editors merge changes and resolve conflicts by field      |
 | `votes`           | Live results that all windows with one question share         |
 | `board`           | A board for two people: typed text stays, and saves conflict  |
+| `print-room`      | Eight live presses on one connection in each window           |
 | `status-wall`     | A live list that returns after an outage and a lost session   |
 | `parts-catalog`   | Live stock on many pages: one stream, and Back keeps the list |
 | `build-log`       | A log that arrives line by line, and then ends                |

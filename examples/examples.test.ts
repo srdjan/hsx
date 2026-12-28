@@ -1104,6 +1104,47 @@ Deno.test("votes: a vote arrives in each window with that question", () =>
     await expect(same.getByText("Tea: 1")).toBeVisible();
   }));
 
+Deno.test("print-room: two connections serve eighteen panels and a stop preserves the other draft", () =>
+  withExample("print-room", async (page, url) => {
+    const other = await page.context().browser()!.newPage();
+    await Promise.all([page.goto(url), other.goto(url)]);
+    const third = page.getByRole("article", { name: "Press 3" });
+    const sixth = page.getByRole("article", { name: "Press 6" });
+    const remote = other.getByRole("article", { name: "Press 6" });
+    const copies = (card: Locator) => card.getByText(/^\d+ copies$/);
+    const nextCopy = async (card: Locator) => {
+      const count = async () =>
+        Number((await copies(card).innerText()).split(" ")[0]);
+      await expect.poll(count).toBeGreaterThan(await count());
+    };
+    await Promise.all([nextCopy(third), nextCopy(remote)]);
+    await expect(page.getByText("2 connections, 18 live panels")).toBeVisible();
+
+    const draft = third.getByLabel("Delivery instructions");
+    await draft.fill("Use the west gate");
+    await draft.evaluate((field: HTMLTextAreaElement) =>
+      field.setSelectionRange(8, 12)
+    );
+    await remote.getByRole("button", { name: "Stop press 6" }).press("Enter");
+    await expect(remote.getByRole("status")).toHaveText("Stopped");
+    const frozen = await copies(remote).innerText();
+    await expect(sixth.getByRole("status")).toHaveText("Stopped");
+    await nextCopy(third);
+    await expect(copies(sixth)).toHaveText(frozen);
+    await expect(copies(remote)).toHaveText(frozen);
+    await expect(draft).toBeFocused();
+    await expect(draft).toHaveValue("Use the west gate");
+    assertEquals(
+      await draft.evaluate((field: HTMLTextAreaElement) => [
+        field.selectionStart,
+        field.selectionEnd,
+      ]),
+      [8, 12],
+    );
+    await other.close();
+    await expect(page.getByText("1 connection, 9 live panels")).toBeVisible();
+  }));
+
 Deno.test("board: the text of a person stays, and a save of an old version gets a 409", () =>
   withServer("board", (url) =>
     withChrome(async (ana) => {
