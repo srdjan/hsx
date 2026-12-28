@@ -601,7 +601,7 @@ Deno.test("hsxPage enforces explicit policy for every intrinsic tag in JSX.Intri
   assertEquals(allClassified, true);
 
   const entries = Object.entries(TAG_POLICY);
-  assertEquals(entries.length, 142);
+  assertEquals(entries.length, 143);
 
   const allowedSemantic = ["main", "search", "menu"] as const;
   for (const tag of allowedSemantic) {
@@ -634,7 +634,7 @@ Deno.test("hsxPage enforces explicit policy for every intrinsic tag in JSX.Intri
   );
   assertStringIncludes(pageHtml, '<head><meta charset="utf-8">');
 
-  const allowedFree = ["div", "svg"] as const;
+  const allowedFree = ["div", "svg", "datalist"] as const;
   for (const tag of allowedFree) {
     assertEquals(TAG_POLICY[tag], "free");
     const html = renderValidPage(jsx(tag, { style: "color:red" }));
@@ -673,7 +673,7 @@ Deno.test("hsxPage enforces explicit policy for every intrinsic tag in JSX.Intri
     }),
     { semantic: 0, page: 0, free: 0, denied: 0 },
   );
-  assertEquals(counts, { semantic: 37, page: 9, free: 84, denied: 12 });
+  assertEquals(counts, { semantic: 37, page: 9, free: 85, denied: 12 });
 });
 
 Deno.test("zero-arg hsxPage.render forwards status and custom headers", async () => {

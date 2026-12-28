@@ -117,6 +117,7 @@ export const TAG_POLICY: { readonly [Tag in IntrinsicTagName]: TagPolicy } = {
   textarea: "free",
   select: "free",
   option: "free",
+  datalist: "free",
   optgroup: "free",
   meter: "free",
   output: "free",

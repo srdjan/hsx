@@ -36,6 +36,11 @@ function assertClosedAttributeTypes(): void {
   void <dialog swapOob>Saved</dialog>;
   void <label get="/hint" trigger="revealed" target={list}>Name</label>;
   void <h2 id="title" swapOob="innerHTML">Title</h2>;
+  void (
+    <datalist id="cities">
+      <option value="Oslo" />
+    </datalist>
+  );
   // HTML ignores the case of an attribute name.
   void <input inputmode="numeric" readonly autocomplete="off" />;
   void <input inputMode="numeric" readOnly autoComplete="off" />;

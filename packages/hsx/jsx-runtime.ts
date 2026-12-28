@@ -696,6 +696,7 @@ export namespace JSX {
     textarea: TextareaAttrs;
     select: SelectAttrs;
     option: OptionAttrs;
+    datalist: GlobalAttrs;
     optgroup:
       & GlobalAttrs
       & { readonly label?: string; readonly disabled?: boolean };
