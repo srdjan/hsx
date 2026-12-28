@@ -16,6 +16,7 @@
   "imports": {
     "@srdjan/hsx": "./packages/hsx/mod.ts",
     "@srdjan/hsx/core": "./packages/hsx/core.ts",
+    "@srdjan/hsx/regions": "./packages/hsx/regions.ts",
     "@srdjan/hsx/routes": "./packages/hsx/routes.ts",
     "@srdjan/hsx/components": "./packages/hsx/components.ts",
     "@srdjan/hsx/assets": "./packages/hsx/assets.ts",
@@ -59,7 +60,7 @@
     "test:examples": "deno test --allow-all examples/",
     "test:bun": "bun test --preload ./tools/bun_preload.ts packages/hsx/*.test.ts*",
     "test:styles:no-read": "deno test --deny-read packages/hsx-styles/mod.test.ts",
-    "check": "deno check packages/hsx/mod.ts packages/hsx/routes.ts packages/hsx/assets.ts packages/hsx-styles/mod.ts packages/hsx-widgets/mod.ts packages/hsx-genui/mod.ts packages/hsx-agent/mod.ts packages/hsx-lens/mod.ts packages/hsx-mcp/mod.ts && deno task check:examples",
+    "check": "deno check packages/hsx/mod.ts packages/hsx/regions.ts packages/hsx/routes.ts packages/hsx/assets.ts packages/hsx-styles/mod.ts packages/hsx-widgets/mod.ts packages/hsx-genui/mod.ts packages/hsx-agent/mod.ts packages/hsx-lens/mod.ts packages/hsx-mcp/mod.ts && deno task check:examples",
     "check:examples": "deno check examples/*/server.tsx",
     "coverage": "deno run --allow-read --allow-write --allow-run tools/coverage.ts",
     "quality": "deno task fmt && deno task lint && deno task check && deno task test && deno task test:examples && deno task test:styles:no-read && deno task coverage && deno audit --frozen-lockfile",

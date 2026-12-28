@@ -30,6 +30,11 @@ export type SSEOptions = {
   readonly event?: string;
   /** Render options passed through to renderHtml. */
   readonly renderOptions?: RenderHtmlOptions;
+  /**
+   * Closes the connection after this time without the final close frame. A
+   * browser that can resume the stream then connects again. Default: no limit.
+   */
+  readonly maxAgeMs?: number;
   /** Private sink for the cause of a failure. Default: `console.error`. */
   readonly reportError?: (cause: unknown) => void | Promise<void>;
 };
@@ -53,6 +58,8 @@ function assertEventName(event: string): void {
 
 const TEXT_ENCODER = new TextEncoder();
 const PUBLIC_STREAM_ERROR = "Stream failed.";
+/** A longer timer runs at once. */
+const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /**
  * Terminal frame name. A browser `EventSource` reconnects whenever the server
@@ -126,10 +133,13 @@ export function renderSSE(
   assertEventName(event);
   const renderOpts = options.renderOptions ?? {};
   const reportError = options.reportError ?? console.error;
+  const maxAgeMs = options.maxAgeMs ?? Infinity;
   const abort = new AbortController();
   const chunks = typeof source === "function" ? source(abort.signal) : source;
   const iterator = chunks[Symbol.asyncIterator]();
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const finalize = (): void => {
+    clearTimeout(timer);
     abort.abort();
     try {
       void Promise.resolve(iterator.return?.()).catch((cause) =>
@@ -140,15 +150,24 @@ export function renderSSE(
     }
   };
 
-  // After the client leaves, the source can still yield or abort. Both are normal.
+  // After the stream closes, the source can still yield or abort. Both are normal.
   let cancelled = false;
   const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      if (!Number.isFinite(maxAgeMs)) return;
+      timer = setTimeout(() => {
+        cancelled = true;
+        finalize();
+        controller.close();
+      }, Math.min(maxAgeMs, MAX_TIMER_MS));
+    },
     async pull(controller) {
       try {
         while (true) {
           const next = await iterator.next();
           if (cancelled) return;
           if (next.done) {
+            clearTimeout(timer);
             controller.enqueue(
               encodeSSEFrame({ event: SSE_CLOSE_EVENT, data: "" }),
             );
