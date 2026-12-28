@@ -95,23 +95,124 @@ and HSX now refuses it.
 
 ## Round 2
 
-| Unit            | Model | Hard problem                                                    | HSX feature                                      |
-| --------------- | ----- | --------------------------------------------------------------- | ------------------------------------------------ |
-| `parts-catalog` | Fable | The seventh page of a visit does not load, and Back loses state | A placed region rests while nobody sees the page |
-| `print-room`    | Astra | Eight live parts of one page need eight connections             | One stream for all live regions of a page        |
+| Unit            | Model  | Hard problem                                                     | HSX feature                                      |
+| --------------- | ------ | ---------------------------------------------------------------- | ------------------------------------------------ |
+| `parts-catalog` | Fable  | The seventh page of a visit does not load, and Back loses state  | A placed region rests while nobody sees the page |
+| `print-room`    | Astra  | Eight live parts of one page need eight connections              | One stream for all live regions of a page        |
+| `payout-desk`   | Carbon | The answer to a payment gets lost, and the person sends it again | `once()`: a form is applied one time             |
 
 The gap of `parts-catalog`, measured in Chrome with its default settings: the
 back/forward cache keeps a page with an open live stream, and the stream stays
 open. After six pages with one live region each, the seventh page showed nothing
 in 5 seconds. With closed streams, ten pages loaded with one open stream.
 
+### One stream for the live regions of a page
+
+The gap: each live region used one connection, and a browser opens at most six
+connections to one site with HTTP/1.1. With six live regions on a page, a click
+got no answer in 5 seconds. With five, it got one in 77 ms.
+
+Regions from `place()` with the same `href` now share one stream, and
+`serveRegion(request, [a, b])` serves the list. Each region has its own event
+name, revision, and state. For a slow reader, the server keeps only the latest
+state of each region. One HTML request recovers all of them. In Chrome with
+HTTP/1.1, five windows with nine live regions each used one stream per window,
+and a click on Stop showed its result after 49 to 64 ms. In a test with 1,000
+viewers, the server had 1,000 readers instead of 8,000. The client bus is 257
+bytes larger after gzip.
+
+### A browser form that gets a 204
+
+The gap, found during a review: a person who submits a form before the scripts
+load sends a browser form. An answer 204 then left a page whose scripts never
+loaded. A component without `native` now answers such a form with a 303 to the
+page that sent it, if that page is on the same host.
+
+### `once()`
+
+The gap: a failed save showed nothing. When a person sent it again, a payment
+could go out two times. HTMX has no repeat for a form.
+
+`once()` puts a random key into the form, and `run()` applies the form one time.
+The same key with other data is a conflict, so a changed form cannot get the
+result of the earlier one. The client bus sends only a form with a key again,
+and only when no answer arrives or after 408, 429, 502, 503, or 504. The repeats
+stay inside one HTMX request, so the indicator and a disabled button stay
+correct. A change of the form stops them.
+
+The lead replaced most of the first version: the repeat code went from 232 to
+104 lines, and the example from 550 to 272. A break of the code in 22 ways made
+a test fail each time. The results are in the memory of one process. With
+several processes, an application needs a unique key in its database.
+
+## Round 3
+
+| Unit         | Model | Hard problem                                                              | HSX feature                                    |
+| ------------ | ----- | ------------------------------------------------------------------------- | ---------------------------------------------- |
+| `price-desk` | Fable | An agent starts a change, and the data changes before a person agrees     | `preview` of `hsxComponent`                    |
+| `box-office` | Astra | The HTMX request and the browser request of one form book different seats | `formRequests()` in `@srdjan/hsx-lens/testing` |
+
+### `preview`
+
+The gap: a confirmation shows the arguments of a change, not its effect. In a
+trial, an agent deleted 3 of 5 records, and no person saw it. In another trial,
+a person approved a change of 3 rows, and the handler changed 4.
+
+`preview` answers a POST with 202 and a form that shows the plan. The approval
+is an HMAC over the request and the HTML of the preview, so the server keeps no
+state. `handler` gets the approved plan. If the HTML is different at the
+approval, the answer is a 409 with the new preview. The same form works without
+JavaScript. A model never gets the approval: `hsx-agent` and `hsx-mcp` remove it
+from the text and refuse it as an argument.
+
+In the tests, the handler writes 0 rows that the person did not see. The lead
+broke the code in 14 ways, and a test failed for each one. The review found one
+fault: a browser sends CRLF for a line break and HTMX sends LF, so a person had
+to approve such a text two times.
+
+### `formRequests()`
+
+The gap: a test wrote its own request, so a renamed field or a wrong `action` in
+the page did not fail the test. Astra put ten faults into two examples. The
+present checks found four, and eight with the new function. Astra selected the
+faults, so this is not a rate for real projects.
+
+`formRequests()` reads the rendered form, sets the values that the person gives,
+and returns the HTMX request and the browser request. A test sends both to the
+real handler. In Chrome, seven kinds of forms gave the same method, address, and
+body as the function, with and without JavaScript. It supports 26 of the 30
+forms of the examples, and it reports the other four as not supported.
+
+## Round 4
+
+| Unit          | Model | Hard problem                                          | HSX feature                                                   |
+| ------------- | ----- | ----------------------------------------------------- | ------------------------------------------------------------- |
+| `import-desk` | Fable | A long import stops when the person closes the window | `work()`: it continues, starts one time, and stops on request |
+
+### `work()`
+
+The gap: `share()` stops its source when the last viewer leaves. In a trial, the
+import reached step 3 of 10. With `work()`, it reached step 10.
+
+`work()` holds long work for a key: `start`, `stop`, and a `source` with the
+status and the last value for a live region. A second start of the same key does
+nothing. In Chrome, the window closed at 600 rows, and a new window showed
+1,100. Stop got its answer in 321 ms. The work is in the memory of one process,
+and a restart of the server ends it.
+
 ## Candidates
 
-- **A failed save.** A `post` that fails shows nothing. `retry` can send it
-  again with one key, and a store on the server can apply it one time.
-- **`formRows()`.** Typed repeated rows with fixed keys.
+- **Repeated rows in `formFields()`.** In work: an invoice with lines that a
+  person adds and removes.
+- **Upload progress, Stop, and an early refusal.** In work. Measured before: a
+  file above the limit showed its error after 30.9 seconds, although the server
+  answered after 1.1 seconds.
+- **A development reload.** `deno run --watch` starts the server again, but the
+  browser keeps the old page.
+- **Stop of an agent turn.** After the reader left at step 2, all 8 steps ran.
 - **`memoView()`.** The HTML of an unchanged row stays for the next render. The
   faster renderer makes it less useful.
-- **`prefetch`.** A page or a fragment loads on hover or tap.
+- **`prefetch`.** A page or a fragment loads on hover or tap. Speculation rules
+  work today by hand: 390 ms without them, 79 ms with them.
 - **The newest click wins.** With boosted links, a slow answer replaces the page
   of a later click. `sync` on the body repairs it, but stops other requests too.
