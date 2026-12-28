@@ -19,6 +19,8 @@ the rendering process, and compiles them to `hx-*` attributes.
 - **Typed routes and IDs** - `route("/users/:id")` and `id("list")` replace
   string literals.
 - **Guarded pages** - `hsxPage()` checks the structure of a full document.
+- **Streaming and live parts** - A page can arrive before its slow parts are
+  ready, and `Region` keeps a part current over Server-Sent Events.
 - **AI on the same endpoints** - The same component can serve people over HTMX,
   a chat in your application, and MCP clients.
 

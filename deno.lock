@@ -189,8 +189,8 @@
       },
       "packages/hsx-genui": {
         "dependencies": [
-          "jsr:@srdjan/hsx-widgets@0.6",
-          "jsr:@srdjan/hsx@^4.3.0"
+          "jsr:@srdjan/hsx-widgets@~0.6.1",
+          "jsr:@srdjan/hsx@^4.5.0"
         ]
       },
       "packages/hsx-lens": {
@@ -207,7 +207,7 @@
       },
       "packages/hsx-widgets": {
         "dependencies": [
-          "jsr:@srdjan/hsx@^4.3.0"
+          "jsr:@srdjan/hsx@^4.5.0"
         ]
       }
     }

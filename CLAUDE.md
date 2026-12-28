@@ -119,6 +119,9 @@ parameterized `hsxPage<P>((props) => ...)` layouts with `status`/`headers` on
 **Styling:** Style objects are supported; they render to inline CSS
 (`backgroundColor` → `background-color`).
 
+**Origins:** `hsxComponent` refuses POST, PUT, PATCH, and DELETE from another
+origin with a 403, unless its `allowedOrigins` option lists the origin.
+
 **Safety:** `script`/`style` children are not HTML-escaped, but `</script` (and
 `<!--` as `\u003c!--`) inside `<script>` and `</style` inside `<style>` are
 escaped to prevent closing-tag breakout. `unsafeHtml()` emits pre-sanitized HTML
