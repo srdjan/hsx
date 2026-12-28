@@ -1,6 +1,7 @@
 # Streaming regions: research result and feature proposal
 
-Status: proposal. Nothing in this file is built. Date: 2026-12-27.
+Status: F1 to F6 and the second runtime check are built. The features are a
+proposal. Date: 2026-12-27.
 
 The question was: which new features give HSX the most value, and are also
 original, fast, and safe? The answer comes from 50 web research reports, one
@@ -36,7 +37,12 @@ serveRegion(req, stock(shop));
 
 ## Fix first
 
-I reproduced each defect on commit `54e832a`.
+I reproduced each defect on commit `54e832a`. F1 to F6 are now fixed.
+
+Two entries in the table were not correct. F4: HTML has no form for `DELETE`, so
+that form now sends nothing without JavaScript, instead of a wrong GET. F7: this
+needs no fix, because HTMX logs a warning and Lens reports `missing_target`.
+Lens does not yet check `targetInherited` and the targets in `statusSwap`.
 
 | Id | Defect                                                      | Effect                                                                                           | Fix                                                                            |
 | -- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
@@ -130,6 +136,9 @@ validation of late regions, and WebSocket in a browser. Most browser results are
 one run. The prototypes have 180 Light FP findings and are not product code.
 
 ## Order of work
+
+The units for steps 3 to 5 are in
+[2026-12-27-regions-implementation.md](2026-12-27-regions-implementation.md).
 
 1. F1, F2, F3, each with an end-to-end test that fails first. Then F4 to F7.
 2. The faster escaper, and the CI step for a second runtime.
