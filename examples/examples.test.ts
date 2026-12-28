@@ -1050,6 +1050,74 @@ Deno.test("board: the text of a person stays, and a save of an old version gets 
       assertEquals(await ana.evaluate(() => document.compatMode), "CSS1Compat");
     }, { path: "/Ana/cards/2", status: 409 })));
 
+/** The number of the update that the wall shows. */
+const wallUpdate = async (page: Page): Promise<number> =>
+  Number(await page.locator("#update").getAttribute("value"));
+
+Deno.test("status-wall: the wall returns after an outage, with the note and the focus", () =>
+  withServer("status-wall", (url) =>
+    withChrome(async (page) => {
+      await page.goto(url);
+      const wall = page.locator("#wall");
+      const note = page.getByLabel("Note");
+      await expect(wall.getByText("Checkout")).toBeVisible();
+      await note.fill("Ana has the pager");
+
+      await page.getByRole("button", { name: "Restart the server" }).click();
+      await note.focus();
+      await expect(page.getByRole("status")).toHaveText(
+        "Connecting again. The list shows the last state.",
+        { timeout: 15_000 },
+      );
+      await expect(wall).toHaveAttribute("aria-busy", "true");
+      await expect(wall.getByText("Checkout")).toBeVisible();
+      const last = await wallUpdate(page);
+
+      await expect(page.getByRole("status")).toHaveText(
+        "The list is live again.",
+        { timeout: 30_000 },
+      );
+      await expect.poll(() => wallUpdate(page)).toBeGreaterThan(last);
+      await expect(wall).not.toHaveAttribute("aria-busy");
+      await expect(note).toBeFocused();
+      await expect(note).toHaveValue("Ana has the pager");
+      assertEquals(page.url().startsWith(url), true);
+    }, { path: "/wall", status: 503 })));
+
+Deno.test("status-wall: the sign-in form appears once, and a sign-in makes the wall live", () =>
+  withServer("status-wall", (url) =>
+    withChrome(async (page) => {
+      const asked: string[] = [];
+      page.on("request", (request) => {
+        if (request.url().endsWith("/wall")) asked.push(request.method());
+      });
+      await page.goto(url);
+      const wall = page.locator("#wall");
+      await expect(wall.getByText("Checkout")).toBeVisible();
+
+      await page.getByRole("button", { name: "End my session" }).click();
+      const signIn = page.getByRole("button", { name: "Sign in" });
+      await expect(signIn).toBeVisible({ timeout: 15_000 });
+      await expect(wall.getByRole("alert")).toHaveText("Your session ended.");
+      await expect(wall.getByText("Checkout")).toHaveCount(0);
+
+      // A second end of the session causes no request for the wall.
+      const before = asked.length;
+      const ended = page.waitForResponse((response) =>
+        response.url().endsWith("/session/end")
+      );
+      await page.getByRole("button", { name: "End my session" }).click();
+      await ended;
+      await expect(signIn).toHaveCount(1);
+      assertEquals(asked.length, before);
+
+      await signIn.click();
+      await expect(wall.getByText("Checkout")).toBeVisible();
+      const last = await wallUpdate(page);
+      await expect.poll(() => wallUpdate(page)).toBeGreaterThan(last);
+      await expect(wall).toHaveAttribute("data-hsx-live", "");
+    }, { path: "/wall", status: 401 })));
+
 Deno.test("build-log: the lines arrive in order, and the build passes", () =>
   withExample("build-log", async (page, url) => {
     await page.goto(url);

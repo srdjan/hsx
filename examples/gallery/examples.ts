@@ -22,6 +22,7 @@ import * as lowLevelApi from "../low-level-api/server.tsx";
 import * as mcpTodos from "../mcp-todos/server.tsx";
 import * as pageStream from "../page-stream/server.tsx";
 import * as polling from "../polling/server.tsx";
+import * as statusWall from "../status-wall/server.tsx";
 import * as tabsModal from "../tabs-modal/server.tsx";
 import * as todos from "../todos/server.tsx";
 import * as traceExplorer from "../trace-explorer/server.tsx";
@@ -65,6 +66,7 @@ export const groups: Readonly<
     "copy-desk": { title: "Copy desk", windows: 2, ...copyDesk },
     "votes": { title: "Votes", windows: 2, ...votes },
     "board": { title: "Shared board", windows: 2, ...board },
+    "status-wall": { title: "Status wall", ...statusWall },
     "page-stream": { title: "Page stream", ...pageStream },
     "build-log": { title: "Build log", ...buildLog },
     "polling": { title: "Polling", ...polling },
