@@ -1,0 +1,380 @@
+# AGENTS.md
+
+This file provides guidance to Codex (claude.ai/code) when working with code in
+this repository.
+
+## What is HSX?
+
+HSX is an SSR-only JSX/TSX renderer for Deno that treats HTMX-style interactions
+as native HTML attributes. It compiles `get`, `post`, `target`, `swap`,
+`trigger`, `vals`, `headers` attributes to `hx-*` attributes on the server. The
+browser never sees HSX attributes, only standard HTML with HTMX.
+
+## Commands
+
+```bash
+# Run tests
+deno task test               # Run all unit tests
+deno task test:examples      # Run each example in Chrome (needs Google Chrome)
+
+# Type check
+deno task check              # Type check all packages
+
+# Lint, with the Light FP baseline check
+deno task lint
+
+# Full gate: run before each commit
+deno task quality
+
+# Run examples
+deno task example:todos      # Todos example on port 8000
+deno task example:hsx-components  # HSX Components example
+
+# Run any server file directly
+deno run --allow-net examples/todos/server.tsx
+```
+
+**Light FP lint:** `deno task lint` loads the plugin from a clone of
+`https://github.com/srdjan/light-fp-lint` next to this repository, in
+`../light-fp-lint`. `tools/light_fp_baseline.json` records the permitted
+`light-fp-lint` findings for each file and rule. Fix each new finding. When you
+remove a finding, lower its count. Never raise a count without approval from the
+user. A new file that serves HTTP, renders views, or runs in the browser starts
+with `// @light-fp adapter -- <reason>`. Never add that header to hide findings.
+The pre-commit hook runs `deno task lint`. Enable it once per clone with
+`git config core.hooksPath .githooks`.
+
+## Architecture
+
+HSX is a monorepo with seven packages:
+
+- `docs/solutions/` - Documented fixes and decisions, organized by category with
+  searchable `module`, `tags`, and `problem_type` frontmatter; relevant when
+  implementing or debugging documented areas.
+
+**Packages:**
+
+- `@srdjan/hsx` (packages/hsx/) - Core JSX renderer, `render()`, `renderHtml()`,
+  `renderSSE()`, object-form `encodeSSEFrame()`, `route()`, `id()`, `idName()`,
+  `event()`, `emitProps()`, `Fragment`, `hsxComponent()`, `serveComponents()`,
+  `hsxPage()`, `Loading`
+- `@srdjan/hsx-styles` (packages/hsx-styles/) - `hsxStyles`, `HSX_STYLES_PATH`
+  (Semantik kit, vendored from a release tag of `../semantik`, + its dark theme)
+- `@srdjan/hsx-widgets` (packages/hsx-widgets/) - Widget protocol,
+  `widgetToHsxComponent()`, `collectWidgetStyles()`, `collectLightDomStyles()`,
+  `LightDomStyleable`, Declarative Shadow DOM SSR, `GenUIWidget`,
+  `createCatalog()`, `formatForAI()`
+- `@srdjan/hsx-genui` (packages/hsx-genui/) - Generative UI server:
+  `createGenUIHandler()`, `createGenUIRoutes()`, `AIProvider` port, Codex
+  adapter
+- `@srdjan/hsx-agent` (packages/hsx-agent/) - Agent-operable apps:
+  `createAppAgent()`, `createAgentRegistry()`, `toRequest()`. Turns
+  agent-callable `hsxComponent`s into validated AI tools behind an
+  application-owned invocation boundary
+- `@srdjan/hsx-lens` (packages/hsx-lens/) - Development workbench:
+  `createHsxManifest()`, `createHsxLens()`, `findShadowedBindings()`,
+  `findShadowedRoutes()`, `findSuppressedStatusSwaps()`, `traceHsxEvent()`,
+  `findAgentSchemaMismatches()`. Maps explicit page samples, components,
+  widgets, targets, and agent tools into a hypermedia manifest and static
+  contract checks (opt-in via `HsxLensOptions.diagnostics`)
+- `@srdjan/hsx-mcp` (packages/hsx-mcp/) - MCP server adapter:
+  `createMcpHandler()`. Mounts a Model Context Protocol endpoint (Streamable
+  HTTP, stateless, POST-only) into the app's `Deno.serve`, exposing
+  agent-callable components as MCP tools for external clients (Codex, Codex
+  Desktop). Hand-rolled JSON-RPC subset, no SDK dependency
+
+**JSX Transform Pipeline (packages/hsx/):**
+
+1. `jsx-runtime.ts` - Minimal JSX runtime producing VNode tree
+2. `render.ts` - Walks VNode tree, normalizes HSX props per element type,
+   auto-injects HTMX script before `</body>` when needed
+3. `hsx-normalize.ts` - Maps HSX attributes → `hx-*` attributes, tracks HTMX
+   usage via RenderContext
+
+**Type System:**
+
+- `hsx-types.ts` - `Route<Path>` templates with typed `bind()` and `match()`,
+  `BoundRoute<Path>` URL values, `Id<Name>` branded `#name` strings with
+  `idName()`, `EventName<Name, Detail>` with `emitProps()`, and
+  `HsxSwap`/`HsxTrigger` unions
+- `jsx-runtime.ts` - Contains the `JSX.IntrinsicElements` definitions.
+  `GlobalAttrs` gives the HSX attributes to each element, and it is closed: an
+  unknown name is a type error. Declare a new standard attribute there.
+  `Renderable` includes `PageRenderable`, so `Page.render()` and
+  `<Page.Component />` enforce the same page policies
+
+**Rule:** Manual `hx-*` attributes are not allowed; render throws if they are
+present. Always use HSX aliases (`get/post/put/patch/delete`, `target`, `swap`,
+`trigger`, `vals`, `headers`, `behavior="boost"`).
+
+**Render options:** `render` / `renderHtml` accept `injectHtmx?: boolean` to
+force or suppress the injected HTMX script; default is auto based on HSX usage.
+Also accepts `onElement?: (tag, props, ancestors) => void` callback for
+per-element validation during rendering (used by `hsxPage` to validate without
+double-rendering components).
+
+**Styling:** Style objects are supported; they render to inline CSS
+(`backgroundColor` → `background-color`).
+
+**Safety:** `script`/`style` children are emitted verbatim (no escaping); never
+pass user input there.
+
+**HSX Widgets Shadow DOM:** Widgets with `shadow: "open"` or `shadow: "closed"`
+render via Declarative Shadow DOM (`<template shadowrootmode="...">`). The
+wrapper becomes the custom element tag instead of `<div>`, and styles always go
+inside the shadow root (hoistStyles is ignored).
+
+**Imports (Workspace-aware):**
+
+```ts
+import {
+  Fragment,
+  hsxComponent,
+  hsxPage,
+  id,
+  render,
+  renderSSE,
+  route,
+} from "@srdjan/hsx";
+import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
+import { createCatalog, type GenUIWidget } from "@srdjan/hsx-widgets";
+import {
+  createGenUIHandler,
+  createGenUIRoutes,
+  createInMemoryConversationRepository,
+} from "@srdjan/hsx-genui";
+import { claudeProvider } from "@srdjan/hsx-genui/Codex";
+import { createAppAgent, toRequest } from "@srdjan/hsx-agent";
+import type { AgentToolInvoker } from "@srdjan/hsx-agent";
+import { createMcpHandler } from "@srdjan/hsx-mcp";
+```
+
+**Tree-shaking entry points:**
+
+- `@srdjan/hsx/core` - render, renderSSE, escapeHtml, route, id, Fragment
+  (smaller bundle)
+- `@srdjan/hsx/components` - hsxComponent, hsxPage only
+- `@srdjan/hsx/assets` - `serveAssets`, `createAssetHandler`, the HTMX and
+  client-bus files for the browser (isolated per-handler ETag caching for fixed
+  `extra` files)
+
+**GenUI (packages/hsx-genui/):**
+
+Generative UI support - AI models select pre-registered widgets to render via
+tool calling, streamed to the browser via SSE + HTMX.
+
+- `provider.ts` - `AIProvider` port interface with `Message`, `ToolCall`,
+  `StreamEvent` types
+- `providers/Codex.ts` - Concrete Codex adapter using raw fetch + SSE (no SDK
+  dependency)
+- `agent-loop.ts` - Shared provider and tool-execution loop
+- `handler.ts` - `createGenUIHandler()` exposes typed `handleTurn()` events
+- `conversation.ts` - Async `ConversationRepository` port plus an in-memory
+  adapter with branded IDs, atomic turn claims, immutable snapshots, and bounded
+  frame replay
+- `components.tsx` - `createGenUIRoutes()` provides the chat page, send route,
+  and replayable SSE stream route. Optional `owner` binds a conversation to a
+  user, `turnTimeoutMs` ends a stalled turn, and `maxBodyBytes` limits the send
+  body
+
+**GenUI Widget Catalog (packages/hsx-widgets/):**
+
+- `genui-widget.ts` - `GenUIWidget<P>` extends `Widget<P>` with AI metadata
+  (description, JSON schema, examples, category)
+- `catalog.ts` - `createCatalog()` registers widgets, generates AI tool
+  definitions, renders widgets from tool calls
+- `design-guidelines.ts` - `createDesignGuidelines()` and `formatForAI()` for AI
+  system prompts
+- `widget-wrapper.ts` - Shared wrapping logic for SSR and catalog rendering
+  (Light DOM or Shadow DOM)
+
+**Agent-Operable Apps (packages/hsx-agent/):**
+
+Lets an AI drive the application's real `hsxComponent`s (not inert widgets). A
+component is agent-callable only when it declares both `describe` and `input` in
+its `hsxComponent` options; this produces a pure-metadata `.agent` descriptor on
+the component (`{ name, description, schema, method }`). Components without it
+are invisible to the agent (opt-in by declaration).
+
+- `hsx-component.ts` (in `@srdjan/hsx`) - `describe`/`input`/`agentName` options
+  and the derived `.agent` descriptor (`AgentDescriptor`, `AgentInputSchema`)
+- `registry-entry.ts` - the `@srdjan/hsx-agent/registry` entry point, which
+  `hsx-mcp` uses because it runs no chat code
+- `registry.ts` - `createAgentRegistry()` compiles schemas with Ajv's JSON
+  Schema 2020-12 validator, rejects invalid schemas at construction, and
+  validates each tool call before effects
+- `request-build.ts` - `toRequest(component, args, sourceRequest, options?)`
+  splits tool-call args into path params vs body and uses the originating
+  request only for its URL origin; optional `ToRequestOptions.signal` forwards
+  an `AbortSignal` (never derive GenUI turn signals from `sourceRequest.signal`)
+- `app-agent.ts` - `createAppAgent()` adapts the shared loop to real components.
+  It requires `invokeTool`, the application's authorization and execution
+  boundary, accepts optional
+  `observe?: (status: number, html: string) => string`, and exposes
+  `handleTurn()` for `createGenUIRoutes`
+- `types.ts` - `AgentComponent`, the structural subset of `HsxComponent` the
+  runner needs, `AgentToolInvocation` (with optional `signal?: AbortSignal`),
+  `AgentToolInvoker`, and private error-reporting types
+
+The `examples/todos-copilot/` example wires this end to end: the same mutating
+components serve the human form and the agent, and render the list with
+`swapOob` so changes update the canonical `#todo-list` out-of-band from either
+path. It also mounts `/mcp` so external MCP clients drive the same components.
+
+**MCP Server (packages/hsx-mcp/):**
+
+`createMcpHandler({ components, invokeTool, basePath?, serverName?,
+serverVersion?, instructions?, observationCap?, observe?, toolAnnotations?,
+reportError?, authorize?, bearerToken?, allowedOrigins?, maxBodyBytes?,
+manifest? })`
+returns `{ tools, handle(req) }`; `handle` returns `null` when the path does not
+match. The shared Ajv registry validates every call before the required
+application-owned `invokeTool` boundary, and `tools/call` forwards
+`signal: sourceRequest.signal` on `AgentToolInvocation`. `toolAnnotations` is
+off by default (`McpToolAnnotationContext` → `McpToolAnnotations | undefined`);
+MCP clients may auto-retry or parallelize tools marked `idempotentHint` or
+`readOnlyHint`. Passing a lens manifest exposes it as MCP resource
+`hsx://manifest`. The HTTP boundary accepts exactly `2025-11-25`, `2025-06-18`,
+and `2025-03-26`; a missing `MCP-Protocol-Version` defaults to `2025-03-26`,
+while invalid or unsupported values return HTTP 400 before dispatch. Tools
+mutate real app state - never mount publicly without `authorize` or
+`bearerToken`. Connect with
+`Codex mcp add --transport http <name> http://localhost:8000/mcp`.
+
+## Key Patterns
+
+HSX offers two API styles. **Do not mix them** - choose one per project.
+
+### hsxComponent Style (Recommended)
+
+Co-locates route, handler, and render. The component itself is the route:
+
+```ts
+const TodoList = hsxComponent("/todos", {
+  methods: ["GET", "POST"],
+  handler(req) { return { todos: [...] }; },
+  render: ({ todos }) => <ul>...</ul>,
+});
+
+<form post={TodoList.bind()}>...</form>  // → hx-post="/todos"
+```
+
+### Low-Level API Style
+
+Manual `route()` definitions, separate handlers. For simple cases or learning:
+
+```ts
+const routes = { todos: route("/todos") };
+<form post={routes.todos.bind()}>...</form>; // → hx-post="/todos"
+```
+
+### Shared Patterns
+
+**Branded IDs** - Create with `id()`, use in `target`:
+
+```ts
+const ids = { list: id("todo-list") };  // Type: Id<"todo-list"> = "#todo-list"
+<button get={...} target={ids.list}>    // → hx-target="#todo-list"
+```
+
+**HSX attributes on elements:**
+
+- `get`, `post`, `put`, `patch`, `delete` → `hx-get`, etc.
+- `target`, `swap`, `trigger`, `vals`, `headers` → `hx-target`, etc.
+- `<a behavior="boost">` → `hx-boost="true"`
+
+**HTMX script injection** - Automatic when any HSX attribute is used; served
+from `/static/htmx.js` by `serveAssets(req)` from `@srdjan/hsx/assets`.
+
+## JSX Configuration
+
+Files using JSX rely on root `deno.json` compilerOptions (already configured):
+
+```json
+{
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "hsx"
+  }
+}
+```
+
+The workspace `imports` map resolves `hsx/jsx-runtime` to
+`packages/hsx/jsx-runtime.ts`.
+
+# AGENTS.md
+
+Behavioral guidelines to reduce common LLM coding mistakes. Merge with
+project-specific instructions as needed.
+
+**Tradeoff:** These guidelines bias toward caution over speed. For trivial
+tasks, use judgment.
+
+## 1. Think Before Coding
+
+**Don't assume. Don't hide confusion. Surface tradeoffs.**
+
+Before implementing:
+
+- State your assumptions explicitly. If uncertain, ask.
+- If multiple interpretations exist, present them - don't pick silently.
+- If a simpler approach exists, say so. Push back when warranted.
+- If something is unclear, stop. Name what's confusing. Ask.
+
+## 2. Simplicity First
+
+**Minimum code that solves the problem. Nothing speculative.**
+
+- No features beyond what was asked.
+- No abstractions for single-use code.
+- No "flexibility" or "configurability" that wasn't requested.
+- No error handling for impossible scenarios.
+- If you write 200 lines and it could be 50, rewrite it.
+
+Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes,
+simplify.
+
+## 3. Surgical Changes
+
+**Touch only what you must. Clean up only your own mess.**
+
+When editing existing code:
+
+- Don't "improve" adjacent code, comments, or formatting.
+- Don't refactor things that aren't broken.
+- Match existing style, even if you'd do it differently.
+- If you notice unrelated dead code, mention it - don't delete it.
+
+When your changes create orphans:
+
+- Remove imports/variables/functions that YOUR changes made unused.
+- Don't remove pre-existing dead code unless asked.
+
+The test: Every changed line should trace directly to the user's request.
+
+## 4. Goal-Driven Execution
+
+**Define success criteria. Loop until verified.**
+
+Transform tasks into verifiable goals:
+
+- "Add validation" → "Write tests for invalid inputs, then make them pass"
+- "Fix the bug" → "Write a test that reproduces it, then make it pass"
+- "Refactor X" → "Ensure tests pass before and after"
+
+For multi-step tasks, state a brief plan:
+
+```
+1. [Step] → verify: [check]
+2. [Step] → verify: [check]
+3. [Step] → verify: [check]
+```
+
+Strong success criteria let you loop independently. Weak criteria ("make it
+work") require constant clarification.
+
+---
+
+**These guidelines are working if:** fewer unnecessary changes in diffs, fewer
+rewrites due to overcomplication, and clarifying questions come before
+implementation rather than after mistakes.

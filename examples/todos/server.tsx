@@ -6,7 +6,7 @@
  * Components are defined in components.tsx.
  */
 import { hsxPage, serveComponents } from "@srdjan/hsx";
-import { serveAssets } from "@srdjan/hsx/assets";
+import { createAssetHandler } from "@srdjan/hsx/assets";
 import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
 import {
   TodoApp,
@@ -61,6 +61,8 @@ const Page = hsxPage(() => (
 
 const components = [TodoList, TodoToggle, TodoDelete, TodoClear];
 
+const serveAssets = createAssetHandler({ [HSX_STYLES_PATH]: hsxStyles });
+
 Deno.serve({ automaticCompression: true }, (req) => {
   const url = new URL(req.url);
   const { pathname } = url;
@@ -73,7 +75,7 @@ Deno.serve({ automaticCompression: true }, (req) => {
     return Page.render();
   }
 
-  return serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
+  return serveAssets(req) ??
     serveComponents(components, req) ??
     new Response("Not found", { status: 404 });
 });

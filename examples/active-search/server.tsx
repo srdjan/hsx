@@ -12,7 +12,7 @@
  */
 import { hsxComponent, hsxPage, serveComponents } from "@srdjan/hsx";
 import { id } from "@srdjan/hsx";
-import { serveAssets } from "@srdjan/hsx/assets";
+import { createAssetHandler } from "@srdjan/hsx/assets";
 import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
 
 // =============================================================================
@@ -195,6 +195,8 @@ const Page = hsxPage(() => (
 // Server
 // =============================================================================
 
+const serveAssets = createAssetHandler({ [HSX_STYLES_PATH]: hsxStyles });
+
 Deno.serve({ automaticCompression: true }, (req) => {
   const url = new URL(req.url);
   if (url.pathname === "/favicon.ico") {
@@ -203,7 +205,7 @@ Deno.serve({ automaticCompression: true }, (req) => {
   if (url.pathname === "/") return Page.render();
 
   const components = [Search];
-  return serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
+  return serveAssets(req) ??
     serveComponents(components, req) ??
     new Response("Not found", { status: 404 });
 });

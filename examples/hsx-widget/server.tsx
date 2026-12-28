@@ -8,7 +8,7 @@
  */
 
 import { hsxPage } from "@srdjan/hsx";
-import { serveAssets } from "@srdjan/hsx/assets";
+import { createAssetHandler } from "@srdjan/hsx/assets";
 import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
 import { widgetToHsxComponent } from "@srdjan/hsx-widgets/ssr";
 import { greetingWidget } from "../../packages/hsx-widgets/examples/greeting-widget.tsx";
@@ -67,6 +67,8 @@ const Page = hsxPage(() => (
 // Server
 // =============================================================================
 
+const serveAssets = createAssetHandler({ [HSX_STYLES_PATH]: hsxStyles });
+
 Deno.serve({ automaticCompression: true }, (req) => {
   const url = new URL(req.url);
   const { pathname } = url;
@@ -88,6 +90,6 @@ Deno.serve({ automaticCompression: true }, (req) => {
     return StatusRoute.handle(req).then(asPage);
   }
 
-  return serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
+  return serveAssets(req) ??
     new Response("Not found", { status: 404 });
 });

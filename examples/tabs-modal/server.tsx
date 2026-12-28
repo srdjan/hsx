@@ -1,6 +1,6 @@
 // @light-fp adapter -- example app
 import { hsxComponent, hsxPage, serveComponents } from "@srdjan/hsx";
-import { serveAssets } from "@srdjan/hsx/assets";
+import { createAssetHandler } from "@srdjan/hsx/assets";
 import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
 import { ids } from "./ids.ts";
 
@@ -242,6 +242,8 @@ const Page = hsxPage(() => (
 
 // Server
 
+const serveAssets = createAssetHandler({ [HSX_STYLES_PATH]: hsxStyles });
+
 Deno.serve({ automaticCompression: true }, (req) => {
   const url = new URL(req.url);
   const { pathname } = url;
@@ -257,7 +259,7 @@ Deno.serve({ automaticCompression: true }, (req) => {
     ModalConfirm,
   ];
 
-  return serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
+  return serveAssets(req) ??
     serveComponents(components, req) ??
     new Response("Not found", { status: 404 });
 });

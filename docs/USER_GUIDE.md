@@ -1471,8 +1471,9 @@ stay invisible to agents.
 each item, so read it with `form.getAll("tags")`. An object becomes one JSON
 string.
 
-Tool names derive from the method and path (`POST /todos` becomes `post_todos`);
-set `agentName` to override.
+Tool names derive from the method and path (`POST /todos` becomes `post_todos`).
+Set `agentName` to override. For components that declare both opt-in fields, HSX
+validates the name when `.agent` is read, including during tool registration.
 
 ### Run the agent
 
