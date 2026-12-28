@@ -299,6 +299,64 @@ Deno.test("handle() returns typed HTTP errors from handlers", async () => {
   assertEquals(await res.text(), "Bad Request");
 });
 
+Deno.test("the status callback and view use the same handler result", async () => {
+  const component = hsxComponent("/article/:revision", {
+    handler: (_req, { revision }) =>
+      Promise.resolve({ saved: revision === "2" }),
+    status: (props) => props.saved ? 200 : 409,
+    render: ({ saved }) => jsx("p", { children: saved ? "Saved" : "Conflict" }),
+  });
+
+  const saved = await component.handle(
+    new Request("http://localhost/article/2"),
+  );
+  assertEquals(saved.status, 200);
+  assertEquals(await saved.text(), "<p>Saved</p>");
+
+  const stale = await component.handle(
+    new Request("http://localhost/article/1"),
+  );
+  assertEquals(stale.status, 409);
+  assertEquals(await stale.text(), "<p>Conflict</p>");
+});
+
+Deno.test("a status callback before a parameterless handler infers null-body codes", async () => {
+  for (const code of [204, 205, 304]) {
+    const component = hsxComponent("/result", {
+      status: (props) => props.code,
+      handler: () => ({ code }),
+      render: () => "Discard this text",
+    });
+    const response = await component.handle(
+      new Request("http://localhost/result"),
+    );
+    assertEquals(response.status, code);
+    assertEquals(response.body, null);
+  }
+});
+
+Deno.test("an error in the status callback gives a generic 500", async () => {
+  const failure = new Error("Private status error");
+  const reported: unknown[] = [];
+  const component = hsxComponent("/failure", {
+    handler: () => ({}),
+    status: () => {
+      throw failure;
+    },
+    render: () => "Saved",
+    reportError: (cause) => {
+      reported.push(cause);
+    },
+  });
+
+  const response = await component.handle(
+    new Request("http://localhost/failure"),
+  );
+  assertEquals(response.status, 500);
+  assertEquals(await response.text(), "Internal Server Error");
+  assertEquals(reported, [failure]);
+});
+
 Deno.test("a component with status 204 answers 204 with no body", async () => {
   const component = hsxComponent("/done", {
     status: 204,

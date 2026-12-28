@@ -443,12 +443,23 @@ A component has four uses:
   does not call the handler.
 
 The handler receives the path parameters as its second argument. The options
-`status` and `headers` set the response.
+`status` and `headers` set the response. `status` is a number, or a function of
+the handler result. If TypeScript infers the handler parameters, put `handler`
+before `status`:
 
-An unexpected error in the handler or the render function gives a generic `500`
-response, and HSX logs the cause with `console.error`. To send the cause to your
-own log, set the option `reportError`. For an intended failure, throw
-`HsxHttpError`, which HSX does not log:
+```tsx
+const Save = hsxComponent("/article", {
+  methods: ["POST"],
+  handler: (req) => saveArticle(req),
+  status: (props) => props.saved ? 200 : 409,
+  render: ({ saved }) => <p>{saved ? "Saved" : "Resolve the conflict"}</p>,
+});
+```
+
+An unexpected error in the handler, the status function, or the render function
+gives a generic `500` response, and HSX logs the cause with `console.error`. To
+send the cause to your own log, set the option `reportError`. For an intended
+failure, throw `HsxHttpError`, which HSX does not log:
 
 ```ts
 import { HsxHttpError } from "@srdjan/hsx";

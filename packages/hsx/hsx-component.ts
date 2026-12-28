@@ -177,10 +177,11 @@ export interface HsxComponentOptions<Params, Props> {
   render: (props: Props) => Renderable;
 
   /**
-   * HTTP status code for the response.
+   * HTTP status code for the response, or a function of the handler result.
+   * If TypeScript infers the handler parameters, put `handler` before `status`.
    * @default 200
    */
-  status?: number;
+  status?: number | ((props: Props) => number);
 
   /**
    * Additional headers for the response.
@@ -391,7 +392,10 @@ export function hsxComponent<
       // Render with the component
       const rendered = renderFn(props);
 
-      return renderResponse(rendered, { status, headers });
+      return renderResponse(rendered, {
+        status: typeof status === "function" ? status(props) : status,
+        headers,
+      });
     } catch (error) {
       if (error instanceof HsxHttpError) {
         if (reportError) reportFailure(reportError, error.cause ?? error);
