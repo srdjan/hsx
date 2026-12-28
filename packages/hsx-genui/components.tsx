@@ -471,6 +471,7 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
 
   const send = hsxComponent(`${basePath}/send`, {
     methods: ["POST"],
+    allowedOrigins: options.allowedOrigins,
     reportError: options.reportError,
     async handler(request) {
       if (

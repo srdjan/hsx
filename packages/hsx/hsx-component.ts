@@ -187,6 +187,13 @@ export interface HsxComponentOptions<Params, Props> {
   headers?: HeadersInit;
 
   /**
+   * Other origins that may send POST, PUT, PATCH, and DELETE requests, such as
+   * "https://admin.example.com". By default, a browser gets a 403 when it sends
+   * one of these requests from another origin.
+   */
+  allowedOrigins?: ReadonlyArray<string>;
+
+  /**
    * Private sink for the cause of a failure. The default logs an unexpected
    * failure with `console.error`, and does not log an `HsxHttpError`.
    */
@@ -275,6 +282,20 @@ const methodNotAllowed = (methods: readonly HttpMethod[]): Response =>
     },
   });
 
+/**
+ * A browser states the relation in Sec-Fetch-Site, which stays correct behind a
+ * TLS proxy. Older browsers and plain-HTTP hosts send only Origin. A client that
+ * sends neither header is not a browser.
+ */
+const isFromOtherOrigin = (req: Request): boolean => {
+  const site = req.headers.get("sec-fetch-site");
+  if (site !== null) return site !== "same-origin" && site !== "none";
+  const origin = req.headers.get("origin");
+  if (origin === null) return false;
+  return !URL.canParse(origin) ||
+    new URL(origin).host !== new URL(req.url).host;
+};
+
 // =============================================================================
 // hsxComponent Factory
 // =============================================================================
@@ -329,6 +350,7 @@ export function hsxComponent<
     agentName,
     emits,
     consumes,
+    allowedOrigins = [],
     reportError,
   } = options;
   const methods: readonly HttpMethod[] = Object.freeze([
@@ -349,6 +371,17 @@ export function hsxComponent<
 
       if (params === null) {
         return new Response("Not Found", { status: 404 });
+      }
+
+      if (
+        !READ_METHODS.has(req.method as HttpMethod) &&
+        isFromOtherOrigin(req) &&
+        !allowedOrigins.includes(req.headers.get("origin") ?? "")
+      ) {
+        throw new HsxHttpError(
+          403,
+          "Origin is not allowed. Check the allowedOrigins option.",
+        );
       }
 
       // Call handler to get props

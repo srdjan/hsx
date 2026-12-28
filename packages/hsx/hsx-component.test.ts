@@ -662,3 +662,58 @@ Deno.test("serveComponents() names each method of the path in a 405", async () =
   assertEquals(res?.status, 405);
   assertEquals(res?.headers.get("allow"), "GET, POST");
 });
+
+// =============================================================================
+// Cross-origin Requests
+// =============================================================================
+
+Deno.test("handle() refuses a change from another origin", async () => {
+  const partner = "https://partner.example";
+  const evil = "https://evil.example";
+  const status = async (
+    method: "GET" | "POST" | "DELETE",
+    headers: Record<string, string>,
+  ): Promise<number> => {
+    const component = hsxComponent("/items", {
+      methods: ["GET", "POST", "DELETE"],
+      allowedOrigins: [partner],
+      handler: () => ({}),
+      render: () => "done",
+    });
+    const response = await component.handle(
+      new Request("http://app.example/items", { method, headers }),
+    );
+    await response.text();
+    return response.status;
+  };
+
+  for (const method of ["POST", "DELETE"] as const) {
+    const refused: Record<string, string>[] = [
+      { origin: evil, "sec-fetch-site": "cross-site" },
+      { origin: "http://other.app.example", "sec-fetch-site": "same-site" },
+      { "sec-fetch-site": "cross-site" },
+      { origin: evil },
+      { origin: "null" },
+    ];
+    for (const headers of refused) {
+      assertEquals(await status(method, headers), 403, JSON.stringify(headers));
+    }
+    const accepted: Record<string, string>[] = [
+      // Not a browser.
+      {},
+      { origin: "http://app.example" },
+      // A TLS proxy changes the scheme that the application sees.
+      { origin: "https://app.example", "sec-fetch-site": "same-origin" },
+      // A referrer policy can hide the origin of a page of the same site.
+      { origin: "null", "sec-fetch-site": "same-origin" },
+      { origin: partner, "sec-fetch-site": "cross-site" },
+    ];
+    for (const headers of accepted) {
+      assertEquals(await status(method, headers), 200, JSON.stringify(headers));
+    }
+  }
+  assertEquals(
+    await status("GET", { origin: evil, "sec-fetch-site": "cross-site" }),
+    200,
+  );
+});
