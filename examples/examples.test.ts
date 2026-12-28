@@ -883,6 +883,131 @@ Deno.test("gallery: a change in one window arrives in the other", () =>
   }, GALLERY));
 
 // =============================================================================
+// Navigation with live regions
+// =============================================================================
+
+const ONE_STREAM = "Open streams on the server: 1";
+
+/** Records if the browser took the page from its back/forward cache. */
+const recordCache = async (page: Page): Promise<void> => {
+  await page.addInitScript(() =>
+    addEventListener("pageshow", ({ persisted }) => {
+      document.documentElement.dataset.testCached = String(persisted);
+    })
+  );
+};
+
+Deno.test("parts-catalog: Back shows the list as it was, with the present stock", () =>
+  withServer("parts-catalog", (url) =>
+    withChrome(
+      async (page) => {
+        await recordCache(page);
+        await page.goto(url);
+        const filter = page.getByLabel("Filter");
+        await filter.fill("bolt");
+        await filter.press("Enter");
+        const rows = page.getByRole("listitem");
+        await expect(rows).toHaveCount(30);
+        await page.getByRole("link", { name: "Load more" }).click();
+        await expect(rows).toHaveCount(60);
+        await page.getByRole("link", { name: "Load more" }).press("Enter");
+        await expect(rows).toHaveCount(90);
+        await expect(page.getByRole("link", { name: "Load more" }))
+          .toBeFocused();
+
+        await filter.fill("bolt m8");
+        const row = rows.nth(79);
+        const stock = parseInt(await row.locator(".badge").innerText());
+        const name = await row.getByRole("link").innerText();
+        await row.getByRole("link").focus();
+        const position = await page.evaluate(() => scrollY);
+        await page.keyboard.press("Enter");
+
+        await expect(page.getByRole("heading", { name })).toBeVisible();
+        await page.getByRole("button", { name: "Take one" }).click();
+        await expect(page.getByText(`${stock - 1} in stock`)).toBeVisible();
+        await expect(page.getByRole("button", { name: "Take one" }))
+          .toBeFocused();
+
+        // A page from the back/forward cache has no load event.
+        await page.goBack({ waitUntil: "commit" });
+        await expect(row).toContainText(`${stock - 1} in stock`);
+        await expect(page.locator("html")).toHaveAttribute(
+          "data-test-cached",
+          "true",
+        );
+        await expect(rows).toHaveCount(90);
+        await expect(filter).toHaveValue("bolt m8");
+        await expect(row.getByRole("link")).toBeFocused();
+        assertEquals(await page.evaluate(() => scrollY), position);
+        await expect(page.getByRole("status")).toHaveText(ONE_STREAM);
+      },
+      undefined,
+      true,
+      true,
+    )));
+
+Deno.test("parts-catalog: ten part pages in turn load, and only the visible page has a stream", () =>
+  withServer("parts-catalog", (url) =>
+    withChrome(
+      async (page) => {
+        await recordCache(page);
+        await page.goto(`${url}/parts/1`);
+        for (const number of Array.from({ length: 10 }, (_, at) => at + 1)) {
+          await expect(page.getByRole("heading", { level: 1 })).toContainText(
+            `P-${String(number).padStart(3, "0")}`,
+          );
+          await expect(page.getByRole("status")).toHaveText(ONE_STREAM);
+          if (number < 10) {
+            await page.getByRole("link", { name: "Next part" }).click();
+          }
+        }
+        // A page from the back/forward cache has no load event.
+        await page.goBack({ waitUntil: "commit" });
+        await expect(page.getByRole("heading", { level: 1 })).toContainText(
+          "P-009",
+        );
+        await expect(page.locator("html")).toHaveAttribute(
+          "data-test-cached",
+          "true",
+        );
+        await expect(page.getByRole("status")).toHaveText(ONE_STREAM);
+      },
+      undefined,
+      true,
+      true,
+    )));
+
+Deno.test("parts-catalog: the list, the filter, and the pages work without JavaScript", () =>
+  withServer("parts-catalog", (url) =>
+    withChrome(
+      async (page) => {
+        await page.goto(url);
+        await page.getByLabel("Filter").fill("washer m16");
+        await page.getByLabel("Filter").press("Enter");
+        const rows = page.getByRole("listitem");
+        await expect(rows).toHaveCount(15);
+        await page.getByLabel("Filter").fill("nut");
+        await page.getByLabel("Filter").press("Enter");
+        await expect(rows).toHaveCount(30);
+        await page.getByRole("link", { name: "Load more" }).click();
+        await expect(rows).toHaveCount(60);
+        await expect(page.getByLabel("Filter")).toHaveValue("nut");
+
+        await rows.first().getByRole("link").click();
+        await expect(page.getByText("19 in stock")).toBeVisible();
+        await page.getByRole("button", { name: "Take one" }).click();
+        await expect(page.getByText("18 in stock")).toBeVisible();
+        await page.getByRole("link", { name: "Next part" }).click();
+        await expect(page.getByRole("heading", { level: 1 })).toContainText(
+          "P-003",
+        );
+      },
+      undefined,
+      false,
+    )));
+
+// =============================================================================
 // Pages, forms, streams, and tools
 // =============================================================================
 

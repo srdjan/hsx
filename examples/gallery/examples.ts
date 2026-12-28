@@ -21,6 +21,7 @@ import * as liveRegion from "../live-region/server.tsx";
 import * as lowLevelApi from "../low-level-api/server.tsx";
 import * as mcpTodos from "../mcp-todos/server.tsx";
 import * as pageStream from "../page-stream/server.tsx";
+import * as partsCatalog from "../parts-catalog/server.tsx";
 import * as polling from "../polling/server.tsx";
 import * as releaseMatrix from "../release-matrix/server.tsx";
 import * as statusWall from "../status-wall/server.tsx";
@@ -69,6 +70,7 @@ export const groups: Readonly<
     "votes": { title: "Votes", windows: 2, ...votes },
     "board": { title: "Shared board", windows: 2, ...board },
     "status-wall": { title: "Status wall", ...statusWall },
+    "parts-catalog": { title: "Parts catalog", ...partsCatalog },
     "page-stream": { title: "Page stream", ...pageStream },
     "build-log": { title: "Build log", ...buildLog },
     "polling": { title: "Polling", ...polling },

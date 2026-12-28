@@ -29,6 +29,7 @@ your browser does not find that address, run one example alone with
 | `votes`           | Live results that all windows with one question share         |
 | `board`           | A board for two people: typed text stays, and saves conflict  |
 | `status-wall`     | A live list that returns after an outage and a lost session   |
+| `parts-catalog`   | Live stock on many pages: one stream, and Back keeps the list |
 | `build-log`       | A log that arrives line by line, and then ends                |
 | `page-stream`     | A page that shows at once, and gets its slow parts later      |
 | `tabs-modal`      | Tabs and a modal dialog from server fragments                 |

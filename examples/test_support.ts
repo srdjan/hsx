@@ -66,11 +66,16 @@ export async function withChrome(
   body: (page: Page) => Promise<void>,
   expected?: ExpectedError,
   javaScriptEnabled = true,
+  /** Playwright turns the back/forward cache off. A visitor has it. */
+  backForwardCache = false,
 ): Promise<void> {
   const isExpected = (url: string, status: string): boolean =>
     expected !== undefined && url.endsWith(expected.path) &&
     status.includes(String(expected.status));
-  const browser = await chromium.launch({ channel: "chrome" });
+  const browser = await chromium.launch({
+    channel: "chrome",
+    ignoreDefaultArgs: backForwardCache ? ["--disable-back-forward-cache"] : [],
+  });
   try {
     const page = await browser.newPage({ javaScriptEnabled });
     const problems: string[] = [];
