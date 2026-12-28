@@ -184,6 +184,15 @@ const HTML_ATTRIBUTE_NAMES: ReadonlyMap<string, string> = new Map([
   ["acceptCharset", "accept-charset"],
 ]);
 
+/** Attributes that name one element by its bare ID, without the `#`. */
+const ID_REFERENCES: readonly string[] = [
+  "commandfor",
+  "popovertarget",
+  "for",
+  "form",
+  "list",
+];
+
 function propsToAttrs(props: Props): string {
   let result = "";
   for (const key of Object.keys(props)) {
@@ -217,7 +226,13 @@ function propsToAttrs(props: Props): string {
     }
 
     if (typeof value === "string" || typeof value === "number") {
-      result += ` ${attrName}="${escapeHtml(String(value))}"`;
+      const text = String(value);
+      // A branded Id starts with "#", because HTMX needs a selector.
+      const bare = text.startsWith("#") &&
+          ID_REFERENCES.includes(attrName.toLowerCase())
+        ? text.slice(1)
+        : text;
+      result += ` ${attrName}="${escapeHtml(bare)}"`;
       continue;
     }
 

@@ -4,7 +4,7 @@
  */
 import { assertEquals } from "@std/assert";
 import { expect } from "playwright/test";
-import { hsxComponent, render, type Renderable } from "@srdjan/hsx";
+import { hsxComponent, id, render, type Renderable } from "@srdjan/hsx";
 import { jsx } from "hsx/jsx-runtime";
 import { withPage } from "./test_support.ts";
 
@@ -120,6 +120,36 @@ Deno.test("without HTMX, a button in a form sends its own request", async () => 
     },
   );
   assertEquals(requests, ["POST /archive title=t"]);
+});
+
+Deno.test("a branded id names the element that a button or label operates", () => {
+  const dialog = id("box");
+  const hint = id("hint");
+  const field = id("field");
+  return withPage(
+    () =>
+      render(
+        <body>
+          <button type="button" command="show-modal" commandfor={dialog}>
+            Open
+          </button>
+          <button type="button" popovertarget={hint}>Hint</button>
+          <label for={field}>Name</label>
+          <input id="field" />
+          <p id="hint" popover>Help</p>
+          <dialog id="box">Dialog</dialog>
+        </body>,
+        { doctype: true },
+      ),
+    async (page) => {
+      await page.getByText("Hint").click();
+      await expect(page.getByText("Help")).toBeVisible();
+      await page.getByText("Name").click();
+      await expect(page.locator("#field")).toBeFocused();
+      await page.getByText("Open").click();
+      await expect(page.getByText("Dialog")).toBeVisible();
+    },
+  );
 });
 
 Deno.test("a form on another site cannot change the application", async () => {
