@@ -17,6 +17,7 @@ import * as hsxPage from "../hsx-page/server.tsx";
 import * as hsxWidget from "../hsx-widget/server.tsx";
 import * as importDesk from "../import-desk/server.tsx";
 import * as inlineEdit from "../inline-edit/server.tsx";
+import * as invoiceDesk from "../invoice-desk/server.tsx";
 import * as lazyLoading from "../lazy-loading/server.tsx";
 import * as lens from "../lens/server.tsx";
 import * as liveRegion from "../live-region/server.tsx";
@@ -61,6 +62,7 @@ export const groups: Readonly<
   "Forms and lists": {
     "form-validation": { title: "Form validation", ...formValidation },
     "badge-press": { title: "Badge press", ...badgePress },
+    "invoice-desk": { title: "Invoice desk", ...invoiceDesk },
     "box-office": { title: "Box office", ...boxOffice },
     "payout-desk": { title: "Payout desk", ...payoutDesk },
     "inline-edit": { title: "Inline edit", ...inlineEdit },

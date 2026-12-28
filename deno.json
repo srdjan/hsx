@@ -75,6 +75,7 @@
     "example:tabs-modal": "deno run --allow-net examples/tabs-modal/server.tsx",
     "example:form-validation": "deno run --allow-net examples/form-validation/server.tsx",
     "example:badge-press": "deno run --allow-net examples/badge-press/server.tsx",
+    "example:invoice-desk": "deno run --allow-net examples/invoice-desk/server.tsx",
     "example:box-office": "deno run --allow-net examples/box-office/server.tsx",
     "example:payout-desk": "deno run --allow-net examples/payout-desk/server.tsx",
     "example:polling": "deno run --allow-net examples/polling/server.tsx",

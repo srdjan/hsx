@@ -23,6 +23,7 @@ your browser does not find that address, run one example alone with
 | `lazy-loading`    | Content that loads after the page, or when it becomes visible |
 | `form-validation` | Validation of one field and of a full form on the server      |
 | `badge-press`     | Fix a roster and prepare badges with or without JavaScript    |
+| `invoice-desk`    | Add and remove invoice lines and correct a quantity           |
 | `box-office`      | Check which seats a form books with and without JavaScript    |
 | `payout-desk`     | A payment form that applies one time across lost answers      |
 | `polling`         | A dashboard that updates at an interval                       |

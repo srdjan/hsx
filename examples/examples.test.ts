@@ -266,6 +266,68 @@ Deno.test("badge-press: without JavaScript, correct the roster and reload one jo
       false,
     )));
 
+async function sendInvoice(page: Page, url: string, width: number) {
+  await page.setViewportSize({ width, height: 800 });
+  await page.goto(url);
+  const customer = page.getByLabel("Customer");
+  const add = page.getByRole("button", { name: "Add a line" });
+  const first = page.getByRole("group", { name: "Line 1" });
+  const middle = page.getByRole("group", { name: "Line 2" });
+  const last = page.getByRole("group", { name: "Line 3" });
+  await add.press("Enter");
+  await expect(middle.getByLabel("Description")).toBeFocused();
+  await customer.fill("Mira");
+  await first.getByLabel("Description").fill("  Design  ");
+  await first.getByLabel("Quantity").fill("2");
+  await first.getByLabel("Price").fill("150");
+  await add.click();
+  await expect(last.getByLabel("Description")).toBeFocused();
+  await last.getByLabel("Description").fill("Print");
+  await last.getByLabel("Quantity").fill(" 2x ");
+  await last.getByLabel("Price").fill("75");
+  await middle.getByRole("button", { name: "Remove" }).click();
+  await expect(last).toHaveCount(0);
+  await expect(middle.getByLabel("Description")).toBeFocused();
+  const quantity = middle.getByLabel("Quantity");
+  const rejected = page.waitForResponse(`${url}/invoices`);
+  await quantity.press("Enter");
+  assertEquals((await rejected).status(), 422);
+  await expect(page.getByRole("alert")).toHaveText("Check the marked fields.");
+  await expect(quantity).toBeFocused();
+  await expect(quantity).toHaveAccessibleDescription("Enter 1 to 9999.");
+  await expect(quantity).toHaveValue(" 2x ");
+  await expect(customer).toHaveValue("Mira");
+  await expect(first.getByLabel("Description")).toHaveValue("  Design  ");
+  await expect(first.getByLabel("Quantity")).toHaveValue("2");
+  await expect(first.getByLabel("Price")).toHaveValue("150");
+  await expect(middle.getByLabel("Description")).toHaveValue("Print");
+  await expect(middle.getByLabel("Price")).toHaveValue("75");
+  assertEquals(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+    width,
+  );
+  await quantity.fill("3");
+  await page.getByRole("button", { name: "Send invoice" }).click();
+  await expect(page.getByText("Mira · 2 lines · $525.00")).toBeVisible();
+  await expect(page.getByRole("status")).toHaveText("Invoice sent.");
+  await expect(customer).toBeFocused();
+}
+
+const invalidInvoice = { path: "/invoices", status: 422 };
+
+Deno.test("invoice-desk: correct a line after removing its neighbor", () =>
+  withServer(
+    "invoice-desk",
+    (url) => withChrome((page) => sendInvoice(page, url, 375), invalidInvoice),
+  ));
+
+Deno.test("invoice-desk: without JavaScript, correct the same line and send", () =>
+  withServer(
+    "invoice-desk",
+    (url) =>
+      withChrome((page) => sendInvoice(page, url, 1280), invalidInvoice, false),
+  ));
+
 Deno.test("box-office: book in both modes and detect an old address without changing seats", () =>
   withServer("box-office", async (url) => {
     await withChrome(async (page) => {
