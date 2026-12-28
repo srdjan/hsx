@@ -136,6 +136,10 @@ that the person saw: other data gives a 409 with the new preview. `hsx-agent`
 and `hsx-mcp` remove the approval from each text for a model (`removeApprovals`)
 and refuse it as an argument.
 
+**Repeated forms:** `once()` gives a form a hidden key, and `run()` applies the
+form one time. The client bus sends only a form with this key again after a lost
+answer (`data-hsx-save`, events `saveLost` and `saveBack`).
+
 **Safety:** `script`/`style` children are not HTML-escaped, but `</script` (and
 `<!--` as `\u003c!--`) inside `<script>` and `</style` inside `<style>` are
 escaped to prevent closing-tag breakout. `unsafeHtml()` emits pre-sanitized HTML

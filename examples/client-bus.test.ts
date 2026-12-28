@@ -10,10 +10,13 @@ import {
   createSSEResponse,
   encodeSSEFrame,
   id,
+  once,
   type Renderable,
   renderHtml,
   renderSSE,
   route,
+  saveBack,
+  saveLost,
   SSE_CLOSE_EVENT,
 } from "@srdjan/hsx";
 import { serveAssets } from "@srdjan/hsx/assets";
@@ -882,4 +885,176 @@ Deno.test("client bus: a full document becomes a short message in a live region"
     },
     { path: "/wall", status: 404 },
   );
+});
+
+// =============================================================================
+// A form with a once() key goes out again
+// =============================================================================
+
+/** A page with a form. Each request takes the next answer. */
+const savePage = (
+  answers: readonly ((request: Request) => Response | Promise<Response>)[],
+  field: Readonly<Record<string, string>> = once().field(),
+) => {
+  const requests: Record<string, string>[] = [];
+  const page = "<!DOCTYPE html>" + renderHtml(
+    jsx("html", {
+      children: [
+        jsx("head", {
+          children: [
+            jsx("title", { children: "Save" }),
+            // One try takes at most this time.
+            jsx("meta", {
+              name: "htmx-config",
+              content: '{"defaultTimeout":500}',
+            }),
+          ],
+        }),
+        jsx("body", {
+          children: [
+            jsx("form", {
+              id: "save",
+              post: "/save",
+              target: "#answer",
+              children: [
+                jsx("input", field),
+                jsx("input", { name: "amount", "aria-label": "Amount" }),
+                jsx("button", { type: "submit", children: "Save" }),
+              ],
+            }),
+            jsx("p", {
+              id: "events",
+              on: saveLost,
+              act: "set-attr title=$detail.target; set-text lost",
+            }),
+            jsx("template", {
+              on: saveBack,
+              act: "set-text back on #events",
+            }),
+            jsx("p", { id: "answer" }),
+          ],
+        }),
+      ],
+    }),
+  );
+  const respond = async (request: Request): Promise<Response> => {
+    if (new URL(request.url).pathname !== "/save") {
+      return new Response(page, { headers: { "content-type": "text/html" } });
+    }
+    requests.push(
+      Object.fromEntries(new URLSearchParams(await request.text())),
+    );
+    return answers[requests.length - 1](request);
+  };
+  return { requests, respond };
+};
+
+const saved = (): Response =>
+  new Response("Saved", { headers: { "content-type": "text/html" } });
+const unavailable = (retryAfter: string) => (): Response =>
+  new Response("No service", {
+    status: 503,
+    headers: { "retry-after": retryAfter },
+  });
+
+Deno.test("client bus: a form with a once() key goes out again until an answer arrives", () => {
+  const { requests, respond } = savePage([
+    // No answer before the browser gives up.
+    ({ signal }) =>
+      new Promise<Response>((resolve) =>
+        signal.addEventListener("abort", () => resolve(saved()))
+      ),
+    unavailable("30"),
+    // The connection stops after the headers.
+    () =>
+      new Response(
+        new ReadableStream({
+          start: (body) => {
+            body.enqueue(new TextEncoder().encode("Sav"));
+            setTimeout(() => body.error(new Error("stop")), 50);
+          },
+        }),
+      ),
+    saved,
+    saved,
+  ]);
+  return withPage(respond, async (page) => {
+    const form = page.locator("#save");
+    const events = page.locator("#events");
+    const answer = page.locator("#answer");
+    /** The network returns, so the browser does not wait longer. */
+    const online = (count: number) =>
+      expect.poll(async () => {
+        await page.evaluate(() =>
+          globalThis.dispatchEvent(new Event("online"))
+        );
+        return requests.length;
+      }).toBeGreaterThanOrEqual(count);
+
+    await page.getByLabel("Amount").fill("5");
+    await page.getByRole("button").click();
+    await expect(events).toHaveText("lost");
+    await expect(events).toHaveAttribute("title", "save");
+    await expect(form).toHaveAttribute("data-hsx-save", "lost");
+    await expect(form).toHaveAttribute("aria-busy", "true");
+    await online(4);
+    await expect(answer).toHaveText("Saved");
+    await expect(events).toHaveText("back");
+    await expect(form).not.toHaveAttribute("data-hsx-save");
+    await expect(form).not.toHaveAttribute("aria-busy");
+    assertEquals(requests, Array(4).fill(requests[0]));
+    assertEquals(requests[0].amount, "5");
+
+    // A second equal save on purpose is a new one.
+    await page.getByRole("button").click();
+    await expect.poll(() => requests.length).toBe(5);
+    assert(requests[4]["hsx-once"].length > 20);
+    assert(requests[4]["hsx-once"] !== requests[0]["hsx-once"]);
+  }, [
+    { path: "/save", status: 503 },
+    { path: "/save", status: "net::" },
+  ]);
+});
+
+Deno.test("client bus: a change of the form stops the repeats and keeps the key", () => {
+  const { requests, respond } = savePage([unavailable("30"), saved]);
+  return withPage(respond, async (page) => {
+    const events = page.locator("#events");
+    await page.getByLabel("Amount").fill("5");
+    await page.getByRole("button").click();
+    await expect(events).toHaveText("lost");
+
+    await page.getByLabel("Amount").fill("6");
+    await expect(events).toHaveText("back");
+    await expect(page.locator("#save")).not.toHaveAttribute("aria-busy");
+    await page.getByRole("button").click();
+    await expect(page.locator("#answer")).toHaveText("Saved");
+    assertEquals(requests.map(({ amount }) => amount), ["5", "6"]);
+    assertEquals(requests[1]["hsx-once"], requests[0]["hsx-once"]);
+  }, { path: "/save", status: 503 });
+});
+
+Deno.test("client bus: a 500, or a form without a key, does not go out again", async () => {
+  const fault = () => new Response("Fault", { status: 500 });
+  for (
+    const [first, status, field] of [
+      [fault, 500, once().field()],
+      [unavailable("1"), 503, { type: "hidden", name: "other", value: "1" }],
+    ] as const
+  ) {
+    const { requests, respond } = savePage([first, saved], field);
+    await withPage(respond, async (page) => {
+      const answered = page.waitForResponse((r) => r.status() === status);
+      await page.getByRole("button").click();
+      await (await answered).finished();
+      await expect(page.locator("#save")).not.toHaveClass(/htmx-request/);
+      await expect(page.locator("#save")).not.toHaveAttribute("data-hsx-save");
+      assertEquals(requests.length, 1);
+
+      // The same key: the effect can have come before the fault.
+      await page.getByRole("button").click();
+      await expect(page.locator("#answer")).toHaveText("Saved");
+      assertEquals(requests, Array(2).fill(requests[0]));
+    }, { path: "/save", status });
+  }
 });

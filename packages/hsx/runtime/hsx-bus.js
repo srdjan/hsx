@@ -11,6 +11,7 @@
  *             open an EventSource and swap each frame in. HTMX 4 dropped SSE
  *             from core, so this runtime owns it. With swap="innerMorph", a
  *             frame changes the present nodes with the morph of HTMX.
+ *   once()    a form with this key goes out again until an answer arrives.
  *
  * Verbs: toggle-class|add-class|remove-class <cls>, set-attr n=v, remove-attr n,
  * set-text <text>, show, hide, remove, clone-template #id into <sel> [as append|prepend].
@@ -512,6 +513,9 @@
     // the mark can repeat an effect, and never gets a second request.
 
     const MAX_WAIT_S = 30;
+    const waitMs = (tries, retryAfter) =>
+      Math.min(retryAfter > 0 ? retryAfter : 2 ** tries, MAX_WAIT_S) * 1000 *
+      (1 + Math.random() / 4);
     const STREAM_ALERT =
       '<p role="alert">Stream unavailable. Refresh to recover.</p>';
     const waiting = new Set(); // feeds between a failed stream and the next one
@@ -576,10 +580,9 @@
     // replaces the doubling wait. The random part spreads the clients.
     const lose = (feed, retryAfter) => {
       for (const el of feed.panels) setLive(el, "lost");
-      const seconds = retryAfter > 0 ? retryAfter : 2 ** feed.tries++;
       feed.timer = setTimeout(
         () => ask(feed),
-        Math.min(seconds, MAX_WAIT_S) * 1000 * (1 + Math.random() / 4),
+        waitMs(feed.tries++, retryAfter),
       );
     };
 
@@ -643,6 +646,104 @@
     };
 
     globalThis.addEventListener("online", () => waiting.forEach(ask));
+
+    // ---- Repeat of a form with a once() key ------------------------------
+    // The server applies such a form one time, so the bus can send it again
+    // until an answer arrives. The repeats stay inside the fetch of one HTMX
+    // request. Thus the indicator, a disabled button, and hx-sync stay correct.
+
+    const ONCE = "hsx-once";
+    const SAVE = "data-hsx-save";
+    // Not 500: it is a fault in the code, and a repeat gives it again.
+    const NO_ANSWER = new Set([408, 429, 502, 503, 504]);
+
+    const setSave = (form, isLost) => {
+      if (isLost === form.hasAttribute(SAVE)) return;
+      if (isLost) {
+        form.setAttribute(SAVE, "lost");
+        form.setAttribute("aria-busy", "true");
+      } else {
+        form.removeAttribute(SAVE);
+        form.removeAttribute("aria-busy");
+      }
+      const name = isLost ? "lost" : "back";
+      log("save", name, form.id);
+      root.dispatchEvent(
+        new CustomEvent("hsx:save-" + name, {
+          detail: { target: form.id },
+          bubbles: true,
+        }),
+      );
+    };
+
+    /** Ends after the time, with the network, or with an abort. */
+    const pause = (ms, signal) =>
+      new Promise((resolve) => {
+        const end = () => {
+          clearTimeout(timer);
+          globalThis.removeEventListener("online", end);
+          signal.removeEventListener("abort", end);
+          resolve();
+        };
+        const timer = setTimeout(end, ms);
+        globalThis.addEventListener("online", end);
+        signal.addEventListener("abort", end);
+      });
+
+    document.addEventListener("htmx:before:request", ({ detail: { ctx } }) => {
+      const { form, body, signal } = ctx.request ?? {};
+      // An extension can replace the form data with a string.
+      const key = body?.get?.(ONCE);
+      if (!form || !key) return;
+      // HTMX limits the time of the request. Here, each try has this limit.
+      clearTimeout(ctx.requestTimeout);
+      const limit = globalThis.htmx.parseInterval(
+        ctx.request.timeout ?? globalThis.htmx.config.defaultTimeout,
+      );
+      const send = ctx.fetch;
+      const attempt = async (url, request) => {
+        const time = limit ? [AbortSignal.timeout(limit)] : [];
+        const answer = await send(url, {
+          ...request,
+          signal: AbortSignal.any([signal, ...time]),
+        });
+        // The connection can also stop after the headers.
+        await answer.clone().arrayBuffer();
+        return answer;
+      };
+      // A person who changes the form does not want the old one to go out.
+      const onEdit = () => form.hasAttribute(SAVE) && ctx.request.abort();
+      const edits = ["input", "reset"];
+      ctx.fetch = async (url, request) => {
+        edits.forEach((type) => form.addEventListener(type, onEdit));
+        try {
+          for (let tries = 0;; tries++) {
+            const answer = await attempt(url, request).catch(() => null);
+            signal.throwIfAborted();
+            if (answer && !NO_ANSWER.has(answer.status)) {
+              // After an answer, the next submission is a new one. A 500 can
+              // follow the effect, so the key stays.
+              const input = form.querySelector(`[name="${ONCE}"]`);
+              if (answer.status < 500 && input?.value === key) {
+                input.value = Array.from(
+                  crypto.getRandomValues(new Uint8Array(16)),
+                  (byte) => byte.toString(16).padStart(2, "0"),
+                ).join("");
+              }
+              return answer;
+            }
+            setSave(form, true);
+            const retryAfter = Number(answer?.headers.get("retry-after"));
+            await pause(waitMs(tries, retryAfter), signal);
+            if (!form.isConnected) ctx.request.abort();
+            signal.throwIfAborted();
+          }
+        } finally {
+          edits.forEach((type) => form.removeEventListener(type, onEdit));
+          setSave(form, false);
+        }
+      };
+    });
 
     // A hidden page is not a viewer: a tab in the background, or a page in the
     // back/forward cache, where an open stream also uses one of the six

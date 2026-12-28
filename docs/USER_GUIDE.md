@@ -78,10 +78,10 @@ with zero SSR imports; `@srdjan/hsx/core` adds rendering (`render()`,
 
 HSX adds script tags, and `serveAssets()` supplies the files:
 
-| File                 | Added when a page uses                |
-| -------------------- | ------------------------------------- |
-| `/static/htmx.js`    | Any HSX attribute that becomes `hx-*` |
-| `/static/hsx-bus.js` | `emit`, `on`, `act`, or `sseConnect`  |
+| File                 | Added when a page uses                         |
+| -------------------- | ---------------------------------------------- |
+| `/static/htmx.js`    | Any HSX attribute that becomes `hx-*`          |
+| `/static/hsx-bus.js` | `emit`, `on`, `act`, `sseConnect`, or `once()` |
 
 ```tsx
 import { serveAssets } from "@srdjan/hsx/assets";
@@ -848,6 +848,84 @@ keeps the route template for HSX Lens. You still register only `Issues`.
 `link()` replaces the entire query and preserves the fragment. It writes the
 fields in declaration order, skips absent or `undefined` values, and keeps an
 empty string as `name=`.
+
+### Apply a form one time, also when it comes again
+
+A person sends a payment, and the answer does not arrive. Did the money go out?
+With `once()`, the browser can send the same form again, and the server applies
+it one time.
+
+```tsx
+import { hsxComponent, id, once } from "@srdjan/hsx";
+
+type Receipt = { readonly id: number; readonly amount: string };
+
+const receipts: Receipt[] = [];
+const payments = once<Receipt>();
+
+const Pay = hsxComponent("/payments", {
+  methods: ["POST"],
+  async handler(req) {
+    const form = await req.formData();
+    const amount = String(form.get("amount"));
+    return await payments.run(form, { user: "ana", amount }, () => {
+      const receipt = { id: receipts.length + 1, amount };
+      receipts.push(receipt);
+      return receipt;
+    });
+  },
+  status: (paid) => paid.ok ? 200 : 409,
+  render: (paid) =>
+    paid.ok
+      ? <p>Receipt {paid.value.id}: {paid.value.amount}</p>
+      : <p role="alert">Your earlier payment went out. Check the list.</p>,
+});
+
+const PayForm = () => (
+  <form
+    post={Pay.bind()}
+    target={id("receipt")}
+    statusSwap={{ "409": "swap:innerHTML" }}
+  >
+    <input {...payments.field()} />
+    <label for="amount">Amount</label>
+    <input id="amount" name="amount" required />
+    <button type="submit">Pay</button>
+    <div id="receipt" role="status" />
+  </form>
+);
+```
+
+`field()` gives a hidden input with a random key. `run(form, payload, effect)`
+runs `effect` for the first form with this key. The same form again gets the
+same result, also while the first one still runs. If the key comes again with
+another `payload`, the result is `fail({ tag: "conflict" })`: the earlier form
+had its effect, so show the person what occurred. Put the ID of the person into
+`payload`, so that nobody gets the result of another person.
+
+An effect that throws leaves no result, and can run again. A form without a key,
+for example from an agent, always runs. `formFields()` ignores the key. The
+results stay for ten minutes in the memory of one server process, and at most
+10,000 of them. With several processes, use a unique key in your database.
+
+**In the browser**, the client bus sends such a form again when no answer
+arrives, or after 408, 429, 502, 503, or 504. It waits 1, 2, 4, up to 30
+seconds, or as long as `Retry-After` says, and tries at once when the network
+returns. During the wait, the form has `data-hsx-save="lost"` and
+`aria-busy="true"`, and keeps its content.
+
+- The event `saveLost` starts the wait, and `saveBack` ends it. Use them with
+  `on` and `act` to tell the person. `$detail.target` is the ID of the form.
+- If the person changes the form during the wait, the bus sends the old form no
+  more. The key stays, so the server can tell if the first form had its effect.
+- After an answer below 500, the form gets a new key. Thus a second equal
+  payment on purpose is a new payment.
+- A 500 is a fault in the code. The bus does not send the form again, and the
+  key stays.
+
+Without JavaScript, the same key stops a second payment from a second click.
+
+**Runnable example:** `deno task example:payout-desk`.
 
 ### Serve the components
 

@@ -1,4 +1,4 @@
-import type { BoundRoute } from "./hsx-types.ts";
+import { type BoundRoute, ONCE_FIELD } from "./hsx-types.ts";
 import type { VNode } from "./jsx-runtime.ts";
 
 export interface RenderContext {
@@ -500,6 +500,12 @@ export function normalizeAnchorProps(
   }
 
   return next;
+}
+
+/** The client bus sends a form with a `once()` key again after a lost answer. */
+export function normalizeInputProps(props: Props, ctx: RenderContext): Props {
+  if (props.name === ONCE_FIELD) markBus(ctx);
+  return baseNormalize(props, ctx);
 }
 
 /**

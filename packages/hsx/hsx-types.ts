@@ -221,6 +221,25 @@ export const liveBack: EventName<"hsx:live-back", { target: string }> = event(
   "hsx:live-back",
 );
 
+/** The name of the hidden key of `once()`. */
+export const ONCE_FIELD = "hsx-once";
+
+/**
+ * The client bus sends this event when a form with a `once()` key gets no
+ * answer, and goes out again. `target` is the ID of the form.
+ */
+export const saveLost: EventName<"hsx:save-lost", { target: string }> = event(
+  "hsx:save-lost",
+);
+
+/**
+ * The client bus sends this event when the wait after `saveLost` ends: an
+ * answer arrived, or the person changed the form.
+ */
+export const saveBack: EventName<"hsx:save-back", { target: string }> = event(
+  "hsx:save-back",
+);
+
 export type HsxSwapStyle =
   | "innerHTML"
   | "outerHTML"

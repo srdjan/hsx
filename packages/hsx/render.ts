@@ -17,6 +17,7 @@ import {
   normalizeButtonProps,
   normalizeFormProps,
   normalizeGenericHsxProps,
+  normalizeInputProps,
   type Props,
   type RenderContext,
   type RenderLate,
@@ -307,6 +308,8 @@ function normalizeProps(tag: string, props: Props, ctx: RenderContext): Props {
       return normalizeAnchorProps(props, ctx);
     case "button":
       return normalizeButtonProps(props, ctx);
+    case "input":
+      return normalizeInputProps(props, ctx);
     case "base":
       // <base target> names a browsing context, never an HTMX target.
       return props;
@@ -572,7 +575,7 @@ export interface RenderHtmlOptions {
    * Control client-bus script injection (/static/hsx-bus.js).
    * - true: always inject
    * - false: never inject
-   * - undefined: auto (inject when an emit/on/act attribute is used)
+   * - undefined: auto (inject when emit, on, act, sseConnect, or a once() key is used)
    */
   injectBus?: boolean;
 

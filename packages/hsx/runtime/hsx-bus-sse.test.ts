@@ -695,14 +695,37 @@ const LIVE_REGION =
   `<div id="stock" data-hsx-live="" data-hsx-sse-connect="/stock" ` +
   `data-hsx-sse-resume="" hx-swap="innerHTML"><b>7</b></div>`;
 
+/** Replaces the timers of the page. The test runs each wait. */
+function fakeTimers() {
+  const { setTimeout, clearTimeout } = globalThis;
+  const waits: Array<{ readonly seconds: number; readonly run: () => void }> =
+    [];
+  const stopped = new Set<number>();
+  Object.assign(globalThis, {
+    setTimeout: (run: () => void, ms: number) => {
+      const timer = waits.length + 1;
+      // A stopped timer does not run, as in the browser.
+      waits.push({
+        seconds: ms / 1000,
+        run: () => stopped.has(timer) || run(),
+      });
+      return timer;
+    },
+    clearTimeout: (timer: number) => stopped.add(timer),
+  });
+  return {
+    waits,
+    settle: () => new Promise<void>((done) => setTimeout(done, 0)),
+    restore: () => Object.assign(globalThis, { setTimeout, clearTimeout }),
+  };
+}
+
 /** Boots a page with one live region. The test answers its HTML requests. */
 async function bootLive(
   answers: ReadonlyArray<Response | Error>,
   { extra = "", hidden = false } = {},
 ) {
   const doc = await boot(LIVE_REGION + extra, "complete", hidden);
-  const waits: Array<{ readonly seconds: number; readonly run: () => void }> =
-    [];
   const requests: Array<{ readonly url: string; readonly accept: unknown }> =
     [];
   const events: string[] = [];
@@ -712,12 +735,8 @@ async function bootLive(
       (ev: CustomEvent) => events.push(`${name} ${ev.detail.target}`),
     );
   }
-  const real = {
-    fetch: globalThis.fetch,
-    setTimeout: globalThis.setTimeout,
-    clearTimeout: globalThis.clearTimeout,
-  };
-  const stopped = new Set<number>();
+  const { waits, settle, restore } = fakeTimers();
+  const { fetch } = globalThis;
   const g = globalThis as Record<string, unknown>;
   g.fetch = (url: string, init: { headers: Record<string, string> }) => {
     const answer = answers[requests.length];
@@ -726,28 +745,21 @@ async function bootLive(
       ? Promise.reject(answer)
       : Promise.resolve(answer);
   };
-  g.setTimeout = (run: () => void, ms: number) => {
-    const timer = waits.length + 1;
-    // A stopped timer does not run, as in the browser.
-    waits.push({
-      seconds: ms / 1000,
-      run: () => stopped.has(timer) || run(),
-    });
-    return timer;
-  };
-  g.clearTimeout = (timer: number) => stopped.add(timer);
   return {
     region: doc.getElementById("stock"),
     waits,
     requests,
     events,
-    settle: () => new Promise<void>((done) => real.setTimeout(done, 0)),
+    settle,
     /** Hides or shows the page, as a tab change or a navigation does. */
     setHidden: (value: boolean) => {
       Object.assign(doc, { hidden: value });
       doc.dispatchEvent(new Event("visibilitychange"));
     },
-    restore: () => Object.assign(globalThis, real),
+    restore: () => {
+      restore();
+      Object.assign(globalThis, { fetch });
+    },
   };
 }
 
@@ -1202,3 +1214,136 @@ Deno.test("changing both addresses together opens one new stream", async () => {
   opened[1].emit("#tea", "Low");
   assertEquals(tea.textContent, "Low");
 });
+
+// =============================================================================
+// A form with a once() key
+// =============================================================================
+
+type SaveAnswer = Response | Error | ((signal: AbortSignal) => Promise<never>);
+
+/** Boots a page with one form, and sends it as HTMX does. */
+async function bootSave(answers: ReadonlyArray<SaveAnswer>, timeout = 0) {
+  const doc = await boot(
+    `<form id="pay"><input name="hsx-once" value="k1"></form>`,
+  );
+  const form = doc.getElementById("pay");
+  Object.defineProperty(form, "isConnected", { get: () => doc.contains(form) });
+  const events: string[] = [];
+  for (const name of ["hsx:save-lost", "hsx:save-back"]) {
+    doc.body.addEventListener(
+      name,
+      (ev: CustomEvent) => events.push(`${name} ${ev.detail.target}`),
+    );
+  }
+  Object.assign(globalThis, { htmx: { config: {}, parseInterval: Number } });
+  const time = fakeTimers();
+  const stop = new AbortController();
+  const body = new FormData();
+  body.set("hsx-once", "k1");
+  const request = {
+    form,
+    body,
+    timeout,
+    signal: stop.signal,
+    abort: () => stop.abort(),
+  };
+  const requests: unknown[] = [];
+  const ctx = {
+    request,
+    fetch: async (_: string, init: { body: FormData; signal: AbortSignal }) => {
+      const answer = answers[requests.length];
+      requests.push(init.body.get("hsx-once"));
+      if (answer instanceof Error) throw answer;
+      return typeof answer === "function" ? await answer(init.signal) : answer;
+    },
+  };
+  doc.dispatchEvent(
+    new CustomEvent("htmx:before:request", { detail: { ctx } }),
+  );
+  return {
+    ...time,
+    form,
+    events,
+    requests,
+    send: () => ctx.fetch("/pay", request),
+    restore: () => {
+      time.restore();
+      Reflect.deleteProperty(globalThis, "htmx");
+    },
+  };
+}
+
+Deno.test("a form with a once() key waits longer each time, or as long as the server says", async () => {
+  const page = await bootSave([
+    new TypeError("network"),
+    ...[408, 429, 502, 503, 504].map((status) => htmlAnswer(status, "busy")),
+    new Response("busy", { status: 503, headers: { "retry-after": "7" } }),
+    htmlAnswer(200, "Paid"),
+  ]);
+  try {
+    const answer = page.send();
+    for (const base of [1, 2, 4, 8, 16, 30, 7]) {
+      await page.settle();
+      const wait = page.waits.at(-1);
+      assertEquals(wait && wait.seconds >= base, true);
+      assertEquals(wait && wait.seconds <= base * 1.25, true);
+      assertEquals(page.form.getAttribute("data-hsx-save"), "lost");
+      wait?.run();
+    }
+    assertEquals(await (await answer).text(), "Paid");
+    assertEquals(page.requests, Array(8).fill("k1"));
+    assertEquals(page.events, ["hsx:save-lost pay", "hsx:save-back pay"]);
+    assertEquals(page.form.getAttribute("data-hsx-save"), null);
+  } finally {
+    page.restore();
+  }
+});
+
+Deno.test("a form with a once() key goes out again when one try takes too long", async () => {
+  const page = await bootSave([
+    (signal) =>
+      new Promise((_, reject) =>
+        signal.addEventListener("abort", () => reject(signal.reason))
+      ),
+    htmlAnswer(200, "Paid"),
+  ], 10);
+  try {
+    const answer = page.send();
+    while (page.waits.length === 0) await page.settle();
+    page.waits[0].run();
+    assertEquals(await (await answer).text(), "Paid");
+    assertEquals(page.requests.length, 2);
+  } finally {
+    page.restore();
+  }
+});
+
+for (
+  const [name, change] of [
+    [
+      "the person changes it",
+      (form: EventTarget) => form.dispatchEvent(new Event("input")),
+    ],
+    [
+      "the person resets it",
+      (form: EventTarget) => form.dispatchEvent(new Event("reset")),
+    ],
+    // deno-lint-ignore no-explicit-any
+    ["it leaves the page", (form: any) => form.remove()],
+  ] as const
+) {
+  Deno.test(`a form with a once() key goes out no more when ${name}`, async () => {
+    const page = await bootSave([htmlAnswer(503, "busy")]);
+    try {
+      const answer = page.send().then(() => "answer", (e) => e.name);
+      await page.settle();
+      change(page.form);
+      page.waits[0].run();
+      assertEquals(await answer, "AbortError");
+      assertEquals(page.requests.length, 1);
+      assertEquals(page.form.getAttribute("aria-busy"), null);
+    } finally {
+      page.restore();
+    }
+  });
+}

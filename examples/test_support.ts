@@ -11,8 +11,11 @@ type ServerAccess = {
   readonly env?: Readonly<Record<string, string>>;
 };
 
-/** An error response that a test causes on purpose. */
-type ExpectedError = { readonly path: string; readonly status: number };
+/** An error that a test causes on purpose. The status can be a `net::` error. */
+type ExpectedError = {
+  readonly path: string;
+  readonly status: number | string;
+};
 
 async function listeningUrl(
   reader: ReadableStreamDefaultReader<string>,
@@ -64,14 +67,15 @@ export async function withServer(
  */
 export async function withChrome(
   body: (page: Page) => Promise<void>,
-  expected?: ExpectedError,
+  expected?: ExpectedError | readonly ExpectedError[],
   javaScriptEnabled = true,
   /** Playwright turns the back/forward cache off. A visitor has it. */
   backForwardCache = false,
 ): Promise<void> {
   const isExpected = (url: string, status: string): boolean =>
-    expected !== undefined && url.endsWith(expected.path) &&
-    status.includes(String(expected.status));
+    [expected ?? []].flat().some((error) =>
+      url.endsWith(error.path) && status.includes(String(error.status))
+    );
   const browser = await chromium.launch({
     channel: "chrome",
     ignoreDefaultArgs: backForwardCache ? ["--disable-back-forward-cache"] : [],
@@ -107,7 +111,7 @@ export async function withChrome(
 export async function withPage(
   respond: (request: Request) => Response | Promise<Response>,
   body: (page: Page) => Promise<void>,
-  expected?: ExpectedError,
+  expected?: ExpectedError | readonly ExpectedError[],
 ): Promise<void> {
   const server = Deno.serve(
     { hostname: "127.0.0.1", port: 0, onListen: () => {} },

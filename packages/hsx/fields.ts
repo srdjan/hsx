@@ -5,7 +5,7 @@
  */
 
 import type { AgentInputSchema } from "./hsx-component.ts";
-import { type BoundRoute, type Id, idName } from "./hsx-types.ts";
+import { type BoundRoute, type Id, idName, ONCE_FIELD } from "./hsx-types.ts";
 import { fail, ok, type Result } from "./result.ts";
 
 /** A text field, optionally restricted to a set of literal values. */
@@ -173,6 +173,7 @@ export function buildFields(
   ): Result<Record<string, string>, FormFieldError> => {
     const values = createValues();
     for (const [field, value] of data) {
+      if (field === ONCE_FIELD) continue;
       const tag = read(values, field, value);
       if (tag) return fail({ field: field, tag: tag });
     }
@@ -188,6 +189,7 @@ export function buildFields(
     );
     let unexpected = false;
     for (const [field, value] of data) {
+      if (field === ONCE_FIELD) continue;
       const tag = read(values, field, value);
       if (tag === "unknown") unexpected = true;
       else if (tag && !issues[field]) issues[field] = { tag: tag };

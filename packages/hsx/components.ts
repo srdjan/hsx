@@ -57,6 +57,7 @@ export type {
 export type { Fail, Ok, Result } from "./result.ts";
 export { limitBody } from "./request-body.ts";
 export { APPROVAL_FIELD, removeApprovals } from "./approval.ts";
+export { type Once, once } from "./once.ts";
 export {
   type HsxPage,
   hsxPage,
@@ -90,7 +91,8 @@ export type FormFields<F extends Record<string, FormField>> = BaseFields<F> & {
 
 /**
  * Define one string per field. Required fields must be nonempty.
- * The parser preserves whitespace and rejects extra names, duplicates and files.
+ * The parser preserves whitespace, ignores the key of `once()`, and rejects
+ * extra names, duplicates and files.
  */
 export function formFields<const F extends Record<string, FormField>>(
   definition:
