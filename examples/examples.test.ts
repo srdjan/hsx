@@ -1429,6 +1429,51 @@ Deno.test("price-desk: without JavaScript, a person approves the card of the for
 const countIn = async (line: Locator): Promise<number> =>
   Number((await line.innerText()).split(" ")[0].replaceAll(",", ""));
 
+Deno.test("final-eight: two windows see the same race, one with fewer updates", () =>
+  withExample("final-eight", async (page, url) => {
+    const every = await page.context().browser()!.newPage();
+    await every.goto(`${url}/?rate=every`);
+    await page.goto(url);
+    const start = page.getByRole("button", { name: "Start race" });
+    await start.press("Enter");
+
+    await expect(page.getByRole("status")).toHaveText("Runner 17 is 8th.");
+    // A second start leaves the race alone.
+    await every.getByRole("button", { name: "Start race" }).click();
+    for (const viewer of [page, every]) {
+      await expect(viewer.getByRole("status")).toHaveText(
+        "Runner 17 is 9th in the final result.",
+        { timeout: 10_000 },
+      );
+      await expect(viewer.locator("#finishes")).toHaveText("50");
+      await expect(viewer.locator("#bib-17").getByRole("cell").first())
+        .toHaveText("9");
+    }
+    const few = await countIn(page.locator("#updates"));
+    const many = await countIn(every.locator("#updates"));
+    assert(few > 1 && few < many && many <= 50, `${few} and ${many}`);
+    await expect(start).toBeFocused();
+  }));
+
+Deno.test("final-eight: without JavaScript, a form starts the race and a link shows the standings", () =>
+  withServer("final-eight", (url) =>
+    withChrome(
+      async (page) => {
+        await page.goto(`${url}/?rate=every`);
+        await page.getByRole("button", { name: "Start race" }).click();
+        await expect(page.getByRole("status")).toHaveText(
+          "Runner 17 is on the track.",
+        );
+        await expect.poll(async () => {
+          await page.getByRole("link", { name: "Each finish" }).click();
+          return countIn(page.locator("#finishes"));
+        }).toBeGreaterThan(1);
+        assertEquals(new URL(page.url()).search, "?rate=every");
+      },
+      undefined,
+      false,
+    )));
+
 Deno.test("import-desk: the import continues with no window, and writes each row once", () =>
   withServer("import-desk", (url) =>
     withChrome(async (page) => {

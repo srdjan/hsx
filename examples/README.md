@@ -30,6 +30,7 @@ your browser does not find that address, run one example alone with
 | `live-region`     | One region that stays current in each open window             |
 | `copy-desk`       | Two editors merge changes and resolve conflicts by field      |
 | `votes`           | Live results that all windows with one question share         |
+| `final-eight`     | Compare two update rates as 50 runners finish a race          |
 | `board`           | A board for two people: typed text stays, and saves conflict  |
 | `print-room`      | Eight live presses on one connection in each window           |
 | `status-wall`     | A live list that returns after an outage and a lost session   |

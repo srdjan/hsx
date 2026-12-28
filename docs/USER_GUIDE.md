@@ -1473,8 +1473,9 @@ background. A stream that must continue in a hidden page, such as a notification
 sound, needs `sseConnect` without `place()`: the bus does not close that stream.
 
 **Runnable examples:** `deno task example:live-region`,
-`deno task example:votes` for `share()`, `deno task example:status-wall` for
-recovery, `deno task example:parts-catalog` for hidden pages,
+`deno task example:votes` for `share()`, `deno task example:final-eight` for
+`minIntervalMs`, `deno task example:status-wall` for recovery,
+`deno task example:parts-catalog` for hidden pages,
 `deno task example:print-room` for several regions on one stream, and
 `deno task example:import-desk` for `work()`.
 

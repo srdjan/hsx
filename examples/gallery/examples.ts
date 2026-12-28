@@ -10,6 +10,7 @@ import * as buildLog from "../build-log/server.tsx";
 import * as copyDesk from "../copy-desk/server.tsx";
 import * as eventBus from "../event-bus/server.tsx";
 import * as fileUpload from "../file-upload/server.tsx";
+import * as finalEight from "../final-eight/server.tsx";
 import * as formValidation from "../form-validation/server.tsx";
 import * as generativeUi from "../generative-ui/server.tsx";
 import * as hsxComponents from "../hsx-components/server.tsx";
@@ -77,6 +78,7 @@ export const groups: Readonly<
     "live-region": { title: "Live region", windows: 2, ...liveRegion },
     "copy-desk": { title: "Copy desk", windows: 2, ...copyDesk },
     "votes": { title: "Votes", windows: 2, ...votes },
+    "final-eight": { title: "Final eight", windows: 2, ...finalEight },
     "board": { title: "Shared board", windows: 2, ...board },
     "print-room": { title: "Print room", windows: 2, ...printRoom },
     "import-desk": { title: "Import desk", windows: 2, ...importDesk },

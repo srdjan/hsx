@@ -96,6 +96,7 @@
     "example:price-desk": "deno run --allow-net examples/price-desk/server.tsx",
     "example:import-desk": "deno run --allow-net examples/import-desk/server.tsx",
     "example:votes": "deno run --allow-net examples/votes/server.tsx",
+    "example:final-eight": "deno run --allow-net examples/final-eight/server.tsx",
     "example:board": "deno run --allow-net examples/board/server.tsx",
     "example:print-room": "deno run --allow-net examples/print-room/server.tsx",
     "example:status-wall": "deno run --allow-net examples/status-wall/server.tsx",
