@@ -2445,6 +2445,53 @@ const trace = traceHsxEvent("todo:changed", manifest, components);
 
 **Runnable example:** `deno task example:lens`.
 
+### Test a rendered form with and without JavaScript
+
+`formRequests()` builds two requests from the HTML. It sends neither. Here the
+native `action` still points to the wrong show. Both requests send `seats=2`.
+
+```tsx
+import { renderHtml } from "@srdjan/hsx";
+import { formRequests } from "@srdjan/hsx-lens/testing";
+
+const html = renderHtml(
+  <form post="/book/19" method="post" action="/book/15">
+    <input id="count" name="seats" />
+    <button type="submit">Book</button>
+  </form>,
+);
+const url = new URL("https://example.test/");
+const pair = formRequests(url, html, "form", { count: "2" });
+if (pair.ok) {
+  console.log(pair.value.htmx.url, pair.value.native.url);
+} else {
+  console.error(pair.error.tag, pair.error.detail);
+}
+```
+
+Pass a CSS selector for one form or one submit button as the third argument. The
+helper uses deno-dom. For simple controls, prefer `button:not([disabled])`
+because `:enabled` and `:disabled` can give incorrect results. If CSS finds no
+match for an `id()` value, the helper tries the literal ID. For zero or multiple
+matches, the `submitter` error gives the count.
+
+If you select a form, the helper uses its first enabled submit button. If the
+form has no submit button, the helper submits it without one. If all submit
+buttons are disabled, the helper returns `submitter`. If you select an image
+button, the helper returns `unsupported` because it has no click coordinates.
+
+Use control IDs as keys in the optional fourth argument. Use booleans for
+checkboxes and radio buttons. Use strings for other values. If a control is
+invalid, the `control` error identifies its ID.
+
+Use URL-encoded GET or POST forms on the same origin. Files, `hx-include` and
+inherited `hx-vals` give an `unsupported` error. The helper ignores `required`
+and `maxlength`. It does not run HTMX, perform swaps or apply CSS. Use Chrome to
+test focus and swaps.
+
+Run `deno task example:box-office` to see how each request changes the seats in
+a separate copy of the app.
+
 ### Compare a form with an agent tool
 
 Two requests can return HTTP 200 even if only one saves the edit. Use

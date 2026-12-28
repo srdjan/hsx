@@ -77,7 +77,9 @@ HSX is a monorepo with seven packages:
   `findShadowedRoutes()`, `findSuppressedStatusSwaps()`, `traceHsxEvent()`,
   `findAgentSchemaMismatches()`. Maps explicit page samples, components,
   widgets, targets, and agent tools into a hypermedia manifest and static
-  contract checks (opt-in via `HsxLensOptions.diagnostics`)
+  contract checks (opt-in via `HsxLensOptions.diagnostics`). The
+  `@srdjan/hsx-lens/testing` entry point exports `formRequests()` to build HTMX
+  and native requests from a rendered form.
 - `@srdjan/hsx-mcp` (packages/hsx-mcp/) - MCP server adapter:
   `createMcpHandler()`. Mounts a Model Context Protocol endpoint (Streamable
   HTTP, stateless, POST-only) into the app's `Deno.serve`, exposing

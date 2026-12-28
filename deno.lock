@@ -195,6 +195,7 @@
       },
       "packages/hsx-lens": {
         "dependencies": [
+          "jsr:@b-fuze/deno-dom@0.1.49",
           "jsr:@srdjan/hsx-styles@^2.0.1",
           "jsr:@srdjan/hsx@^4.7.0"
         ]

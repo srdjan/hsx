@@ -2,9 +2,11 @@
   "name": "@srdjan/hsx-lens",
   "version": "0.8.0",
   "exports": {
-    ".": "./mod.ts"
+    ".": "./mod.ts",
+    "./testing": "./testing.ts"
   },
   "imports": {
+    "@b-fuze/deno-dom": "jsr:@b-fuze/deno-dom@0.1.49",
     "@std/assert": "https://deno.land/std@0.208.0/assert/mod.ts",
     "@srdjan/hsx": "jsr:@srdjan/hsx@^4.7.0",
     "@srdjan/hsx/core": "jsr:@srdjan/hsx@^4.7.0/core",

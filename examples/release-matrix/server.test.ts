@@ -1,5 +1,6 @@
 // @light-fp adapter -- exercise release-matrix over HTTP
 import { DOMParser } from "@b-fuze/deno-dom";
+import { formRequests } from "@srdjan/hsx-lens/testing";
 import {
   assert,
   assertEquals,
@@ -75,15 +76,18 @@ Deno.test("release-matrix HTTP: revalidates fragments and native pages, logs byt
   assertEquals(eu1.status, 200);
   const euTag = eu1.headers.get("etag")!;
 
-  const deployed = await call(handler, "/v/v1/regions/us-east/deploy", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-      "Sec-Fetch-Mode": "navigate",
-      Origin: "http://example.test",
-    },
-    body: "batch=25",
-  });
+  const deploy = formRequests(
+    new URL("http://example.test/v/v1/regions/us-east"),
+    pageHtml,
+    "form",
+    { batch: "25" },
+  );
+  assert(deploy.ok);
+  const { htmx, native } = deploy.value;
+  assertEquals(htmx.method, "POST");
+  assertEquals(htmx.url, "http://example.test/v/v1/regions/us-east/deploy");
+  assertEquals(await htmx.text(), "batch=25");
+  const deployed = await handler(native);
   assertEquals(deployed.status, 303);
   assertEquals(deployed.headers.get("etag"), null);
   assertEquals(deployed.headers.get("location"), "/v/v1/regions/us-east");
