@@ -161,6 +161,10 @@ import { createMcpHandler } from "@srdjan/hsx-mcp";
 - `@srdjan/hsx/core` - render, renderHtml, unsafeHtml, renderSSE, escapeHtml,
   route, id, Fragment (smaller bundle)
 - `@srdjan/hsx/components` - hsxComponent, hsxPage only
+- `@srdjan/hsx/regions` - `Region`, `watch`, `place`, `serveRegion`, and the
+  `Result` helpers. One view for a page, an HTMX fragment, and a live SSE panel.
+  A source sends complete states, and `serveRegion` closes a live connection
+  after `maxAgeMs` so that the route checks the access again
 - `@srdjan/hsx/assets` - `serveAssets`, `createAssetHandler`, the HTMX and
   client-bus files for the browser (isolated per-handler ETag caching for fixed
   `extra` files)

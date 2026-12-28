@@ -1,6 +1,11 @@
 # Regions: implementation plan
 
-Status: ready for review. Nothing in this plan is built. Date: 2026-12-27.
+Status: phase A is built. Phases B and C are not built. Date: 2026-12-27.
+
+Phase A differs from the plan in three points. `LoadFault` has the one tag
+`unavailable`, so that phase B can use it for a late region too. `renderSSE` got
+the option `maxAgeMs`, and `serveRegion` uses it. `serveRegion` also has the
+option `reportError`, as the other handlers do.
 
 The research and the measured values are in
 [2026-12-27-streaming-regions-research.md](2026-12-27-streaming-regions-research.md).
@@ -131,6 +136,8 @@ one commit.
 Phase A adds names and changes none, so a minor version is sufficient.
 
 ## Decisions
+
+The user accepted the recommended option for each decision on 2026-12-27.
 
 1. **Names.** (a) `Region`, `place`, `serveRegion`, `watch`. (b) Other names.
    Recommended: (a).

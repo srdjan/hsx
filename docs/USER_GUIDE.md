@@ -12,15 +12,16 @@ The reference for HSX and its packages. For a first application, start with the
 5. [Components](#components)
 6. [Pages](#pages)
 7. [Rendering](#rendering)
-8. [Client bus](#client-bus)
-9. [Styles](#styles)
-10. [Widgets](#widgets)
-11. [Generative UI](#generative-ui)
-12. [Agent-operable apps](#agent-operable-apps)
-13. [MCP server](#mcp-server)
-14. [HSX Lens](#hsx-lens)
-15. [Security](#security)
-16. [Troubleshooting](#troubleshooting)
+8. [Regions](#regions)
+9. [Client bus](#client-bus)
+10. [Styles](#styles)
+11. [Widgets](#widgets)
+12. [Generative UI](#generative-ui)
+13. [Agent-operable apps](#agent-operable-apps)
+14. [MCP server](#mcp-server)
+15. [HSX Lens](#hsx-lens)
+16. [Security](#security)
+17. [Troubleshooting](#troubleshooting)
 
 ## How HSX works
 
@@ -70,8 +71,8 @@ Smaller entry points exist for tree-shaking and clean layering:
 `@srdjan/hsx/routes` has pure, renderer-free `route()`, `id()`, and `idName()`
 with zero SSR imports; `@srdjan/hsx/core` adds rendering (`render()`,
 `renderHtml()`, `renderSSE()`, `unsafeHtml()`); `@srdjan/hsx/components` has
-`hsxComponent` and `hsxPage`; and `@srdjan/hsx/assets` serves the files for the
-browser.
+`hsxComponent` and `hsxPage`; `@srdjan/hsx/regions` has [regions](#regions); and
+`@srdjan/hsx/assets` serves the files for the browser.
 
 ### Serve the browser files
 
@@ -673,6 +674,87 @@ cause with `console.error`. The option `reportError` replaces that log.
 For a stream that you write yourself, `encodeSSEFrame()` encodes one frame from
 `event`, `data`, and optional `id` and `retry` values. It rejects invalid event
 names, IDs, and retry values.
+
+To close a long stream after a time, set `maxAgeMs`. The stream then ends
+without its final close frame, so an element with `sseResume` connects again.
+
+## Regions
+
+A region is one part of a page that you write once. The page shows it with
+`place()`, and its route answers with `serveRegion()`: HTML for HTMX, or
+Server-Sent Events for a live region.
+
+```tsx
+import { id, Loading, route } from "@srdjan/hsx";
+import {
+  fail,
+  ok,
+  place,
+  type Region,
+  serveRegion,
+  watch,
+} from "@srdjan/hsx/regions";
+
+type StockError = { readonly tag: "discontinued" };
+
+const stockRoute = route("/stock");
+
+const stock: Region<number, StockError> = {
+  target: id("stock"),
+  href: stockRoute.bind(),
+  source: watch(
+    (wake) => shop.onChange(wake),
+    async () =>
+      shop.sellsItem() ? ok(await shop.count()) : fail({ tag: "discontinued" }),
+  ),
+  view: (count) => <output>{count} available</output>,
+  failed: (error) => {
+    switch (error.tag) {
+      case "discontinued":
+        return <p>We do not sell this item now.</p>;
+      case "unavailable":
+        return <p role="alert">The stock is not available.</p>;
+    }
+  },
+};
+```
+
+Put the region in a page. The page shows the fallback until the region arrives.
+With `true`, the region then stays current:
+
+```tsx
+place(stock, <Loading />, true);
+```
+
+Answer its route. A region can be in the list for `serveComponents()`:
+
+```tsx
+serveComponents([
+  Order,
+  { ...stockRoute, methods: ["GET"], handle: (req) => serveRegion(req, stock) },
+], req);
+```
+
+**The source.** `watch(subscribe, read)` makes a source from a change feed.
+`subscribe` calls its argument after each change, and returns the function that
+stops this. `read` returns the complete current state. When changes arrive
+faster than a client reads them, the client gets only the newest state. For an
+ordered log, such as chat messages, use `renderSSE()`.
+
+**Failures.** Return `fail()` for a failure that you expect. If the source
+throws, `failed` gets the tag `unavailable`, and the cause goes to the option
+`reportError`, or to `console.error`.
+
+**Access.** Check the access before you call `serveRegion()`. A live connection
+closes after 5 minutes, and the browser connects again some seconds later, so
+your route checks the access again. To change the time, set `maxAgeMs`.
+`Infinity` sets no limit.
+
+**Connections.** Each live region uses one connection for each open window. With
+HTTP/1.1, a browser opens at most six connections to one site, so serve live
+regions with HTTP/2.
+
+**Runnable example:** `deno task example:live-region`.
 
 ## Client bus
 
