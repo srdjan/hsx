@@ -95,6 +95,7 @@
     "example:build-log": "deno run --allow-net examples/build-log/server.tsx",
     "example:generative-ui": "deno run --allow-net examples/generative-ui/server.tsx",
     "example:lens": "deno run --allow-net examples/lens/server.tsx",
+    "example:release-matrix": "deno run --allow-net examples/release-matrix/server.tsx",
     "example:trace-explorer": "deno run --allow-net examples/trace-explorer/server.tsx"
   }
 }

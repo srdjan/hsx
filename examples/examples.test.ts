@@ -1272,3 +1272,144 @@ Deno.test("trace-explorer: filters, streams, pages by cursor, and opens a trace"
     await expect(dialog).toBeHidden();
     await expect(page).toHaveURL(`${url}/?q=ledger`);
   }));
+
+Deno.test("release-matrix: polls with 304 keeping selection, revalidates regions, and deploys", () =>
+  withExample("release-matrix", async (page, url) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await page.goto(url);
+
+    const log = page.getByRole("region", { name: "Recent requests" });
+    const logRows = log.locator("tbody tr");
+    const msPattern = /^\d+\.\d{2} ms$/;
+    const kbPattern = /^(?:19\d|2[01]\d) KB$/;
+    await expect(logRows.first().getByRole("cell")).toHaveText([
+      "US East",
+      "200",
+      kbPattern,
+      msPattern,
+    ]);
+    assertEquals(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      375,
+    );
+
+    const firstCell = page.getByRole("region", { name: "US East services" })
+      .getByText("auth-api-0001");
+    await firstCell.evaluate((node) => {
+      const range = document.createRange();
+      range.setStart(node.firstChild!, 0);
+      range.setEnd(node.firstChild!, 8);
+      const selection = document.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+    });
+
+    const settled = page.evaluate(() =>
+      new Promise<void>((resolve) =>
+        document.getElementById("matrix-panel")!.addEventListener(
+          "htmx:after:settle",
+          () => resolve(),
+          { once: true },
+        )
+      )
+    );
+    await expect(logRows.nth(1).getByRole("cell")).toHaveText([
+      "US East",
+      "304",
+      "0 bytes",
+      msPattern,
+    ]);
+    await settled;
+    assertEquals(
+      await page.evaluate(() => document.getSelection()?.toString()),
+      "auth-api",
+    );
+
+    const euWest = page.getByRole("link", { name: "EU West" });
+    await euWest.focus();
+    await euWest.press("Enter");
+    await expect(page.getByRole("status")).toContainText(
+      "EU West: release 1, 1,000 services",
+    );
+    await expect(euWest).toHaveAttribute("aria-current", "page");
+    await expect(euWest).toBeFocused();
+    await expect(logRows.last().getByRole("cell")).toHaveText([
+      "EU West",
+      "200",
+      kbPattern,
+      msPattern,
+    ]);
+
+    const usEast = page.getByRole("link", { name: "US East" });
+    await usEast.focus();
+    await usEast.press("Enter");
+    await expect(page.getByRole("status")).toContainText(
+      "US East: release 1, 1,000 services",
+    );
+    await expect(usEast).toBeFocused();
+    await expect(logRows.last().getByRole("cell")).toHaveText([
+      "US East",
+      "304",
+      "0 bytes",
+      msPattern,
+    ]);
+
+    await page.getByLabel("Services to update").selectOption("25");
+    const deploy = page.getByRole("button", { name: "Deploy" });
+    await deploy.focus();
+    await deploy.press("Enter");
+    await expect(page.getByRole("status")).toContainText(
+      "US East: release 2, 1,000 services, version 24.2.0 (25 updated).",
+    );
+    await expect(deploy).toBeFocused();
+    const serviceRows = page.getByRole("region", { name: "US East services" })
+      .locator("tbody tr");
+    await expect(serviceRows).toHaveCount(1_000);
+    await expect(serviceRows.first()).toContainText("24.2.0");
+    await expect(serviceRows.first()).toContainText("Updated");
+    await expect(serviceRows.nth(25)).toContainText("24.1.0");
+    await expect(serviceRows.nth(25)).toContainText("Healthy");
+  }));
+
+Deno.test("release-matrix: without JavaScript, region links revalidate with 304 and Deploy updates", () =>
+  withServer("release-matrix", (url) =>
+    withChrome(
+      async (page) => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto(url);
+        assertEquals(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+          1280,
+        );
+
+        await page.getByRole("link", { name: "EU West" }).click();
+        await expect(page.getByRole("status")).toContainText(
+          "EU West: release 1, 1,000 services",
+        );
+
+        await page.getByRole("link", { name: "US East" }).click();
+        await expect(page.getByRole("status")).toContainText(
+          "US East: release 1, 1,000 services",
+        );
+
+        await page.getByRole("link", { name: "EU West" }).click();
+        await expect(page.getByRole("heading", { name: "Release matrix" }))
+          .toBeVisible();
+        await expect(page.getByRole("status")).toContainText(
+          "EU West: release 1, 1,000 services",
+        );
+
+        await page.getByLabel("Services to update").selectOption("100");
+        await page.getByRole("button", { name: "Deploy" }).click();
+        await expect(page.getByRole("status")).toContainText(
+          "EU West: release 2, 1,000 services, version 24.2.0 (100 updated).",
+        );
+        const logRows = page.getByRole("region", { name: "Recent requests" })
+          .locator("tbody tr");
+        await expect(logRows.nth(2)).toContainText("EU West");
+        await expect(logRows.nth(2)).toContainText("304");
+        await expect(logRows.nth(2)).toContainText("0 bytes");
+      },
+      undefined,
+      false,
+    )));

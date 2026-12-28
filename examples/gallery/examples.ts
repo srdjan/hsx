@@ -22,6 +22,7 @@ import * as lowLevelApi from "../low-level-api/server.tsx";
 import * as mcpTodos from "../mcp-todos/server.tsx";
 import * as pageStream from "../page-stream/server.tsx";
 import * as polling from "../polling/server.tsx";
+import * as releaseMatrix from "../release-matrix/server.tsx";
 import * as statusWall from "../status-wall/server.tsx";
 import * as tabsModal from "../tabs-modal/server.tsx";
 import * as todos from "../todos/server.tsx";
@@ -59,6 +60,7 @@ export const groups: Readonly<
     "active-search": { title: "Active search", ...activeSearch },
     "lazy-loading": { title: "Lazy loading", ...lazyLoading },
     "tabs-modal": { title: "Tabs and dialog", ...tabsModal },
+    "release-matrix": { title: "Release matrix", ...releaseMatrix },
     "trace-explorer": { title: "Trace explorer", ...traceExplorer },
   },
   "Live": {

@@ -32,6 +32,7 @@ your browser does not find that address, run one example alone with
 | `build-log`       | A log that arrives line by line, and then ends                |
 | `page-stream`     | A page that shows at once, and gets its slow parts later      |
 | `tabs-modal`      | Tabs and a modal dialog from server fragments                 |
+| `release-matrix`  | 1,000 services in four regions with 304 polls and deploys     |
 | `trace-explorer`  | 10,000 traces: search, a chart, rows on scroll, and details   |
 | `event-bus`       | Client events: filters, a toast, and an optimistic add        |
 | `ats`             | Light DOM custom elements that use the styles of the host     |
