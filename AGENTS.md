@@ -182,16 +182,18 @@ import { createMcpHandler } from "@srdjan/hsx-mcp";
   `Result` helpers. One view for a page, an HTMX fragment, and a live SSE panel.
   A source sends complete states, and `serveRegion` closes a live connection
   after `maxAgeMs` so that the route checks the access again. `share` gives all
-  live viewers with one key the same source and render. On each visible page,
-  live regions from `place()` with the same `href` share one stream. Pass the
-  list to `serveRegion` after you check access to every region. The client bus
-  makes one HTML request per `href` for recovery. Each region has its own
-  `data-hsx-live` state (`lost` or `ended`) and events (`liveLost` and
-  `liveBack` in `@srdjan/hsx`). A hidden page closes these streams without an
-  event. A visible page opens them again. Each raw `sseConnect` keeps its own
-  stream. Also page streaming: `defer` for one slow part, `renderStream`
-  (`Page.stream()` in `hsxPage`), and `STREAM_SCRIPT_HASH` for a Content
-  Security Policy. A change of `STREAM_SCRIPT` needs a new hash
+  live viewers with one key the same source and render. `work` runs long work
+  for a key when no viewer watches it: `start`, `stop`, and a `source` of its
+  status and last value. On each visible page, live regions from `place()` with
+  the same `href` share one stream. Pass the list to `serveRegion` after you
+  check access to every region. The client bus makes one HTML request per `href`
+  for recovery. Each region has its own `data-hsx-live` state (`lost` or
+  `ended`) and events (`liveLost` and `liveBack` in `@srdjan/hsx`). A hidden
+  page closes these streams without an event. A visible page opens them again.
+  Each raw `sseConnect` keeps its own stream. Also page streaming: `defer` for
+  one slow part, `renderStream` (`Page.stream()` in `hsxPage`), and
+  `STREAM_SCRIPT_HASH` for a Content Security Policy. A change of
+  `STREAM_SCRIPT` needs a new hash
 - `@srdjan/hsx/assets` - `serveAssets`, `createAssetHandler`, the HTMX and
   client-bus files for the browser (isolated per-handler ETag caching for fixed
   `extra` files)

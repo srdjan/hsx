@@ -1177,6 +1177,58 @@ when the server starts. The source stops when the last viewer leaves.
 A page and an HTMX fragment still read the data themselves, so a user sees their
 own change at once. Each server process has its own read.
 
+**Long work.** A source stops when its last viewer leaves. Work that must
+continue then, such as an import, goes into `work()`:
+
+```tsx
+const rows: number[] = [];
+
+const imports = work(async function* () {
+  while (rows.length < 5000) {
+    // Write one batch.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    rows.push(...Array.from({ length: 50 }, (_, n) => rows.length + n));
+    yield rows.length;
+  }
+});
+
+const progress: Region<WorkState<number>, never> = {
+  target: id("progress"),
+  href: progressRoute.bind(),
+  source: imports.source(),
+  view: ({ status, value = rows.length }) => (
+    <p>{status}: {value} of 5,000 rows</p>
+  ),
+  failed: () => <p role="alert">The import is not available.</p>,
+};
+
+// In the handlers of two POST requests:
+imports.start(); // false: a run is active
+imports.stop(); // false: no run is active
+
+place(progress, <Loading />, true);
+serveRegion(req, progress);
+```
+
+The arguments of `start`, `stop`, and `source` are the key, as in `share()`. A
+key has at most one run: `start` returns `false` while a run is active. `run`
+gives a value after each step, and each viewer gets the newest value with the
+status. A viewer who arrives later gets the present state first. The source does
+not end, so each open window also shows the next run.
+
+`stop` aborts the signal, and the run gets no step after its present one. The
+status is `stopping` until the run has ended, and then `stopped`. Thus a stopped
+run writes nothing more, and a new `start` is safe. A run that throws gets the
+status `failed` and keeps its last value. The cause goes to the `reportError`
+option.
+
+The work is in the memory of one process, and it ends with the process. For work
+that must survive a restart, `run` reads its position from the data, as the
+example does, or it follows a queue. `work()` keeps the newest 100 ended runs,
+and each ended run that a person watches. After that, the status of the key is
+`idle`, so keep the result in your data. Check the access before `start`,
+`stop`, and `serveRegion()`.
+
 **Several regions on one stream.** Give each region the same `href` and a
 different target. Check access to every region before you serve the list.
 
@@ -1283,8 +1335,9 @@ sound, needs `sseConnect` without `place()`: the bus does not close that stream.
 
 **Runnable examples:** `deno task example:live-region`,
 `deno task example:votes` for `share()`, `deno task example:status-wall` for
-recovery, `deno task example:parts-catalog` for hidden pages, and
-`deno task example:print-room` for several regions on one stream.
+recovery, `deno task example:parts-catalog` for hidden pages,
+`deno task example:print-room` for several regions on one stream, and
+`deno task example:import-desk` for `work()`.
 
 ### Refresh related views after a write
 

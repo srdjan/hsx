@@ -35,7 +35,7 @@ import { type BoundRoute, type Id, idName } from "./hsx-types.ts";
 import { jsx, type Renderable } from "./jsx-runtime.ts";
 import { render, renderHtml, unsafeHtml } from "./render.ts";
 import { reportFailure } from "./report-failure.ts";
-import { fail, type Result } from "./result.ts";
+import { fail, ok, type Result } from "./result.ts";
 import { MAX_TIMER_MS, renderSSE, type SSEFrame, streamSSE } from "./sse.ts";
 import { late } from "./stream.ts";
 
@@ -337,6 +337,162 @@ export const share = <Key extends readonly string[], T, E>(
       }
     });
     return region;
+  };
+};
+
+/** The state of the work for one key. */
+export type WorkState<T> = {
+  /**
+   * `idle`: no run is known. `stopping`: `stop` was called, and the run has not
+   * ended. `stopped`: the run has ended after a stop, so it writes nothing more.
+   */
+  readonly status:
+    | "idle"
+    | "running"
+    | "stopping"
+    | "stopped"
+    | "done"
+    | "failed";
+  /** The last value of the newest run. A run without a value has none. */
+  readonly value?: T;
+};
+
+/** Long work that `work()` made. The arguments are the key. */
+export type Work<Key extends readonly string[], T> = {
+  /** Starts a run. `false`: this key has a run that has not ended. */
+  readonly start: (...key: Key) => boolean;
+  /** Stops the run. `false`: no run is active, or it stops already. */
+  readonly stop: (...key: Key) => boolean;
+  /** The present state, and again after each change. It never ends itself. */
+  readonly source: (...key: Key) => Source<Result<WorkState<T>, never>>;
+};
+
+export type WorkOptions = {
+  /** Private sink for the cause of a failed run. Default: `console.error`. */
+  readonly reportError?: (cause: unknown) => void | Promise<void>;
+};
+
+/** `work()` keeps this number of ended runs that no person watches. */
+const ENDED_RUNS = 100;
+
+/**
+ * Long work that continues when no person watches it, such as an import.
+ *
+ * A key has at most one run. `run` gives a value after each step, and each
+ * viewer gets the newest value: a slow viewer does not slow the run. `stop`
+ * aborts the signal, and the run gets no step after its present one. A run that
+ * throws gets the status `failed`, and its cause goes to `reportError`.
+ *
+ * The work is in the memory of one process, and it ends with the process. The
+ * newest 100 ended runs stay, and each ended run that a person watches. After
+ * that, the status of the key is `idle`. So keep the result in your data.
+ *
+ * Call this once, and keep the result for the life of the server. Check the
+ * access before `start`, `stop`, and `serveRegion()`.
+ *
+ * @param run - Does the work for a key, and gives the progress after each step
+ *
+ * @example
+ * ```tsx
+ * const imports = work(async function* (signal, file: string) {
+ *   for (let row = await rowsDone(file); row < ROWS; row += 100) {
+ *     await writeRows(file, row, 100, signal);
+ *     yield row + 100;
+ *   }
+ * });
+ *
+ * const progress = (file: string): Region<WorkState<number>, never> => ({
+ *   target: id("progress"),
+ *   href: progressRoute.bind({ file }),
+ *   source: imports.source(file),
+ *   view: ({ status, value = 0 }) => <p>{status}: {value} rows</p>,
+ *   failed: () => <p role="alert">The import is not available.</p>,
+ * });
+ *
+ * imports.start("contacts"); // In the handler of a POST request.
+ * ```
+ */
+export const work = <Key extends readonly string[], T>(
+  run: (signal: AbortSignal, ...key: Key) => AsyncIterable<T>,
+  options: WorkOptions = {},
+): Work<Key, T> => {
+  type Run = { state: WorkState<T>; readonly stop: AbortController };
+  const { reportError = console.error } = options;
+  const runs = new Map<string, Run>();
+  const viewers = new Map<string, Set<() => void>>();
+  const status = (name: string) => runs.get(name)?.state.status;
+  const active = (name: string): boolean =>
+    status(name) === "running" || status(name) === "stopping";
+  const set = (name: string, own: Run, state: WorkState<T>): void => {
+    own.state = state;
+    viewers.get(name)?.forEach((wake) => wake());
+  };
+  /** Removes the oldest ended runs that no person watches. */
+  const forget = (): void => {
+    const ended = [...runs.keys()].filter((name) =>
+      !active(name) && !viewers.has(name)
+    );
+    ended.slice(0, -ENDED_RUNS).forEach((name) => runs.delete(name));
+  };
+  const perform = async (name: string, own: Run, key: Key): Promise<void> => {
+    const { signal } = own.stop;
+    let failed = false;
+    try {
+      for await (const value of run(signal, ...key)) {
+        set(name, own, { status: own.state.status, value });
+        // The loop ends the generator, and waits for its `finally` blocks.
+        if (signal.aborted) break;
+      }
+    } catch (cause) {
+      // A step that the stop ends throws the reason, or its own AbortError.
+      const stopped = signal.aborted && (cause === signal.reason ||
+        cause instanceof Error && cause.name === "AbortError");
+      failed = !stopped;
+      if (failed) reportFailure(reportError, cause);
+    }
+    // The newest ended run is the last in the map.
+    runs.delete(name);
+    runs.set(name, own);
+    set(name, own, {
+      ...own.state,
+      status: failed ? "failed" : signal.aborted ? "stopped" : "done",
+    });
+    forget();
+  };
+  return {
+    start: (...key) => {
+      const name = JSON.stringify(key);
+      if (active(name)) return false;
+      const own: Run = {
+        state: { status: "idle" },
+        stop: new AbortController(),
+      };
+      runs.set(name, own);
+      set(name, own, { status: "running" });
+      void perform(name, own, key);
+      return true;
+    },
+    stop: (...key) => {
+      const name = JSON.stringify(key);
+      const own = runs.get(name);
+      if (own?.state.status !== "running") return false;
+      set(name, own, { ...own.state, status: "stopping" });
+      own.stop.abort();
+      return true;
+    },
+    source: (...key) => {
+      const name = JSON.stringify(key);
+      return watch(
+        (wake) => {
+          const group = viewers.get(name) ?? new Set<() => void>();
+          viewers.set(name, group.add(wake));
+          return () => {
+            if (group.delete(wake) && group.size === 0) viewers.delete(name);
+          };
+        },
+        () => Promise.resolve(ok(runs.get(name)?.state ?? { status: "idle" })),
+      );
+    },
   };
 };
 
