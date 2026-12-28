@@ -74,6 +74,17 @@ const escapeRawText = (tag: string, text: string): string =>
     : escapeClosingTag(text, "style");
 const ELEMENT_NAME_RE = /^[A-Za-z][A-Za-z0-9:._-]*$/;
 
+/**
+ * True inside SVG or MathML, where the browser reads the text of `<style>` and
+ * `<script>` as normal markup, so it needs the normal escapes. The content of
+ * an SVG `<foreignObject>` is HTML again.
+ */
+const isForeignContent = (ancestors: readonly string[]): boolean => {
+  const names = ancestors.map((tag) => tag.toLowerCase());
+  return names.includes("math") ||
+    names.lastIndexOf("svg") > names.lastIndexOf("foreignobject");
+};
+
 const fail = (message: string): never => {
   throw new TypeError(message);
 };
@@ -354,7 +365,7 @@ function renderElement(
 
   // Raw text elements (script, style): do NOT HTML-escape content, but
   // prevent closing tags (and HTML comments in script) from breaking out.
-  if (RAW_TEXT_ELEMENTS.has(tag)) {
+  if (RAW_TEXT_ELEMENTS.has(tag) && !isForeignContent(ctx.ancestors)) {
     const inner = escapeRawText(tag, renderRawText(children));
     return `<${tag}${attrs}>${inner}</${tag}>`;
   }
