@@ -2,7 +2,12 @@
  * Tests for HSX Lens manifest extraction and workbench routes.
  */
 
-import { assertEquals, assertExists, assertStringIncludes } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertExists,
+  assertStringIncludes,
+} from "@std/assert";
 import { hsxComponent, id, route } from "@srdjan/hsx";
 import { jsx } from "hsx/jsx-runtime";
 import { createHsxLens, createHsxManifest } from "./mod.ts";
@@ -232,6 +237,8 @@ Deno.test("createHsxLens serves the workbench and manifest JSON", async () => {
   assertExists(page);
   assertEquals(page.status, 200);
   const html = await page.text();
+  // Without a doctype the browser lays the page out in quirks mode.
+  assert(html.startsWith("<!DOCTYPE html>"));
   assertStringIncludes(html, "HSX Lens");
   assertStringIncludes(html, "Search App");
   assertStringIncludes(html, "Manifest JSON");

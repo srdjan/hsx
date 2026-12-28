@@ -587,6 +587,7 @@ function renderWorkbench(
       basePath={basePath}
       diagnostics={diagnostics}
     />,
+    { doctype: true },
   );
 }
 
