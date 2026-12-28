@@ -872,6 +872,12 @@ Deno.test("gallery: a change in one window arrives in the other", () =>
       page.frameLocator("iframe").nth(index)
     );
     await expect(second.getByText("10 available")).toBeVisible();
+    // Chrome drops a click for a frame of another site before its first paint.
+    await expect.poll(() =>
+      first.locator("html").evaluate(() =>
+        performance.getEntriesByName("first-contentful-paint").length
+      )
+    ).toBe(1);
     await first.getByRole("button", { name: "Order one" }).click();
     await expect(second.getByText("9 available")).toBeVisible();
   }, GALLERY));
