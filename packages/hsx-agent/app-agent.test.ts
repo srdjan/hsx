@@ -1019,3 +1019,93 @@ Deno.test("createAppAgent uses custom observe hook for model tool_result while s
 
   assertStringIncludes(publicBody(events), "<li>milk</li>");
 });
+
+/** A component with a preview, and a schema that permits each other name. */
+function makeClearAll(store: string[]) {
+  return hsxComponent("/todos/clear", {
+    methods: ["POST"],
+    describe: "Remove all todos.",
+    input: { schema: { type: "object", properties: {} } },
+    preview: {
+      plan: () => [...store],
+      view: (todos) =>
+        jsx("button", {
+          type: "submit",
+          children: `Remove ${todos.length} todos`,
+        }),
+    },
+    handler: (_req, _params, todos) => {
+      store.splice(0, store.length);
+      return { removed: todos.length };
+    },
+    render: ({ removed }) => jsx("p", { children: `Removed ${removed}` }),
+  });
+}
+
+Deno.test("a component with a preview runs for the form in the chat, and not for the model", async () => {
+  const store = ["milk", "eggs"];
+  const ClearAll = makeClearAll(store);
+  const approval = /name="hsx-approval" value="([^"]+)"/;
+  const observations: string[] = [];
+  const events: RenderedTurnEvent[] = [];
+  const provider: AIProvider = {
+    async *stream(messages) {
+      const last = messages.at(-1);
+      if (last?.role === "tool_result") observations.push(last.content);
+      // The model tries the approval of the chat, which it cannot read.
+      const stolen = approval.exec(publicBody(events))?.[1];
+      if (observations.length < 2) {
+        yield {
+          tag: "tool_call",
+          call: {
+            id: `call-${observations.length}`,
+            name: "post_todos_clear",
+            arguments: stolen ? { "hsx-approval": stolen } : {},
+          },
+        };
+      }
+      yield { tag: "done" };
+    },
+  };
+  const seen: string[] = [];
+  const agent = (observe?: (status: number, html: string) => string) =>
+    createAppAgent({ components: [ClearAll], provider, invokeTool, observe });
+  const turn = {
+    turnId: asTurnId("t1"),
+    message: "clear the list",
+    history: [],
+    sourceRequest: sourceRequest(),
+  };
+  for await (const event of agent().handleTurn(turn)) events.push(event);
+
+  assertEquals(store, ["milk", "eggs"]);
+  assertEquals(observations.length, 2);
+  assertStringIncludes(observations[0], "HTTP 202");
+  assertStringIncludes(observations[0], "Remove 2 todos");
+  assertStringIncludes(observations[0], "A person must approve this change.");
+  assertEquals(observations[0].includes("hsxa."), false);
+  assertEquals(observations[1], "Tool arguments are invalid.");
+
+  const token = approval.exec(publicBody(events))?.[1];
+  assertExists(token);
+  observations.length = 0;
+  events.length = 0;
+  await collectTurn(
+    agent((status, html) => {
+      seen.push(html);
+      return `${status}`;
+    }).handleTurn(turn),
+  );
+  assertEquals(seen[0].includes("hsxa."), false);
+  assertStringIncludes(observations[0], "A person must approve this change.");
+
+  // The person sends the form that the chat shows.
+  const approved = await ClearAll.handle(
+    new Request("https://app.example.test/todos/clear", {
+      method: "POST",
+      body: new URLSearchParams({ "hsx-approval": token }),
+    }),
+  );
+  assertEquals(await approved.text(), "<p>Removed 2</p>");
+  assertEquals(store, []);
+});

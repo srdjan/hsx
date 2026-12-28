@@ -1,5 +1,6 @@
 import { Ajv2020, type ValidateFunction } from "ajv/dist/2020.js";
 import type { ToolDefinition } from "@srdjan/hsx-widgets";
+import { APPROVAL_FIELD } from "@srdjan/hsx/components";
 import type { AgentComponent } from "./types.ts";
 
 export type AgentToolFailure =
@@ -77,7 +78,8 @@ export function createAgentRegistry(
     resolve(name: string, args: unknown): AgentToolResolution {
       const registered = byName.get(name);
       if (!registered) return { tag: "unknown_tool", name };
-      if (!registered.validate(args)) {
+      // Only a person sends an approval, also when the schema permits the name.
+      if (!registered.validate(args) || Object.hasOwn(args, APPROVAL_FIELD)) {
         return { tag: "invalid_arguments", name };
       }
       return {

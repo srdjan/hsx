@@ -12,10 +12,22 @@
  * @module hsx-component
  */
 
-import type { Renderable } from "./jsx-runtime.ts";
+import {
+  APPROVAL_FIELD,
+  approvalFor,
+  checkApproval,
+  newApprovalKey,
+} from "./approval.ts";
+import { jsx, type Renderable } from "./jsx-runtime.ts";
 import { reportFailure } from "./report-failure.ts";
 import { entityTag, holdsTag } from "./entity-tag.ts";
-import { isNullBodyStatus, render as renderResponse } from "./render.ts";
+import {
+  isNullBodyStatus,
+  render as renderResponse,
+  renderHtml,
+  unsafeHtml,
+} from "./render.ts";
+import { limitBody } from "./request-body.ts";
 import {
   type BoundRoute,
   type EventName,
@@ -122,12 +134,46 @@ export type EventsDescriptor = {
 };
 
 /**
+ * The parts of the `preview` option of {@link hsxComponent}.
+ *
+ * @typeParam Params - Path parameters extracted from the route
+ * @typeParam Plan - The change that `plan` computes and `handler` applies
+ */
+export type HsxPreview<Params, Plan> = {
+  /**
+   * Read the data and compute the change. Write nothing: HSX calls `plan` for
+   * each request, also for one that it does not approve.
+   */
+  readonly plan: (req: Request, params: Params) => Plan | Promise<Plan>;
+  /**
+   * Show the change, with a submit button. HSX puts this into a form. Give no
+   * control a `name`. Show the old values, so that a second approval of an
+   * applied change fails. A time or a random ID prevents each approval.
+   */
+  readonly view: (plan: Plan) => Renderable;
+  /** The note above a preview that replaces an approved one. */
+  readonly changed?: Renderable;
+  /**
+   * The page with the form, for a browser that sends the form itself. HSX sets
+   * the status and `Cache-Control: no-store`. Without `page`, that browser
+   * gets the form alone.
+   */
+  readonly page?: (form: Renderable) => Response | Promise<Response>;
+  /**
+   * An HMAC SHA-256 key with the usages `sign` and `verify`. Give all servers
+   * of one application the same key. The default is a new key for each process.
+   */
+  readonly key?: CryptoKey;
+};
+
+/**
  * Options for creating an HSX Component.
  *
  * @typeParam Params - Path parameters extracted from the route
  * @typeParam Props - The props type for the render function
+ * @typeParam Plan - The plan of `preview`. Without `preview`, it is `undefined`
  */
-export interface HsxComponentOptions<Params, Props> {
+export interface HsxComponentOptions<Params, Props, Plan = undefined> {
   /**
    * HTTP methods this component handles. `GET` also answers `HEAD`.
    * @default ["GET"]
@@ -167,10 +213,29 @@ export interface HsxComponentOptions<Params, Props> {
   consumes?: ReadonlyArray<EventName<string, unknown>>;
 
   /**
+   * A person must approve the change before `handler` runs. The component
+   * accepts POST only, with URL-encoded fields of at most 64 KiB.
+   *
+   * A request without an approval gets status 202 and a form: the fields of
+   * the request, the `view` of the `plan`, and a hidden approval. When the form
+   * comes back, HSX makes the plan again. If the view gives the same HTML,
+   * `handler` gets that plan. If not, the answer is status 409 with the new
+   * preview. An approval is good for ten minutes, for one path and one set of
+   * fields.
+   */
+  preview?: HsxPreview<Params, Plan>;
+
+  /**
    * Handler function that processes the request and returns props.
    * The props returned MUST match the render function's expected props.
+   * With `preview`, the third argument is the plan that the person approved.
+   * Apply this plan, and refuse it when the data no longer agrees with it.
    */
-  handler: (req: Request, params: Params) => Props | Promise<Props>;
+  handler: (
+    req: Request,
+    params: Params,
+    plan: Plan,
+  ) => Props | Promise<Props>;
 
   /**
    * Render function that produces JSX from props.
@@ -367,6 +432,121 @@ const varyForNavigation = (
   return response;
 };
 
+// =============================================================================
+// Preview
+// =============================================================================
+
+const PREVIEW_BODY_BYTES = 65_536;
+const FORM_TYPE = "application/x-www-form-urlencoded";
+
+let processKey: Promise<CryptoKey> | undefined;
+
+type Gate<Plan> =
+  | { readonly tag: "run"; readonly req: Request; readonly plan: Plan }
+  | { readonly tag: "ask"; readonly response: Response };
+
+/** Give the approved plan, or the form that asks a person for the approval. */
+const previewGate = async <Params, Plan>(
+  preview: HsxPreview<Params, Plan>,
+  req: Request,
+  params: Params,
+  report: HsxErrorReporter,
+): Promise<Gate<Plan>> => {
+  // A file cannot go into the form, so a multipart body has no preview.
+  if (
+    req.body !== null &&
+    !(req.headers.get("content-type") ?? "").toLowerCase().startsWith(FORM_TYPE)
+  ) {
+    throw new HsxHttpError(415, "Send the fields as a URL-encoded form.");
+  }
+  const sent = new URLSearchParams(
+    await limitBody(req, PREVIEW_BODY_BYTES).text(),
+  );
+  const token = sent.get(APPROVAL_FIELD);
+  sent.delete(APPROVAL_FIELD);
+  // A browser sends CRLF for a line break, and HTMX sends LF.
+  const fields = [...sent].map(([name, value]) =>
+    [name, value.replace(/\r\n?/g, "\n")] as const
+  );
+  const url = new URL(req.url);
+  const action = url.pathname + url.search;
+  const headers = new Headers(req.headers);
+  headers.set("content-type", FORM_TYPE);
+  headers.delete("content-length");
+  // The plan and the handler each read the fields, without the approval.
+  const fieldsRequest = (): Request =>
+    new Request(req.url, {
+      method: req.method,
+      headers,
+      body: sent.toString(),
+      signal: req.signal,
+    });
+
+  const plan = await preview.plan(fieldsRequest(), params);
+  const html = renderHtml(preview.view(plan));
+  const key = preview.key ?? await (processKey ??= newApprovalKey());
+  const subject = JSON.stringify([req.method, action, fields]);
+  const now = Date.now();
+  const approval = await checkApproval(key, subject, html, token, now);
+  if (approval === "approved") {
+    return { tag: "run", req: fieldsRequest(), plan };
+  }
+
+  const changed = approval === "changed";
+  if (
+    changed &&
+    renderHtml(preview.view(await preview.plan(fieldsRequest(), params))) !==
+      html
+  ) {
+    reportFailure(
+      report,
+      new Error(
+        `One request to ${url.pathname} gave two previews that differ. If the ` +
+          "data did not change, no approval can match: remove each time and " +
+          "random value from the preview.",
+      ),
+    );
+  }
+  const form = jsx("form", {
+    method: "post",
+    action,
+    post: action,
+    target: "this",
+    swap: "outerHTML",
+    statusSwap: { "409": "swap:outerHTML" },
+    // A person must read the new preview before the next approval.
+    ...(changed ? { tabindex: -1, autofocus: true } : {}),
+    children: [
+      ...fields.map(([name, value]) =>
+        jsx("input", { type: "hidden", name, value })
+      ),
+      jsx("input", {
+        type: "hidden",
+        name: APPROVAL_FIELD,
+        value: await approvalFor(key, subject, html, now),
+      }),
+      changed
+        ? preview.changed ??
+          jsx("p", { role: "alert", children: "The preview changed." })
+        : null,
+      unsafeHtml(html),
+    ],
+  });
+  const response = preview.page && isNavigation(req.headers)
+    ? await preview.page(form)
+    : renderResponse(form);
+  const responseHeaders = new Headers(response.headers);
+  // The approval is for one person.
+  responseHeaders.set("cache-control", "no-store");
+  return {
+    tag: "ask",
+    response: new Response(response.body, {
+      status: changed ? 409 : 202,
+      headers: responseHeaders,
+    }),
+  };
+};
+
 let processId: string | undefined;
 
 /**
@@ -420,12 +600,14 @@ const componentTag = (
 export function hsxComponent<
   Path extends string,
   Props,
+  Plan = undefined,
 >(
   path: Path,
-  options: HsxComponentOptions<MatchedParamsFromPath<Path>, Props>,
+  options: HsxComponentOptions<MatchedParamsFromPath<Path>, Props, Plan>,
 ): HsxComponent<Path, Props> {
   const {
     methods: configuredMethods = ["GET"],
+    preview,
     handler,
     render: renderFn,
     native,
@@ -443,6 +625,12 @@ export function hsxComponent<
   const methods: readonly HttpMethod[] = Object.freeze([
     ...configuredMethods,
   ]);
+
+  if (preview && methods.join() !== "POST") {
+    throw new TypeError(
+      `The component ${path} has a preview, so its methods must be ["POST"].`,
+    );
+  }
 
   const componentRoute = route(path);
 
@@ -471,8 +659,16 @@ export function hsxComponent<
         );
       }
 
-      // Call handler to get props
-      const props = await handler(req, params);
+      const gate = preview &&
+        await previewGate(preview, req, params, reportError ?? console.error);
+      if (gate?.tag === "ask") return gate.response;
+
+      // Call handler to get props. Without a preview, Plan is undefined.
+      const props = await handler(
+        gate?.req ?? req,
+        params,
+        gate?.plan as Plan,
+      );
       const navigation = native !== undefined && isNavigation(req.headers);
       const renderStatus = typeof status === "function"
         ? status(props)

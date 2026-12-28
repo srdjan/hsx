@@ -20,6 +20,7 @@ import {
   type AgentRegistry,
   type AgentToolInvoker,
   createAgentRegistry,
+  observeResponse,
   type ToolDefinition,
 } from "@srdjan/hsx-agent/registry";
 import {
@@ -266,9 +267,13 @@ async function callTool(
     const result: Record<string, unknown> = {
       content: [{
         type: "text",
-        text: ctx.observe
-          ? ctx.observe(response.status, html)
-          : projectObservation(response.status, html, ctx.observationCap),
+        text: observeResponse(
+          response.status,
+          html,
+          ctx.observe ??
+            ((status, safe) =>
+              projectObservation(status, safe, ctx.observationCap)),
+        ),
       }],
     };
     // Execution failures the model should observe and recover from carry

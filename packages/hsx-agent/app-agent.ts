@@ -15,6 +15,7 @@ import {
   runAgentLoop,
   type ToolExecution,
 } from "@srdjan/hsx-genui/agent-loop";
+import { observeResponse } from "./observation.ts";
 import { createAgentRegistry } from "./registry.ts";
 import type {
   AgentComponent,
@@ -160,13 +161,13 @@ export function buildAppAgent(
               const html = await response.text();
               return {
                 output: html,
-                observation: options.observe
-                  ? options.observe(response.status, html)
-                  : projectObservation(
-                    response.status,
-                    html,
-                    observationCap,
-                  ),
+                observation: observeResponse(
+                  response.status,
+                  html,
+                  options.observe ??
+                    ((status, safe) =>
+                      projectObservation(status, safe, observationCap)),
+                ),
                 isError: response.status >= 400,
               };
             },

@@ -128,6 +128,12 @@ navigation with a page or a 303, and `render` answers HTMX. The `etag` option
 gives a value that changes with the HTML: a browser that holds it gets a 304,
 without a call of `render` or `native`.
 
+**Approval of a change:** The `preview` option of `hsxComponent` answers a POST
+with 202 and a form that shows the change. `handler` runs only with the plan
+that the person saw: other data gives a 409 with the new preview. `hsx-agent`
+and `hsx-mcp` remove the approval from each text for a model (`removeApprovals`)
+and refuse it as an argument.
+
 **Safety:** `script`/`style` children are not HTML-escaped, but `</script` (and
 `<!--` as `\u003c!--`) inside `<script>` and `</style` inside `<style>` are
 escaped to prevent closing-tag breakout. `unsafeHtml()` emits pre-sanitized HTML

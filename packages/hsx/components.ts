@@ -43,6 +43,7 @@ export {
   type HsxComponentOptions,
   type HsxErrorReporter,
   HsxHttpError,
+  type HsxPreview,
   type HttpMethod,
   type ServableComponent,
   serveComponents,
@@ -55,6 +56,7 @@ export type {
 } from "./fields.ts";
 export type { Fail, Ok, Result } from "./result.ts";
 export { limitBody } from "./request-body.ts";
+export { APPROVAL_FIELD, removeApprovals } from "./approval.ts";
 export {
   type HsxPage,
   hsxPage,

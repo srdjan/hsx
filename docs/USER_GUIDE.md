@@ -560,6 +560,100 @@ A response with a tag gets `Cache-Control: private, no-cache` when it has no
 `Cache-Control`: the browser keeps the HTML, and asks each time if it is
 current.
 
+### Ask a person to approve a change
+
+Add `preview` when a person must see a change before it occurs. `plan` reads the
+data and computes the change. `view` shows the plan, with a submit button.
+`handler` gets the approved plan as its third argument, with the type that
+`plan` returns.
+
+```tsx
+import { hsxComponent } from "@srdjan/hsx";
+
+const stock = new Map([["tea", 4], ["rice", 0], ["salt", 0]]);
+
+const RemoveEmpty = hsxComponent("/items/remove-empty", {
+  methods: ["POST"],
+  preview: {
+    plan: () =>
+      [...stock].filter(([, count]) => count === 0).map(([name]) => name),
+    view: (names) => (
+      <>
+        <p>Remove {names.join(", ")}?</p>
+        <button type="submit">Remove</button>
+      </>
+    ),
+  },
+  handler: (_req, _params, names) => ({
+    removed: names.filter((name) =>
+      stock.get(name) === 0 && stock.delete(name)
+    ),
+  }),
+  render: ({ removed }) => <p role="status">Removed: {removed.join(", ")}</p>,
+});
+
+// A browser sends the form of the answer. This function does the same.
+const send = async (form?: Response) =>
+  RemoveEmpty.handle(
+    new Request("https://example.org/items/remove-empty", {
+      method: "POST",
+      body: new URLSearchParams(
+        /name="(hsx-approval)" value="([^"]+)"/.exec(await form?.text() ?? "")
+          ?.slice(1, 3).join("="),
+      ),
+    }),
+  );
+
+const asked = await send(); // 202: the form. Nothing is removed.
+stock.set("tea", 0); // Another person changes the data.
+const refused = await send(asked); // 409: the form with the new preview.
+const done = await send(refused); // 200: the handler removes three items.
+console.log(asked.status, refused.status, done.status, stock.size); // 202 409 200 0
+```
+
+A request without an approval writes nothing. The answer has the status `202`
+and a form: the fields of the request, the view, and a hidden approval. When the
+form comes back, HSX makes the plan again and renders it. If the HTML is the
+same, `handler` runs with that plan. If not, the answer has the status `409` and
+the new preview, with the note from `changed`, and the focus goes to the form.
+The form replaces itself with each answer.
+
+The promise is that the change that runs is the change that the person saw.
+Three rules keep it:
+
+- Write nothing in `plan`. Apply only the plan in `handler`, and read no other
+  data there.
+- Other requests can run between `plan` and `handler`. Put the old values in the
+  plan. In `handler`, compare them and write in one step or one transaction.
+- Show the old values in `view`, and no time or random value. A preview that
+  differs at each render gets a `409` each time, and HSX reports the cause to
+  `reportError`.
+
+An approval is good for ten minutes, for one path with its query and one set of
+fields. After that, the answer is a new `202`. HSX keeps no state, so the same
+approval runs `handler` again while the preview gives the same HTML. A view with
+the old values prevents this, because an applied change gives other HTML.
+
+The component accepts only `POST`, with URL-encoded fields of at most 64 KiB. A
+file upload gets the status `415`. Give no control in `view` a `name`. The
+approval proves that a browser got the preview. It does not identify the person,
+so check the access in `plan`.
+
+| Option    | Use                                                                       |
+| --------- | ------------------------------------------------------------------------- |
+| `changed` | The note above a preview that replaces an approved one                    |
+| `page`    | The response for a form that the browser sends itself, without scripts    |
+| `key`     | One HMAC SHA-256 key (`sign`, `verify`) for all servers of an application |
+
+An agent cannot approve. `createAppAgent` and `createMcpHandler` remove each
+approval from the text for the model, add a note that a person must approve, and
+refuse an argument with the name `hsx-approval`. In a chat from
+`createGenUIRoutes`, the person approves the form in the answer. An MCP client
+gets only the text, so the person makes the change in the application. If you
+write your own text for a model, call `removeApprovals(html)` first.
+
+**Runnable example:** `deno task example:price-desk`.
+
 ### Share form fields with a handler and an agent
 
 Use `formFields()` to declare each field once. Spread its attributes onto the

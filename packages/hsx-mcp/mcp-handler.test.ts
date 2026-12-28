@@ -595,3 +595,55 @@ Deno.test("createMcpHandler rejects an invalid maxBodyBytes", () => {
     );
   }
 });
+
+Deno.test("tools/call of a component with a preview writes nothing and gives no approval", async () => {
+  const store = ["milk", "eggs"];
+  const responses: string[] = [];
+  const ClearAll = hsxComponent("/todos/clear", {
+    methods: ["POST"],
+    describe: "Remove all todos.",
+    input: { schema: { type: "object", properties: {} } },
+    preview: {
+      plan: () => store.length,
+      view: (count) =>
+        jsx("button", { type: "submit", children: `Remove ${count} todos` }),
+    },
+    handler: () => {
+      store.splice(0, store.length);
+      return {};
+    },
+    render: () => jsx("p", { children: "Removed" }),
+  });
+  const mcp = createTestMcpHandler({
+    components: [ClearAll],
+    // The application sees the form, and can show it to a person.
+    invokeTool: async (invocation) => {
+      const response = await invokeTool(invocation);
+      responses.push(await response.clone().text());
+      return response;
+    },
+  });
+  const call = async (args: Record<string, unknown>) =>
+    (await (await mcp.handle(post(rpc(1, "tools/call", {
+      name: "post_todos_clear",
+      arguments: args,
+    })))!).json()).result;
+
+  const first = await call({});
+  const token = /name="hsx-approval" value="([^"]+)"/.exec(responses[0])?.[1];
+  assertEquals(typeof token, "string");
+  assertEquals(first.isError, undefined);
+  assertStringIncludes(first.content[0].text, "HTTP 202");
+  assertStringIncludes(first.content[0].text, "Remove 2 todos");
+  assertStringIncludes(first.content[0].text, "A person must approve");
+  assertEquals(JSON.stringify(first).includes("hsxa."), false);
+
+  // Also a client that has the approval cannot send it as an argument.
+  const second = await call({ "hsx-approval": token });
+  assertEquals(second, {
+    content: [{ type: "text", text: "Tool arguments are invalid." }],
+    isError: true,
+  });
+  assertEquals(responses.length, 1);
+  assertEquals(store, ["milk", "eggs"]);
+});
