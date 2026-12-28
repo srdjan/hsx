@@ -148,28 +148,34 @@ const inspect = (
         if (!ancestors.length && text.trim()) extras.hasText = true;
       }),
       onElement(tag, props, ancestors) {
-        if (ancestors.includes("template")) return;
-        if (extras) {
-          // HTMX removes the document title before it extracts other writes.
-          if (!sawTitle && tag === "title" && !ancestors.includes("svg")) {
+        const depth = ancestors.length;
+        if (part && depth <= part.depth) part = undefined;
+        const template = ancestors.lastIndexOf("template");
+        if (template !== -1) {
+          // Only the stripped wrapper of this write exposes its contents.
+          if (part?.depth !== template || part.write.swap === "outerHTML") {
+            return;
+          }
+        } else if (sample === "response" && !ancestors.includes("svg")) {
+          // HTMX lifts the first HTML title before it unwraps templates.
+          if (!sawTitle && tag === "title") {
             sawTitle = true;
             return;
           }
-          if (ancestors.includes("title") && !ancestors.includes("svg")) return;
-          if (
-            /^hx-/i.test(tag) || (tag === "template" && props.hx !== undefined)
-          ) {
-            extras.partial = true;
-            return;
-          }
+          if (ancestors.includes("title")) return;
+        }
+        if (
+          extras &&
+          (/^hx-/i.test(tag) || (tag === "template" && props.hx !== undefined))
+        ) {
+          extras.partial = true;
+          return;
         }
         if (
           tag === "template" && (props.shadowrootmode || props.shadowRootMode)
         ) return;
-        const depth = ancestors.length;
         const path = [...ancestors, tag].join(" > ");
         const selector = collectTarget(page, tag, props, path)?.selector;
-        if (part && depth <= part.depth) part = undefined;
         if (sample === "response") {
           if (props.preserve) effect = "preserve";
           if (props.swapOob === true || typeof props.swapOob === "string") {

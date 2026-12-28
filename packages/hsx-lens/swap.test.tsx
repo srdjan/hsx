@@ -73,6 +73,25 @@ Deno.test("a replacement can restore IDs without duplicating them", () => {
   assertEquals(warnings(order, response), []);
 });
 
+Deno.test("a single swap removes only the first HTML title from its response", () => {
+  const response = (
+    <section id="panel">
+      <svg>
+        <title id="icon">Icon</title>
+      </svg>
+      <title id="total">Saved</title>
+      <title id="next">Next</title>
+      <form id="check" get="/check" target="#next" indicator="#icon" />
+    </section>
+  );
+  assertEquals(warnings(order, response), [{
+    tag: "missing_target",
+    source: "#refresh",
+    attr: "target",
+    selector: "#total",
+  }]);
+});
+
 Deno.test("outerHTML can remove the source's own target", () => {
   assertEquals(warnings(sample(save, empty), <p>Saved</p>), [{
     tag: "missing_target",

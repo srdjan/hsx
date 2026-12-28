@@ -26,6 +26,34 @@ const page = {
 };
 const source = id("save");
 
+Deno.test("an unwrapped out-of-band template supplies live targets", () => {
+  const response = (
+    <>
+      <form id="check" get="/check" target="#label" />
+      <template swapOob="innerHTML:#notice">
+        <output id="total">14</output>
+        <title id="label">Saved</title>
+        <template>
+          <span id="total" />
+        </template>
+      </template>
+    </>
+  );
+  assertEquals(traceHsxResponse({ page, source, response }), {
+    ok: true,
+    value: {
+      status: 200,
+      rule: null,
+      mainSkipped: null,
+      writes: [
+        { kind: "main", target: "#results", swap: "innerHTML" },
+        { kind: "oob", target: "#notice", swap: "innerHTML" },
+      ],
+      warnings: [],
+    },
+  });
+});
+
 Deno.test("one response can move a target, duplicate an ID and remove an indicator", () => {
   const response = (
     <div>
@@ -115,6 +143,21 @@ const replacedResultsAndNotice = {
     }],
   },
 } as const;
+
+Deno.test("a retained out-of-band template keeps its contents inert", () => {
+  const response = (
+    <>
+      <p>Saved</p>
+      <template id="notice" swapOob="outerHTML:#notice">
+        <output id="total">14</output>
+      </template>
+    </>
+  );
+  assertEquals(
+    traceHsxResponse({ page, source, response }),
+    replacedResultsAndNotice,
+  );
+});
 
 const noticeOnly = {
   whitespace: ["  ", notice],
