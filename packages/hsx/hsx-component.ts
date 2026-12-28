@@ -79,10 +79,14 @@ export class HsxHttpError extends Error {
   }
 }
 
+/** Without HX-Push-Url, HTMX changes the address but not the page. */
 function responseFromHsxHttpError(error: HsxHttpError): Response {
   const headers = new Headers(error.headers);
   if (!headers.has("content-type")) {
     headers.set("content-type", "text/plain; charset=utf-8");
+  }
+  if (error.status >= 400 && !headers.has("hx-push-url")) {
+    headers.set("hx-push-url", "false");
   }
   return new Response(isNullBodyStatus(error.status) ? null : error.body, {
     status: error.status,
@@ -731,10 +735,9 @@ export function hsxComponent<
       reportFailure(reportError ?? console.error, error);
 
       // Return a generic error response to avoid leaking internal details
-      return new Response("Internal Server Error", {
-        status: 500,
-        headers: { "content-type": "text/plain; charset=utf-8" },
-      });
+      return responseFromHsxHttpError(
+        new HsxHttpError(500, "Internal Server Error"),
+      );
     }
   };
 

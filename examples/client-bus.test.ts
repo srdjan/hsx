@@ -10,6 +10,9 @@ import { jsx } from "hsx/jsx-runtime";
 import {
   createSSEResponse,
   encodeSSEFrame,
+  hsxComponent,
+  HsxHttpError,
+  hsxPage,
   id,
   once,
   type Renderable,
@@ -18,6 +21,7 @@ import {
   route,
   saveBack,
   saveLost,
+  serveComponents,
   SSE_CLOSE_EVENT,
   uploadProgress,
 } from "@srdjan/hsx";
@@ -428,6 +432,56 @@ Deno.test("htmx: a boosted link with pushUrl false keeps the address", () =>
       assertEquals(new URL(page.url()).pathname, "/loud");
     },
   ));
+
+Deno.test("htmx: an error that changes nothing on the page keeps the address", () => {
+  const Item = hsxComponent("/items/:id", {
+    handler: (_request, { id }): string => {
+      if (id === "gone") throw new HsxHttpError(404, "No such item");
+      if (id === "broken") throw new Error("private");
+      return id;
+    },
+    render: (id) => `Item ${id}`,
+    reportError: () => {},
+  });
+  const links = ["gone", "broken", "7"].map((id) =>
+    jsx("a", {
+      get: Item.bind({ id }),
+      target: "#item",
+      pushUrl: true,
+      children: id,
+    })
+  );
+  const Page = hsxPage(() =>
+    jsx("html", {
+      lang: "en",
+      children: [
+        jsx("head", { children: jsx("title", { children: "Items" }) }),
+        jsx("body", {
+          children: [links, jsx("output", { id: "item", children: "None" })],
+        }),
+      ],
+    })
+  );
+  return withPage(
+    (request) => serveComponents([Item], request) ?? Page.render(),
+    async (page) => {
+      for (const id of ["gone", "broken"]) {
+        const answer = page.waitForResponse(`**/items/${id}`);
+        await page.getByRole("link", { name: id }).click();
+        await (await answer).finished();
+      }
+      await page.getByRole("link", { name: "7" }).click();
+      await expect(page.locator("output")).toHaveText("Item 7");
+      assertEquals(new URL(page.url()).pathname, "/items/7");
+      await page.goBack();
+      assertEquals(new URL(page.url()).pathname, "/");
+    },
+    [{ path: "/items/gone", status: 404 }, {
+      path: "/items/broken",
+      status: 500,
+    }],
+  );
+});
 
 Deno.test("client bus: dismissing a message also refreshes the count", () =>
   withBody(
