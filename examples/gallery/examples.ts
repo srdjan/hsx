@@ -23,6 +23,7 @@ import * as mcpTodos from "../mcp-todos/server.tsx";
 import * as pageStream from "../page-stream/server.tsx";
 import * as partsCatalog from "../parts-catalog/server.tsx";
 import * as polling from "../polling/server.tsx";
+import * as priceDesk from "../price-desk/server.tsx";
 import * as printRoom from "../print-room/server.tsx";
 import * as releaseMatrix from "../release-matrix/server.tsx";
 import * as statusWall from "../status-wall/server.tsx";
@@ -84,6 +85,7 @@ export const groups: Readonly<
     "generative-ui": { title: "Generative UI", ...generativeUi },
     "todos-copilot": { title: "Todos copilot", ...todosCopilot },
     "mcp-todos": { title: "MCP server", ...mcpTodos },
+    "price-desk": { title: "Price desk", windows: 2, ...priceDesk },
     "lens": { title: "HSX Lens", ...lens },
   },
 };

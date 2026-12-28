@@ -43,6 +43,7 @@ your browser does not find that address, run one example alone with
 | `lens`            | The HSX Lens on a shop with two faults                        |
 | `todos-copilot`   | An AI copilot and an MCP server on the same components        |
 | `mcp-todos`       | Keyless loopback MCP server with `list_todos` + HTMX UI       |
+| `price-desk`      | A person approves the exact change that a copilot proposes    |
 
 Start with `todos`.
 

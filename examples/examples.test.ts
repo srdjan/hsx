@@ -1145,6 +1145,104 @@ Deno.test("print-room: two connections serve eighteen panels and a stop preserve
     await expect(page.getByText("1 connection, 9 live panels")).toBeVisible();
   }));
 
+/** The row of an item in the price list. */
+const priceRow = (page: Page, name: string): Locator =>
+  page.getByRole("listitem").filter({ hasText: name });
+
+const savePrice = async (page: Page, name: string, price: string) => {
+  const field = page.getByLabel(`New price of ${name}`);
+  await field.fill(price);
+  await field.press("Enter");
+};
+
+Deno.test("price-desk: an approval of old prices writes nothing, and the next approval writes", () =>
+  withServer("price-desk", (url) =>
+    withChrome(async (page) => {
+      const other = await page.context().browser()!.newPage();
+      await page.goto(url);
+      await other.goto(url);
+      const card = page.getByRole("log").locator("form");
+
+      // The copilot proposes, and writes nothing.
+      await page.getByRole("button", { name: "Send" }).click();
+      await expect(card.getByRole("row", { name: "Tent 120.00 96.00" }))
+        .toBeVisible();
+      await expect(card.getByRole("row")).toHaveCount(4);
+      await expect(page.getByText("I cannot change a price.")).toBeVisible();
+      await expect(priceRow(page, "Tent")).toContainText("120.00");
+      await expect(page.getByRole("button", { name: "Send" })).toBeFocused();
+
+      // The other window changes one of the prices of the card.
+      await savePrice(other, "Tent", "100");
+      await expect(priceRow(page, "Tent")).toContainText("100.00");
+      await expect(other.getByLabel("New price of Tent")).toBeFocused();
+      await expect(other.getByLabel("New price of Tent")).toHaveValue("");
+
+      const approve = card.getByRole("button", { name: "Approve" });
+      await approve.focus();
+      await approve.press("Enter");
+      await expect(card.getByRole("alert")).toHaveText(
+        "The prices changed. Check the new numbers.",
+      );
+      await expect(card.getByRole("row", { name: "Tent 100.00 80.00" }))
+        .toBeVisible();
+      await expect(card).toBeFocused();
+      await expect(priceRow(page, "Tent")).toContainText("100.00");
+      await expect(priceRow(page, "Camp stove")).toContainText("45.00");
+
+      await page.keyboard.press("Tab");
+      await expect(approve).toBeFocused();
+      await approve.press("Enter");
+      const done = page.getByRole("log").getByRole("status");
+      await expect(done).toHaveText("3 prices changed.");
+      await expect(done).toBeFocused();
+      for (const window of [page, other]) {
+        await expect(priceRow(window, "Tent")).toContainText("80.00");
+        await expect(priceRow(window, "Camp stove")).toContainText("36.00");
+        await expect(priceRow(window, "Kettle")).toContainText("25.00");
+      }
+      for (const width of [375, 1280]) {
+        await page.setViewportSize({ width, height: 800 });
+        assertEquals(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+          width,
+        );
+      }
+    }, { path: "/cuts", status: 409 })));
+
+Deno.test("price-desk: without JavaScript, a person approves the card of the form", () =>
+  withServer("price-desk", (url) =>
+    withChrome(
+      async (page) => {
+        await page.goto(url);
+        await page.getByLabel("Category").selectOption("kitchen");
+        await page.getByLabel("Percent").fill("50");
+        await page.getByRole("button", { name: "Show the change" }).click();
+        await expect(page.getByRole("row", { name: "Kettle 25.00 12.50" }))
+          .toBeVisible();
+        await expect(priceRow(page, "Kettle")).toContainText("25.00");
+
+        const other = await page.context().browser()!.newPage();
+        await other.goto(url);
+        await savePrice(other, "Kettle", "30");
+        await expect(priceRow(other, "Kettle")).toContainText("30.00");
+
+        await page.getByRole("button", { name: "Approve" }).click();
+        await expect(page.getByRole("alert")).toBeVisible();
+        await expect(page.getByRole("row", { name: "Kettle 30.00 15.00" }))
+          .toBeVisible();
+        await expect(priceRow(page, "Pan")).toContainText("32.50");
+
+        await page.getByRole("button", { name: "Approve" }).click();
+        await expect(page).toHaveURL(`${url}/`);
+        await expect(priceRow(page, "Kettle")).toContainText("15.00");
+        await expect(priceRow(page, "Pan")).toContainText("16.25");
+        await expect(priceRow(page, "Tent")).toContainText("120.00");
+      },
+      { path: "/cuts", status: 409 },
+      false,
+    )));
+
 Deno.test("board: the text of a person stays, and a save of an old version gets a 409", () =>
   withServer("board", (url) =>
     withChrome(async (ana) => {

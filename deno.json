@@ -89,6 +89,7 @@
     "example:boosted-pages": "deno run --allow-net examples/boosted-pages/server.tsx",
     "example:inline-edit": "deno run --allow-net examples/inline-edit/server.tsx",
     "example:file-upload": "deno run --allow-net examples/file-upload/server.tsx",
+    "example:price-desk": "deno run --allow-net examples/price-desk/server.tsx",
     "example:votes": "deno run --allow-net examples/votes/server.tsx",
     "example:board": "deno run --allow-net examples/board/server.tsx",
     "example:print-room": "deno run --allow-net examples/print-room/server.tsx",
