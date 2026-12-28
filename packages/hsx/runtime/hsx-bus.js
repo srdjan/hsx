@@ -32,16 +32,22 @@
   // HTMX can issue trigger="load" requests before the bus starts. Give
   // the request and the later connection the same feed identity.
   const CONNECT = "data-hsx-sse-connect";
-  const feeds = new WeakMap();
+  const LIVE = "data-hsx-live";
+  const bindings = new WeakMap();
   const refreshes = new WeakMap();
-  const feedFor = (el, url) => {
-    if (!feeds.has(el)) feeds.set(el, { el, url });
-    return feeds.get(el);
+  const keyFor = (el, url) => el.hasAttribute(LIVE) ? url : el;
+  const matches = (el, { key, url }) =>
+    el.getAttribute(CONNECT) === url && keyFor(el, url) === key;
+  const bindingFor = (el, url) => {
+    if (!bindings.has(el)) {
+      bindings.set(el, { el, url, key: keyFor(el, url) });
+    }
+    return bindings.get(el);
   };
   document.addEventListener("htmx:before:request", ({ detail }) => {
     const el = detail?.ctx?.target;
     const url = el?.getAttribute?.(CONNECT);
-    if (url) refreshes.set(detail.ctx, feedFor(el, url));
+    if (url) refreshes.set(detail.ctx, bindingFor(el, url));
   });
 
   const run = () => {
@@ -219,10 +225,9 @@
     };
 
     // ---- SSE ------------------------------------------------------------
-    // HTMX 4 dropped SSE from core, so the bus owns the EventSource. An element
-    // carrying data-hsx-sse-connect opens one connection, listens for the event
-    // named by data-hsx-sse-swap (default "message"), and inserts each frame at
-    // the position named by its own hx-swap (default beforeend).
+    // HTMX 4 dropped SSE from core, so the bus owns the EventSource. A live
+    // region shares a feed by URL and reads "#id" or "message". Each other
+    // element has its own feed and reads data-hsx-sse-swap or "message".
     //
     // The server's final "hsx-sse-close" frame closes the connection. Without
     // it EventSource reconnects on every server close and replays the stream.
@@ -232,7 +237,7 @@
     // sseConnect at an origin you do not control.
 
     const SSE_CLOSE = "hsx-sse-close";
-    const sources = new Map(); // element -> EventSource
+    const feeds = new Map(); // live URL or raw element -> feed
 
     const POSITIONS = {
       innerHTML: "innerHTML",
@@ -466,7 +471,7 @@
       if (!task?.target) return;
       const prior = refreshes.get(event.detail.ctx);
       if (
-        prior?.el === task.target && prior !== feeds.get(task.target) &&
+        prior?.el === task.target && prior !== bindings.get(task.target) &&
         (task.swapSpec.style === "innerHTML" ||
           task.swapSpec.style === "innerMorph")
       ) {
@@ -488,8 +493,7 @@
 
     const isBlank = (node) => node.nodeType === 3 && !node.textContent.trim();
 
-    const insert = (el, pos, html) => {
-      const frame = parse(html);
+    const insert = (el, pos, frame) => {
       if (compare(el, pos, frame) === "stale") return;
       takeOob(frame);
       const nodes = [...frame.childNodes];
@@ -507,7 +511,6 @@
     // HTML, so a plain request tells why the stream stopped. A stream without
     // the mark can repeat an effect, and never gets a second request.
 
-    const LIVE = "data-hsx-live";
     const MAX_WAIT_S = 30;
     const STREAM_ALERT =
       '<p role="alert">Stream unavailable. Refresh to recover.</p>';
@@ -515,8 +518,7 @@
     // A swap can reset the attribute, so the events do not depend on it.
     const lost = new WeakSet();
 
-    const setLive = (feed, state) => {
-      const { el } = feed;
+    const setLive = (el, state) => {
       const isLost = state === "lost";
       el.setAttribute(LIVE, state);
       if (isLost) el.setAttribute("aria-busy", "true");
@@ -526,7 +528,7 @@
       else lost.delete(el);
       if (state === "ended") return;
       const name = isLost ? "lost" : "back";
-      log("live", name, feed.url);
+      log("live", name, el.getAttribute(CONNECT));
       root.dispatchEvent(
         new CustomEvent("hsx:live-" + name, {
           detail: { target: el.id },
@@ -535,14 +537,45 @@
       );
     };
 
-    const isCurrent = (feed) =>
-      feeds.get(feed.el) === feed && document.contains(feed.el) &&
-      feed.el.getAttribute(CONNECT) === feed.url;
+    const drop = (feed) => {
+      feed.src?.close();
+      feed.src = null;
+    };
+
+    const forget = (el) => {
+      bindings.delete(el);
+      revisions.delete(el);
+      for (const [slot, panel] of pending) {
+        if (panel === el) pending.delete(slot);
+      }
+    };
+
+    const release = (feed, finished = false) => {
+      drop(feed);
+      clearTimeout(feed.timer);
+      waiting.delete(feed);
+      feeds.delete(feed.key);
+      if (finished) {
+        for (const el of feed.panels) bindings.get(el).finished = true;
+      }
+    };
+
+    // A panel can leave by any route, including a delete without a settle
+    // event. A panel that only moved is back by the time the observer runs.
+    const prune = (feed) => {
+      for (const el of feed.panels) {
+        if (!document.contains(el) || !matches(el, feed)) {
+          feed.panels.delete(el);
+        }
+      }
+      if (!feed.panels.size) release(feed);
+      return feed.panels.size;
+    };
 
     // Keep the last state, and ask again later. A Retry-After in seconds
     // replaces the doubling wait. The random part spreads the clients.
     const lose = (feed, retryAfter) => {
-      setLive(feed, "lost");
+      for (const el of feed.panels) setLive(el, "lost");
       const seconds = retryAfter > 0 ? retryAfter : 2 ** feed.tries++;
       feed.timer = setTimeout(
         () => ask(feed),
@@ -552,7 +585,7 @@
 
     const ask = async (feed) => {
       clearTimeout(feed.timer);
-      if (feed.asking || document.hidden) return;
+      if (feed.asking || document.hidden || !prune(feed)) return;
       feed.asking = true;
       // A redirect usually leads to a full sign-in page. Do not follow it.
       const answer = await fetch(feed.url, {
@@ -565,24 +598,48 @@
         ? await answer.text().catch(() => "")
         : "";
       feed.asking = false;
-      if (!isCurrent(feed)) return waiting.delete(feed);
+      if (!waiting.has(feed) || !prune(feed)) return;
       const status = answer?.status;
       if (!answer || status === 408 || status === 429 || status >= 500) {
         return lose(feed, Number(answer?.headers.get("retry-after")));
       }
+      waiting.delete(feed);
       // A full document does not belong in a region.
       const part = /^\s*<(!doctype|html)/i.test(html) ? "" : html;
-      const show = (view) => insert(feed.el, positionOf(feed.el), view);
-      waiting.delete(feed);
       if (status === 200) {
-        if (part) show(part);
+        // Even a single panel can be the last member of a list. Move the
+        // original nodes so revision comments and shadow roots stay intact.
+        const frame = parse(part);
+        const parts = new Map();
+        for (const node of frame.childNodes) {
+          if (node.tagName === "DIV" && node.id) parts.set(node.id, node);
+        }
+        for (const el of feed.panels) {
+          const view = parts.get(el.id) ?? (feed.panels.size === 1 && frame);
+          if (view) insert(el, positionOf(el), view);
+        }
         feed.answered = true;
-        return connectSSE([feed.el]);
+        if (document.hidden) release(feed);
+        else if (prune(feed)) openFeed(feed);
+      } else {
+        release(feed);
+        const frame = parse(part);
+        takeOob(frame);
+        const view = [...frame.childNodes].every(isBlank)
+          ? parse(STREAM_ALERT)
+          : frame;
+        const panels = [...feed.panels];
+        panels.forEach((el, i) => {
+          forget(el);
+          bindingFor(el, feed.url).finished = true;
+          // The last region takes the view itself, which keeps its shadow roots.
+          const copy = i === panels.length - 1 ? view : view.cloneNode(true);
+          place(el, positionOf(el), [...copy.childNodes]);
+          setLive(el, "ended");
+        });
       }
-      // The access can be at its end, so the last state must not stay.
-      feed.finished = true;
-      show(part || STREAM_ALERT);
-      setLive(feed, "ended");
+      addCustomTriggers();
+      register();
     };
 
     globalThis.addEventListener("online", () => waiting.forEach(ask));
@@ -596,50 +653,118 @@
         waiting.forEach(ask);
         return connectSSE();
       }
-      for (const [el, src] of sources) {
-        if (!el.hasAttribute(LIVE)) continue;
-        src.close();
-        sources.delete(el);
+      for (const feed of feeds.values()) {
+        if (feed.key === feed.url && feed.src) release(feed);
       }
     });
 
-    // A panel can leave the page by any route, and an HTMX delete swap fires no
-    // settle event. The observer runs after the change is complete, so a panel
-    // that only moved is in the document again and keeps its connection.
-    const closeDetached = () => {
-      for (const [el, src] of sources) {
-        if (!document.contains(el)) {
-          src.close();
-          sources.delete(el);
+    const openFeed = (feed) => {
+      const { key, url, panels } = feed;
+      const raw = key === url ? null : key;
+      drop(feed);
+      const src = new EventSource(url);
+      feed.src = src;
+      const active = () => feed.src === src && prune(feed);
+      log("sse open", url);
+
+      const receive = ({ type, data }) => {
+        if (feed.src !== src) return;
+        const targets = raw || type === "message"
+          ? panels
+          : [document.getElementById(type.slice(1))];
+        for (const el of targets) {
+          if (
+            !panels.has(el) || !document.contains(el) || !matches(el, feed)
+          ) continue;
+          insert(el, positionOf(el), parse(data));
+          if (!document.contains(el)) {
+            bindings.get(el).finished = true;
+            panels.delete(el);
+            if (!panels.size) release(feed);
+          }
         }
+        // An SSE insert has no settle event to register its bus attributes.
+        addCustomTriggers();
+        register();
+      };
+      src.addEventListener(
+        raw?.getAttribute("data-hsx-sse-swap") || "message",
+        receive,
+      );
+      if (!raw) {
+        for (const el of panels) src.addEventListener("#" + el.id, receive);
       }
-      for (const feed of waiting) {
-        if (isCurrent(feed)) continue;
-        clearTimeout(feed.timer);
-        waiting.delete(feed);
-      }
+      src.addEventListener(SSE_CLOSE, () => {
+        if (!active()) return;
+        log("sse close", url);
+        release(feed, true);
+      });
+      let open = false;
+      src.addEventListener("open", () => {
+        if (raw || !active()) return;
+        open = true;
+        feed.tries = 0;
+        feed.answered = false;
+        for (const el of panels) setLive(el, "");
+      });
+      src.addEventListener("error", () => {
+        if (!active()) return;
+        if (!raw) {
+          // The first stop can be the planned end. Let EventSource try once
+          // after its normal wait. A second stop is a loss.
+          if (open && src.readyState === EventSource.CONNECTING) {
+            open = false;
+            return;
+          }
+          drop(feed);
+          waiting.add(feed);
+          // An answer of 200 with no stream after it is also a loss.
+          return feed.answered ? lose(feed) : ask(feed);
+        }
+        const resume = raw.hasAttribute("data-hsx-sse-resume");
+        if (resume && src.readyState === EventSource.CONNECTING) {
+          // Native retry sends Last-Event-ID for durable GenUI turns.
+          log("sse retry", url);
+          return;
+        }
+        // A generic stream can repeat an effect on a new GET.
+        log("sse error", url);
+        raw.setAttribute("data-hsx-sse-error", "");
+        if (resume) {
+          const pos = positionOf(raw);
+          const alert = parse(STREAM_ALERT);
+          if (pos === "none" || pos === "textContent") {
+            raw.append(...alert.childNodes);
+          } else insert(raw, pos, alert);
+        }
+        release(feed, resume);
+      });
     };
 
     const connectSSE = (
       panels = document.querySelectorAll(`[${CONNECT}]`),
       keepMarker,
     ) => {
+      const start = new Set();
       for (const el of panels) {
         const url = el.getAttribute(CONNECT);
-        const previous = feeds.get(el);
-        if (previous && previous.url !== url) {
-          sources.get(el)?.close();
-          sources.delete(el);
-          feeds.delete(el);
-          el.removeAttribute("data-hsx-sse-error");
-          revisions.delete(el);
-          for (const [slot, panel] of pending) {
-            if (panel === el) pending.delete(slot);
+        const previous = bindings.get(el);
+        if (previous && !matches(el, previous)) {
+          const old = feeds.get(previous.key);
+          if (old) prune(old);
+          forget(el);
+          if (!el.hasAttribute(LIVE) && lost.delete(el)) {
+            el.removeAttribute("aria-busy");
           }
-          if (!keepMarker && revision(el) !== undefined) el.firstChild.remove();
+          el.removeAttribute("data-hsx-sse-error");
+          if (!keepMarker?.(el) && revision(el) !== undefined) {
+            el.firstChild.remove();
+          }
         }
-        if (!url || sources.has(el) || feeds.get(el)?.finished) continue;
-        if (waiting.has(feeds.get(el))) continue;
+        if (!url || bindings.get(el)?.finished) continue;
+        const { key } = bindingFor(el, url);
+        const current = feeds.get(key);
+        if (current?.panels.has(el)) continue;
         if (document.hidden && el.hasAttribute(LIVE)) continue;
         if (el.hasAttribute("data-hsx-sse-error")) continue;
 
@@ -658,112 +783,30 @@
           continue;
         }
 
-        const name = el.getAttribute("data-hsx-sse-swap") || "message";
-        const src = new EventSource(url);
-        const feed = feedFor(el, url);
-        sources.set(el, src);
-        const active = () =>
-          sources.get(el) === src && el.getAttribute(CONNECT) === url;
-        log("sse open", url, name, positionOf(el));
-
-        // finish() ends the turn for good; drop() frees the slot but lets a
-        // later rescan retry. The difference matters: a finished turn must
-        // never reopen, but a connection that never delivered anything should
-        // not brick the panel forever.
-        const finish = () => {
-          src.close();
-          sources.delete(el);
-          feed.finished = true;
-        };
-        const drop = () => {
-          src.close();
-          sources.delete(el);
-        };
-        src.addEventListener(name, (ev) => {
-          if (!active()) return;
-          insert(el, positionOf(el), ev.data);
-          // A frame can carry bus attributes of its own; the settle rescan
-          // does not run for an SSE insert, so register them here.
-          addCustomTriggers();
-          register();
-          if (!document.contains(el)) finish();
-        });
-        src.addEventListener(SSE_CLOSE, () => {
-          if (!active()) return;
-          log("sse close", url);
-          finish();
-        });
-        let open = false;
-        src.addEventListener("open", () => {
-          if (!active() || !el.hasAttribute(LIVE)) return;
-          open = true;
-          feed.tries = 0;
-          feed.answered = false;
-          setLive(feed, "");
-        });
-        src.addEventListener("error", () => {
-          if (!active()) return;
-          if (el.hasAttribute(LIVE)) {
-            // The first stop of an open stream can be its planned end.
-            // EventSource connects again after some seconds. That wait also
-            // prevents a storm of requests if a proxy cuts each stream.
-            // A second stop is a loss.
-            if (open && src.readyState === EventSource.CONNECTING) {
-              open = false;
-              return;
-            }
-            drop();
-            waiting.add(feed);
-            feed.tries ??= 0;
-            // An answer of 200 with no stream after it is also a loss.
-            return feed.answered ? lose(feed) : ask(feed);
-          }
-          if (
-            el.hasAttribute("data-hsx-sse-resume") &&
-            src.readyState === EventSource.CONNECTING
-          ) {
-            // Native EventSource retries and forwards Last-Event-ID. Durable
-            // GenUI turns replay from that cursor without repeating effects.
-            log("sse retry", url);
-            return;
-          }
-          if (el.hasAttribute("data-hsx-sse-resume")) {
-            log("sse resume failed", url);
-            el.setAttribute("data-hsx-sse-error", "");
-            const alertHtml = STREAM_ALERT;
-            const pos = positionOf(el);
-            if (pos === "none" || pos === "textContent") {
-              el.append(...parse(alertHtml).childNodes);
-            } else {
-              insert(el, pos, alertHtml);
-            }
-            finish();
-            return;
-          }
-          // Generic HSX SSE streams are one-shot and non-resumable: the server
-          // replays it from the start on a new GET. EventSource reconnects by
-          // itself on a network drop, which would re-run the whole turn and
-          // repeat any mutation it performed. So end the connection on any
-          // error rather than letting it retry.
-          log("sse error", url);
-          el.setAttribute("data-hsx-sse-error", "");
-          drop();
-        });
+        const feed = current ?? { key, url, panels: new Set(), tries: 0 };
+        feeds.set(key, feed);
+        feed.panels.add(el);
+        if (!waiting.has(feed)) start.add(feed);
+        else if (feed.timer) setLive(el, "lost");
       }
+      // Batch all joins from this scan. A new panel needs the first snapshot.
+      start.forEach(openFeed);
     };
 
     const reconcile = (records, morph) => {
       if (!records.length) return;
-      closeDetached();
-      for (const { type, target } of records) {
-        if (type !== "attributes" || !target.isConnected) continue;
-        // A morph can reuse an identical marker. Outside a morph only
-        // a marker inserted with the new URL belongs to the new feed.
-        const keepMarker = morph?.contains(target) ||
+      feeds.forEach(prune);
+      const changed = records.filter((r) =>
+        r.type === "attributes" && r.target.isConnected
+      ).map((r) => r.target);
+      // A morph can reuse an identical marker. Outside a morph only
+      // a marker inserted with the new URL belongs to the new feed.
+      if (changed.length) {
+        connectSSE(changed, (target) =>
+          morph?.contains(target) ||
           records.some((r) =>
             r.target === target && [...r.addedNodes].includes(target.firstChild)
-          );
-        connectSSE([target], keepMarker);
+          ));
       }
     };
     const observer = new MutationObserver((records) => reconcile(records));

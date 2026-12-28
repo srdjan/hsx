@@ -990,3 +990,215 @@ Deno.test("a live region in a page that starts hidden opens its stream when the 
     page.restore();
   }
 });
+
+const stockPanel = (id: string) =>
+  `<div id="${id}" data-hsx-live="" data-hsx-sse-connect="/stock" ` +
+  `data-hsx-sse-resume="" hx-swap="innerMorph">Ready</div>`;
+
+Deno.test("eight live regions share one stream and receive only their own named updates", async () => {
+  const doc = await boot(
+    LIVE_REGION +
+      ["tea", "milk", "rice", "salt", "bread", "oil", "eggs"].map(stockPanel)
+        .join("") +
+      '<output id="total">0</output>',
+  );
+  assertEquals(opened.map((source) => source.url), ["/stock"]);
+  const stream = opened[0];
+  stream.emit("#tea", "<!--hsx-revision:3-->Sold");
+  stream.emit(
+    "#eggs",
+    '<!--hsx-revision:1-->Low<output hx-swap-oob="true" id="total">2</output>',
+  );
+  stream.emit(
+    "#tea",
+    '<!--hsx-revision:2-->Old<output hx-swap-oob="true" id="total">8</output>',
+  );
+  assertEquals(doc.getElementById("tea").textContent, "Sold");
+  assertEquals(doc.getElementById("eggs").textContent, "Low");
+  assertEquals(doc.getElementById("milk").textContent, "Ready");
+  assertEquals(doc.getElementById("total").textContent, "2");
+  stream.emit("hsx-sse-close");
+  doc.dispatchEvent(new Event("htmx:after:settle"));
+  assertEquals(stream.closed, true);
+  assertEquals(opened.length, 1);
+});
+
+Deno.test("a hidden page pauses only the shared stream at the same address", async () => {
+  const page = await bootLive([], {
+    extra: stockPanel("tea") +
+      '<div id="raw" data-hsx-sse-connect="/stock"></div>',
+  });
+  try {
+    const doc = page.region.ownerDocument;
+    const active = () => opened.filter((source) => !source.closed);
+    assertEquals(active().length, 2);
+    page.setHidden(true);
+    assertEquals(active().length, 1);
+    const [raw] = active();
+    raw.emit("message", "Still open");
+    assertEquals(doc.getElementById("raw").textContent, "Still open");
+    page.setHidden(false);
+    assertEquals(active().length, 2);
+    // One region at two places: a route for one region sends "message".
+    active().find((source) => source !== raw)?.emit("message", "Closed");
+    assertEquals(page.region.textContent, "Closed");
+    assertEquals(doc.getElementById("tea").textContent, "Closed");
+    assertEquals(page.events, []);
+  } finally {
+    page.restore();
+  }
+});
+
+Deno.test("a join restarts the stream for a snapshot, and only the last departure closes it", async () => {
+  const doc = await boot(LIVE_REGION + '<section id="list"></section>');
+  const original = opened[0];
+  original.emit("open");
+  doc.getElementById("list").innerHTML = stockPanel("tea") + stockPanel("milk");
+  doc.dispatchEvent(new Event("htmx:after:settle"));
+  assertEquals(original.closed, true);
+  assertEquals(opened.length, 2);
+  const shared = opened[1];
+  shared.emit("#tea", "Fresh");
+  shared.emit("#stock", "12");
+  original.emit("#stock", "Old");
+  const stock = doc.getElementById("stock");
+  const tea = doc.getElementById("tea");
+  assertEquals(tea.textContent, "Fresh");
+  assertEquals(stock.textContent, "12");
+
+  stock.setAttribute("data-hsx-sse-connect", "/store");
+  reportChange([{ type: "attributes", target: stock, addedNodes: [] }]);
+  assertEquals(opened[2].url, "/store");
+  opened[2].emit("message", "New");
+  shared.emit("#stock", "Old");
+  assertEquals(stock.textContent, "New");
+  doc.getElementById("milk").remove();
+  reportChange([{ type: "childList", target: doc.body }]);
+  assertEquals(shared.closed, false);
+  shared.emit("#tea", "Sold");
+  assertEquals(tea.textContent, "Sold");
+  tea.remove();
+  reportChange([{ type: "childList", target: doc.body }]);
+  assertEquals(shared.closed, true);
+  assertEquals(opened[2].closed, false);
+});
+
+Deno.test("a shared outage waits once and restores each region from its own HTML", async () => {
+  const page = await bootLive([
+    new Response(null, { status: 503, headers: { "Retry-After": "8" } }),
+    htmlAnswer(
+      200,
+      '<div id="tea"><i>Low</i></div><div id="stock"><b>9</b></div>',
+    ),
+  ], { extra: stockPanel("tea") });
+  try {
+    const tea = page.region.ownerDocument.getElementById("tea");
+    opened[0].emit("error");
+    await page.settle();
+    assertEquals(page.requests, [{ url: "/stock", accept: "text/html" }]);
+    assertEquals(page.waits.length, 1);
+    const { seconds } = page.waits[0];
+    assertEquals(seconds >= 8 && seconds <= 10, true);
+    assertEquals(tea.getAttribute("data-hsx-live"), "lost");
+    assertEquals(page.region.getAttribute("data-hsx-live"), "lost");
+    globalThis.dispatchEvent(new Event("online"));
+    await page.settle();
+    assertEquals(page.requests.length, 2);
+    assertEquals(page.region.innerHTML, "<b>9</b>");
+    assertEquals(tea.innerHTML, "<i>Low</i>");
+    assertEquals(opened.length, 2);
+    opened[1].emit("open");
+    assertEquals(page.events.toSorted(), [
+      "hsx:live-back stock",
+      "hsx:live-back tea",
+      "hsx:live-lost stock",
+      "hsx:live-lost tea",
+    ]);
+  } finally {
+    page.restore();
+  }
+});
+
+Deno.test("a refusal replaces all shared states and ends each region", async () => {
+  const page = await bootLive([
+    htmlAnswer(
+      403,
+      '<i>Sign in</i><div hx-swap-oob="beforeend:#log"><p>Expired</p></div>',
+    ),
+  ], { extra: stockPanel("tea") + '<div id="log"></div>' });
+  try {
+    const doc = page.region.ownerDocument;
+    const tea = doc.getElementById("tea");
+    opened[0].emit("error");
+    await page.settle();
+    assertEquals(page.requests, [{ url: "/stock", accept: "text/html" }]);
+    assertEquals(doc.getElementById("log").innerHTML, "<p>Expired</p>");
+    assertEquals(tea.innerHTML, "<i>Sign in</i>");
+    assertEquals(page.region.innerHTML, "<i>Sign in</i>");
+    assertEquals(tea.getAttribute("data-hsx-live"), "ended");
+    assertEquals(page.region.getAttribute("data-hsx-live"), "ended");
+    page.setHidden(true);
+    page.setHidden(false);
+    assertEquals(opened.length, 1);
+  } finally {
+    page.restore();
+  }
+});
+
+Deno.test("the last region gets only its own part of a list during recovery", async () => {
+  const page = await bootLive([
+    htmlAnswer(200, '<div id="tea">Low</div><div id="stock"><b>9</b></div>'),
+  ], { extra: stockPanel("tea") });
+  try {
+    opened[0].emit("error");
+    const doc = page.region.ownerDocument;
+    page.region.remove();
+    reportChange([{ type: "childList", target: doc.body }]);
+    await page.settle();
+    assertEquals(doc.getElementById("tea").innerHTML, "Low");
+    assertEquals(opened.length, 2);
+  } finally {
+    page.restore();
+  }
+});
+
+Deno.test("a retained panel leaves and rejoins a live stream at the same URL", async () => {
+  const doc = await boot(LIVE_REGION + stockPanel("tea"));
+  const stock = doc.getElementById("stock");
+  stock.removeAttribute("data-hsx-live");
+  stock.removeAttribute("data-hsx-sse-resume");
+  stock.setAttribute("data-hsx-sse-swap", "units");
+  doc.dispatchEvent(new Event("htmx:after:settle"));
+  opened[1]?.emit("units", "6");
+  opened[0].emit("#stock", "Old");
+  opened[0].emit("#tea", "Low");
+  assertEquals(stock.textContent, "6");
+  assertEquals(doc.getElementById("tea").textContent, "Low");
+  assertEquals(opened[0].closed, false);
+
+  stock.setAttribute("data-hsx-live", "");
+  stock.setAttribute("data-hsx-sse-resume", "");
+  stock.removeAttribute("data-hsx-sse-swap");
+  doc.dispatchEvent(new Event("htmx:after:settle"));
+  const active = opened.filter((source) => !source.closed);
+  assertEquals(active.length, 1);
+  active[0].emit("#stock", "9");
+  opened[1].emit("units", "Old");
+  assertEquals(stock.textContent, "9");
+});
+
+Deno.test("changing both addresses together opens one new stream", async () => {
+  const doc = await boot(LIVE_REGION + stockPanel("tea"));
+  const stock = doc.getElementById("stock");
+  const tea = doc.getElementById("tea");
+  stock.setAttribute("data-hsx-sse-connect", "/store");
+  tea.setAttribute("data-hsx-sse-connect", "/store");
+  reportChange([
+    { type: "attributes", target: stock, addedNodes: [] },
+    { type: "attributes", target: tea, addedNodes: [] },
+  ]);
+  assertEquals(opened.map((source) => source.url), ["/stock", "/store"]);
+  assertEquals(opened[0].closed, true);
+  opened[1].emit("#tea", "Low");
+  assertEquals(tea.textContent, "Low");
+});

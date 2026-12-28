@@ -36,7 +36,7 @@ import { jsx, type Renderable } from "./jsx-runtime.ts";
 import { render, renderHtml, unsafeHtml } from "./render.ts";
 import { reportFailure } from "./report-failure.ts";
 import { fail, type Result } from "./result.ts";
-import { MAX_TIMER_MS, renderSSE } from "./sse.ts";
+import { MAX_TIMER_MS, renderSSE, type SSEFrame, streamSSE } from "./sse.ts";
 import { late } from "./stream.ts";
 
 export { type Fail, fail, match, type Ok, ok, type Result } from "./result.ts";
@@ -215,19 +215,24 @@ async function* views<T, E>(
   reportError: (cause: unknown) => void | Promise<void>,
 ): AsyncGenerator<Renderable> {
   let hasState = false;
+  let renderingFailure = false;
   try {
     for await (const state of region.source(signal)) {
       hasState = true;
+      renderingFailure = !state.ok;
       const view = state.ok
         ? regionView(region, state.value)
         : region.failed(state.error);
-      yield [view, END];
+      // Render here so a child component can fail only this region.
+      yield unsafeHtml(renderHtml([view, END]));
+      renderingFailure = false;
     }
     if (!hasState) throw new Error("The source ended without a state.");
   } catch (cause) {
     if (signal.aborted) return;
+    if (renderingFailure) throw cause;
     reportFailure(reportError, cause);
-    yield region.failed(UNAVAILABLE);
+    yield unsafeHtml(renderHtml(region.failed(UNAVAILABLE)));
   }
 }
 
@@ -261,7 +266,7 @@ const startShared = <T, E>(
   const run = async (): Promise<Shown> => {
     let view: Renderable = null;
     for await (const next of views(region, own.signal, reportError)) {
-      view = unsafeHtml(renderHtml(next));
+      view = next;
       const shown = { view, done: false };
       first.resolve(shown);
       newest = Promise.resolve(shown);
@@ -335,29 +340,104 @@ export const share = <Key extends readonly string[], T, E>(
   };
 };
 
+async function* regionEvents<T, E>(
+  regions: readonly Region<T, E>[],
+  signal: AbortSignal,
+  live: (
+    region: Region<T, E>,
+    signal: AbortSignal,
+  ) => AsyncIterable<Renderable>,
+): AsyncGenerator<SSEFrame> {
+  // Updating a key keeps its place in the queue. A busy source cannot
+  // put a second frame ahead of another region that is ready.
+  const pending = new Map<string, string>();
+  let active = regions.length;
+  let failure: { cause: unknown } | undefined;
+  let change = Promise.withResolvers<void>();
+  const wake = () => change.resolve();
+  signal.addEventListener("abort", wake, { once: true });
+  const read = async (region: Region<T, E>) => {
+    for await (const view of live(region, signal)) {
+      if (signal.aborted) return;
+      pending.set(region.target, renderHtml(view) || "<!---->");
+      wake();
+    }
+    active--;
+    wake();
+  };
+  void Promise.all(regions.map(read)).catch((cause) => {
+    failure = { cause };
+    wake();
+  });
+  while (!signal.aborted) {
+    if (failure) throw failure.cause;
+    const next = pending.entries().next();
+    if (next.done) {
+      if (!active) return;
+      change = Promise.withResolvers<void>();
+      await change.promise;
+      continue;
+    }
+    const [event, data] = next.value;
+    pending.delete(event);
+    yield { event, data };
+  }
+}
+
+type CheckedRegion<R> = R extends Region<infer T, infer E> ? Region<T, E>
+  : never;
+
+/**
+ * Serve several regions at one URL. Check access to all of them first.
+ * Each event uses the target with `#`. A duplicate target causes a TypeError.
+ * A slow reader gets the latest pending state per target. The last source
+ * ends the stream. HTML gives each target a div with its ID and first state.
+ */
+export function serveRegion<const R extends readonly unknown[]>(
+  request: Request,
+  regions: R & { readonly [K in keyof R]: CheckedRegion<R[K]> },
+  options?: ServeRegionOptions,
+): Promise<Response>;
 /**
  * Answer a GET request for a region.
  *
- * An `EventSource` gets each state as a Server-Sent Event. Each other request
+ * An `EventSource` gets each state as a `message` event. Each other request
  * gets the first state as HTML. Check the access before you call this function.
  */
-export const serveRegion = async <T, E>(
+export function serveRegion<T, E>(
   request: Request,
   region: Region<T, E>,
+  options?: ServeRegionOptions,
+): Promise<Response>;
+export async function serveRegion<T, E>(
+  request: Request,
+  region: Region<T, E> | readonly Region<T, E>[],
   options: ServeRegionOptions = {},
-): Promise<Response> => {
+): Promise<Response> {
   const { maxAgeMs = DEFAULT_MAX_AGE_MS, until, reportError = console.error } =
     options;
 
+  const single = "target" in region;
+  if (!single) {
+    const seen = new Set<string>();
+    for (const { target } of region) {
+      if (seen.has(target)) throw new TypeError(`Duplicate ${target}`);
+      seen.add(target);
+    }
+  }
+
   if (request.headers.get("accept")?.includes("text/event-stream")) {
-    const shared = sharedViews.get(region);
-    const response = renderSSE(
-      (signal) =>
-        shared
-          ? shared(signal, reportError)
-          : views(region, signal, reportError),
-      { maxAgeMs, until, reportError },
-    );
+    const live = (member: Region<T, E>, signal: AbortSignal) =>
+      sharedViews.get(member)?.(signal, reportError) ??
+        views(member, signal, reportError);
+    const settings = { maxAgeMs, until, reportError };
+    const response = single
+      ? renderSSE((signal) => live(region, signal), settings)
+      : streamSSE(
+        (signal) => regionEvents(region, signal, live),
+        (frame) => frame,
+        settings,
+      );
     response.headers.set("vary", "accept");
     return response;
   }
@@ -365,16 +445,24 @@ export const serveRegion = async <T, E>(
   const own = new AbortController();
   const signal = AbortSignal.any([request.signal, own.signal]);
   const headers = { vary: "accept" };
-  try {
-    for await (const view of views(region, signal, reportError)) {
-      return render(view, { headers });
+  const first = async (member: Region<T, E>) => {
+    for await (const view of views(member, signal, reportError)) {
+      return single
+        ? view
+        : jsx("div", { id: idName(member.target), children: view });
     }
     // Only an aborted request gets here.
-    return render(null, { headers });
+    return null;
+  };
+  try {
+    return render(
+      single ? await first(region) : await Promise.all(region.map(first)),
+      { headers },
+    );
   } finally {
     own.abort();
   }
-};
+}
 
 const rejectOnAbort = (signal: AbortSignal): Promise<never> =>
   new Promise((_, reject) =>
@@ -473,8 +561,9 @@ const firstState = async <T>(
  * focus keeps its text while each state has the same `value` for it. To keep a
  * field in each case, give it `morphSkip`.
  *
- * A live region recovers. When its stream stops, the client bus requests `href`
- * as HTML. The status 200 makes the region live again. A network failure, 408,
+ * On one page, live regions with the same `href` share one stream. When the
+ * client bus starts recovery, it makes one HTML request per `href`.
+ * The status 200 makes the region live again. A network failure, 408,
  * 429, or 5xx keeps the last state, sets `data-hsx-live="lost"` and
  * `aria-busy="true"`, and tries again after 1, 2, 4, up to 30 seconds. Each
  * other answer sets `data-hsx-live="ended"`, stops the requests, and puts its
@@ -483,7 +572,7 @@ const firstState = async <T>(
  *
  * A live region has a stream only while the page is visible. A hidden tab, and
  * a page in the back/forward cache, close it with no event. A visible page opens
- * a new stream, whose first event has the present state.
+ * a new stream with the present state of each region.
  */
 export const place = <T, E>(
   region: Region<T, E>,

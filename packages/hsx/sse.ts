@@ -134,11 +134,22 @@ export function renderSSE(
   const event = options.event ?? "message";
   assertEventName(event);
   const renderOpts = options.renderOptions ?? {};
+  return streamSSE(
+    typeof source === "function" ? source : () => source,
+    (view) => ({ event, data: renderHtml(view, renderOpts) }),
+    options,
+  );
+}
+
+export function streamSSE<T>(
+  source: (signal: AbortSignal) => AsyncIterable<T>,
+  frame: (value: T) => SSEFrame,
+  options: SSEOptions,
+): Response {
   const reportError = options.reportError ?? console.error;
   const maxAgeMs = options.maxAgeMs ?? Infinity;
   const abort = new AbortController();
-  const chunks = typeof source === "function" ? source(abort.signal) : source;
-  const iterator = chunks[Symbol.asyncIterator]();
+  const iterator = source(abort.signal)[Symbol.asyncIterator]();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const finalize = (): void => {
     clearTimeout(timer);
@@ -180,9 +191,9 @@ export function renderSSE(
             controller.close();
             return;
           }
-          const html = renderHtml(next.value, renderOpts);
-          if (html.length > 0) {
-            controller.enqueue(encodeSSEFrame({ event, data: html }));
+          const nextFrame = frame(next.value);
+          if (nextFrame.data.length > 0) {
+            controller.enqueue(encodeSSEFrame(nextFrame));
             return;
           }
         }

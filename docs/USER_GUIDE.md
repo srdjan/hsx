@@ -1083,9 +1083,37 @@ when the server starts. The source stops when the last viewer leaves.
 A page and an HTMX fragment still read the data themselves, so a user sees their
 own change at once. Each server process has its own read.
 
-**Failures.** Return `fail()` for a failure that you expect. If the source
-throws, `failed` gets the tag `unavailable`, and the cause goes to the option
-`reportError`, or to `console.error`.
+**Several regions on one stream.** Give each region the same `href` and a
+different target. Check access to every region before you serve the list.
+
+```ts
+import { id, renderHtml, route } from "@srdjan/hsx";
+import { ok, place, type Region, serveRegion } from "@srdjan/hsx/regions";
+
+const href = route("/live").bind();
+const data = Object.entries({ job: "Posters", copies: "80 copies" });
+const panels = data.map(([name, value]): Region<string, never> => ({
+  target: id(name),
+  href,
+  async *source() {
+    yield ok(value);
+  },
+  view: String,
+  failed: () => "Unavailable",
+}));
+
+const page = renderHtml(panels.map((panel) => place(panel, "", true)));
+const live = (req: Request) => serveRegion(req, panels);
+```
+
+A list uses each target as the event name, for example `#job`. A single region
+uses `message`. For a slow reader, the server keeps only the latest pending
+state per target.
+
+**Failures.** Return `fail()` for a failure that you expect. If the source or a
+component of the view throws, `failed` gets the tag `unavailable`. The cause
+goes to `reportError` or to `console.error`. In a list, only that region shows
+its `failed` view. If that view also throws, the whole response fails.
 
 **Access.** Check the access before you call `serveRegion()`. A live connection
 closes after 5 minutes, and the browser connects again some seconds later, so
@@ -1093,12 +1121,13 @@ your route checks the access again. To change the time, set `maxAgeMs`.
 `Infinity` sets no limit. To end the connection at once, for example when a
 person signs out, pass a signal: `serveRegion(req, stock, { until })`.
 
-**Recovery.** A live region recovers alone. When its stream stops, the client
-bus requests `href` as HTML, and the status of the answer decides:
+**Recovery.** When the client bus starts recovery, it makes one HTML request per
+`href`. If the status is 200, each region in a list takes the contents of the
+`div` with its target ID. A single region takes the full fragment.
 
 | Answer                            | The region                                                               |
 | --------------------------------- | ------------------------------------------------------------------------ |
-| 200                               | Shows the answer, and is live again                                      |
+| 200                               | Shows its state and is live again                                        |
 | Network failure, 408, 429, or 5xx | Keeps the last state, gets `data-hsx-live="lost"` and `aria-busy="true"` |
 | Each other answer, or a redirect  | Gets `data-hsx-live="ended"`, and sends no more requests                 |
 
@@ -1133,18 +1162,21 @@ example with `swapOob`. For a style, use the attribute:
 `place()`. A stream from `sseConnect` alone never gets a second request, because
 that request can repeat an effect.
 
-**Connections.** Each live region uses one connection for each visible page.
-With HTTP/1.1, a browser opens at most six connections to one site, so serve
-live regions with HTTP/2.
+**Connections.** On each visible page, live regions from `place()` with the same
+`href` share one connection. When a region joins, the bus opens the stream again
+to get the current state of each region. When the last region leaves or changes
+its `href`, the bus closes the stream. Each raw `sseConnect` keeps its own
+connection. With HTTP/1.1, a browser can limit a site to six connections. For
+many separate streams, use HTTP/2.
 
 **Hidden pages.** A live region has a stream only while a person can see the
 page. The bus closes the stream when the tab goes to the background, or when the
 page goes into the back/forward cache of the browser. This causes no event and
 no change of `data-hsx-live`. When the page is visible again, the bus opens a
-new stream, and its first event has the present state. The table above applies
-to that stream, so a refusal removes the last state. A region in an outage sends
-no request while the page is hidden. A page that starts hidden, such as a link
-in a background tab, opens its stream when it becomes visible.
+new stream with the present state of each region. The table above applies to
+that stream, so a refusal removes the last state. A region in an outage sends no
+request while the page is hidden. A page that starts hidden, such as a link in a
+background tab, opens its stream when it becomes visible.
 
 Thus a plain link is a good navigation for a page with live regions: a visitor
 can open many pages, and Back shows the earlier page as it was, with the present
@@ -1157,7 +1189,8 @@ sound, needs `sseConnect` without `place()`: the bus does not close that stream.
 
 **Runnable examples:** `deno task example:live-region`,
 `deno task example:votes` for `share()`, `deno task example:status-wall` for
-recovery, and `deno task example:parts-catalog` for hidden pages.
+recovery, `deno task example:parts-catalog` for hidden pages, and
+`deno task example:print-room` for several regions on one stream.
 
 ### Refresh related views after a write
 
