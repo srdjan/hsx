@@ -5,7 +5,12 @@
  * Run with: deno test --allow-read packages/hsx/hsx-component.test.ts
  */
 
-import { assertEquals, assertThrows } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertNotEquals,
+  assertThrows,
+} from "@std/assert";
 import { formFields } from "./components.ts";
 import {
   hsxComponent,
@@ -906,4 +911,246 @@ Deno.test("handle() refuses a change from another origin", async () => {
     await status("GET", { origin: evil, "sec-fetch-site": "cross-site" }),
     200,
   );
+});
+
+// =============================================================================
+// Conditional Requests (etag)
+// =============================================================================
+
+Deno.test("etag answers 304 on matching GET and HEAD without rendering", async () => {
+  let rev = 1;
+  let renderAllowed = true;
+  const panel = hsxComponent("/panel", {
+    headers: { Vary: "Accept-Language" },
+    handler: () => ({ rev }),
+    etag: (props) => props.rev,
+    render: ({ rev }) => {
+      if (!renderAllowed) throw new Error("render ran on 304");
+      return jsx("p", { children: `rev ${rev}` });
+    },
+  });
+  const call = (method: string, ifNoneMatch?: string) =>
+    panel.handle(
+      new Request("http://localhost/panel", {
+        method,
+        headers: ifNoneMatch === undefined
+          ? {}
+          : { "If-None-Match": ifNoneMatch },
+      }),
+    );
+
+  const first = await call("GET");
+  assertEquals(first.status, 200);
+  assertEquals(await first.text(), "<p>rev 1</p>");
+  const tag = first.headers.get("etag");
+  assert(tag !== null);
+  assertEquals(first.headers.get("cache-control"), "private, no-cache");
+  assertEquals(first.headers.get("vary"), "Accept-Language");
+
+  const strong = tag.replace(/^W\//, "");
+  renderAllowed = false;
+  for (
+    const header of [
+      tag,
+      strong,
+      `"other,1", ${tag}, W/"last"`,
+    ]
+  ) {
+    for (const method of ["GET", "HEAD"]) {
+      const hit = await call(method, header);
+      assertEquals(hit.status, 304, `${method} ${header}`);
+      assertEquals(hit.body, null);
+      assertEquals(hit.headers.get("etag"), tag);
+      assertEquals(hit.headers.get("cache-control"), "private, no-cache");
+      assertEquals(hit.headers.get("vary"), "Accept-Language");
+    }
+  }
+
+  renderAllowed = true;
+  for (
+    const miss of [
+      " , \t ",
+      'W/"other" , ',
+      "invalid",
+      'W/"unclosed',
+      `${tag}extra`,
+    ]
+  ) {
+    const res = await call("GET", miss);
+    assertEquals(res.status, 200, miss);
+    assertEquals(await res.text(), "<p>rev 1</p>");
+  }
+
+  rev = 2;
+  const changed = await call("GET", tag);
+  assertEquals(changed.status, 200);
+  assertEquals(await changed.text(), "<p>rev 2</p>");
+  assertNotEquals(changed.headers.get("etag"), tag);
+});
+
+Deno.test("etag applies only to 200 GET and HEAD responses with a defined value", async () => {
+  const item = hsxComponent("/items/:state", {
+    methods: ["GET", "POST"],
+    handler: (_req, { state }) => state,
+    status: (state) => state === "missing" ? 404 : 200,
+    etag: (state) => state === "untagged" ? undefined : "v1",
+    render: (state) => state,
+  });
+  const send = (method: string, state: string, tag = "") =>
+    item.handle(
+      new Request(`http://localhost/items/${state}`, {
+        method,
+        headers: { "If-None-Match": tag },
+      }),
+    );
+  const tag = (await send("GET", "ready")).headers.get("etag") ?? "";
+  assertEquals((await send("GET", "ready", tag)).status, 304);
+
+  for (
+    const [method, state, status] of [
+      ["GET", "untagged", 200],
+      ["GET", "missing", 404],
+      ["POST", "ready", 200],
+    ] as const
+  ) {
+    const response = await send(method, state, tag);
+    assertEquals(response.status, status);
+    assertEquals(await response.text(), state);
+    assertEquals(response.headers.get("etag"), null);
+    assertEquals(response.headers.get("cache-control"), null);
+  }
+});
+
+Deno.test("etag separates fragment and native page tags and skips native redirects", async () => {
+  let allowView = true;
+  const view = hsxComponent("/matrix/:mode", {
+    headers: {
+      "Cache-Control": "private, max-age=0, must-revalidate",
+      Vary: "Cookie",
+    },
+    handler: (_req, { mode }) => ({ redirect: mode === "go" }),
+    etag: () => "rev-7",
+    render: () => {
+      if (!allowView) throw new Error("render ran on 304");
+      return "fragment";
+    },
+    native: ({ redirect }) => {
+      if (!allowView) throw new Error("native ran on 304");
+      return redirect ? route("/target").bind() : new Response("page");
+    },
+  });
+  const varyOf = (res: Response) =>
+    res.headers.get("vary")?.toLowerCase().split(/,\s*/).sort();
+  const ask = (path: string, navigate: boolean, ifNoneMatch?: string) => {
+    const headers = new Headers({
+      "Sec-Fetch-Mode": navigate ? "navigate" : "cors",
+    });
+    if (!navigate) headers.set("HX-Request", "true");
+    if (ifNoneMatch !== undefined) headers.set("If-None-Match", ifNoneMatch);
+    return view.handle(new Request(`http://localhost${path}`, { headers }));
+  };
+
+  const fragment = await ask("/matrix/show", false);
+  assertEquals(fragment.status, 200);
+  assertEquals(await fragment.text(), "fragment");
+  const fragmentTag = fragment.headers.get("etag");
+  assert(fragmentTag !== null);
+  assertEquals(
+    fragment.headers.get("cache-control"),
+    "private, max-age=0, must-revalidate",
+  );
+
+  // Chrome sends the cached fragment tag when opening the URL directly.
+  const page = await ask("/matrix/show", true, fragmentTag);
+  assertEquals(page.status, 200);
+  assertEquals(await page.text(), "page");
+  const pageTag = page.headers.get("etag");
+  assert(pageTag !== null);
+  assertNotEquals(pageTag, fragmentTag);
+  assertEquals(page.headers.get("cache-control"), "private, no-cache");
+
+  // Each representation only matches its own tag.
+  assertEquals((await ask("/matrix/show", false, pageTag)).status, 200);
+  allowView = false;
+  const page304 = await ask("/matrix/show", true, pageTag);
+  assertEquals(page304.status, 304);
+  assertEquals(page304.body, null);
+  assertEquals(page304.headers.get("etag"), pageTag);
+  assertEquals(page304.headers.get("cache-control"), "private, no-cache");
+  assertEquals(varyOf(page304), varyOf(page));
+
+  const frag304 = await ask("/matrix/show", false, fragmentTag);
+  assertEquals(frag304.status, 304);
+  assertEquals(
+    frag304.headers.get("cache-control"),
+    "private, max-age=0, must-revalidate",
+  );
+  assertEquals(varyOf(frag304), varyOf(fragment));
+
+  allowView = true;
+  const redirected = await ask("/matrix/go", true);
+  assertEquals(redirected.status, 303);
+  assertEquals(redirected.headers.get("etag"), null);
+});
+
+Deno.test("etag of an earlier process never matches", async () => {
+  const boot = async (process: string) => {
+    const { hsxComponent } = await import(`./hsx-component.ts?${process}`);
+    return hsxComponent("/boot", {
+      handler: () => 7,
+      etag: (revision: number) => revision,
+      render: (revision: number) => String(revision),
+    });
+  };
+  const before = await (await boot("before")).handle(
+    new Request("http://localhost/boot"),
+  );
+  const tag = before.headers.get("etag");
+  assert(tag);
+  const after = await (await boot("after")).handle(
+    new Request("http://localhost/boot", { headers: { "If-None-Match": tag } }),
+  );
+  assertEquals(after.status, 200);
+});
+
+Deno.test("etag keeps valid distinct headers for arbitrary characters and long values", async () => {
+  const values: ReadonlyArray<string | number> = [
+    "",
+    7,
+    "7",
+    'quote " and \\ slash',
+    "comma, space, and\ttab",
+    "line\r\nbreak\0nul",
+    "emoji 🚀 café",
+    "\ud800",
+    "\ud801",
+    "\ufffd",
+    "x".repeat(100_000),
+  ];
+  let current: string | number = "";
+  const raw = hsxComponent("/raw", {
+    handler: () => current,
+    etag: (v) => v,
+    render: () => "ok",
+  });
+
+  const seen = new Set<string>();
+  for (const value of values) {
+    current = value;
+    const res = await raw.handle(new Request("http://localhost/raw"));
+    assertEquals(res.status, 200);
+    const tag = res.headers.get("etag");
+    assert(tag !== null);
+    assert(/^(?:W\/)?"[\x21\x23-\x7e]+"$/.test(tag), tag);
+    assert(tag.length < 128, tag);
+    assert(!seen.has(tag), `duplicate tag ${tag}`);
+    seen.add(tag);
+
+    const hit = await raw.handle(
+      new Request("http://localhost/raw", {
+        headers: { "If-None-Match": tag },
+      }),
+    );
+    assertEquals(hit.status, 304);
+  }
 });

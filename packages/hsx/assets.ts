@@ -17,11 +17,10 @@
 
 import busScript from "./runtime/hsx-bus.js" with { type: "text" };
 import htmxScript from "./vendor/htmx.min.js" with { type: "text" };
+import { entityTag, holdsTag } from "./entity-tag.ts";
 
 /** The text of each file, by its URL path. */
 export type AssetFiles = Readonly<Record<string, string>>;
-
-const TEXT_ENCODER = new TextEncoder();
 
 const SCRIPTS: AssetFiles = {
   "/static/htmx.js": htmxScript,
@@ -29,18 +28,6 @@ const SCRIPTS: AssetFiles = {
 };
 
 const bundledEtags = new Map<string, Promise<string>>();
-
-async function entityTag(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    TEXT_ENCODER.encode(text),
-  );
-  const hex = Array.from(
-    new Uint8Array(digest),
-    (byte) => byte.toString(16).padStart(2, "0"),
-  );
-  return `"${hex.join("")}"`;
-}
 
 function cachedEntityTag(
   cache: Map<string, Promise<string>>,
@@ -66,9 +53,7 @@ async function respond(
   const etag = await etagPromise;
   // The browser keeps its copy, and asks on each page load if it is current.
   const headers = { "cache-control": "no-cache", etag };
-  const known = (req.headers.get("if-none-match") ?? "").split(",")
-    .map((tag) => tag.trim().replace(/^W\//, ""));
-  if (known.includes(etag)) return new Response(null, { status: 304, headers });
+  if (holdsTag(req, etag)) return new Response(null, { status: 304, headers });
 
   const type = path.endsWith(".css") ? "text/css" : "text/javascript";
   return new Response(text, {

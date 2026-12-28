@@ -456,10 +456,10 @@ const Save = hsxComponent("/article", {
 });
 ```
 
-An unexpected error in `handler`, `status`, `render`, or `native` gives a
-generic `500` response, and HSX logs the cause with `console.error`. To send the
-cause to your own log, set the option `reportError`. For an intended failure,
-throw `HsxHttpError`, which HSX does not log:
+An unexpected error in `handler`, `status`, `etag`, `render`, or `native` gives
+a generic `500` response, and HSX logs the cause with `console.error`. To send
+the cause to your own log, set the option `reportError`. For an intended
+failure, throw `HsxHttpError`, which HSX does not log:
 
 ```ts
 import { HsxHttpError } from "@srdjan/hsx";
@@ -512,6 +512,47 @@ The header `Sec-Fetch-Mode` identifies a navigation. A browser omits it on plain
 HTTP outside localhost. Then the request must accept `text/html` and have no
 `HX-Request`. `Vary` names all these headers, so a cache keeps the page and the
 fragment apart.
+
+### Answer 304 without rendering
+
+Add `etag` to skip rendering when the browser already holds the current HTML. It
+runs after `handler`, for a `GET` or `HEAD` request with the status `200`. Give
+a string or a number, or `undefined` for a response without a tag. When the
+browser sends the same tag, HSX answers `304` with no body, and calls neither
+`render` nor `native`.
+
+```tsx
+import { hsxComponent } from "@srdjan/hsx";
+
+const Roster = hsxComponent("/roster/:user", {
+  handler: (_req, { user }) => ({ user, revision: 4 }),
+  etag: ({ user, revision }) => `${user}:${revision}`,
+  render: ({ user, revision }) => <p>{user} (r{revision})</p>,
+});
+
+const first = await Roster.handle(
+  new Request("https://example.org/roster/ana"),
+);
+const second = await Roster.handle(
+  new Request("https://example.org/roster/ana", {
+    headers: { "If-None-Match": first.headers.get("ETag") ?? "" },
+  }),
+);
+console.log(first.status, second.status); // 200 304
+```
+
+The value must change when the HTML changes. If the HTML depends on the person,
+put the ID of the person in the value. HSX sends only a hash of the value.
+
+A fragment and a `native` page never share a tag, because the browser can send
+the tag of a cached fragment when it asks for the page. A `native` redirect gets
+no tag. A tag of an earlier process never matches, because new view code can
+give other HTML for the same value. After a restart, the first answer is a
+`200`.
+
+A response with a tag gets `Cache-Control: private, no-cache` when it has no
+`Cache-Control`: the browser keeps the HTML, and asks each time if it is
+current.
 
 ### Share form fields with a handler and an agent
 

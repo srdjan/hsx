@@ -14,6 +14,7 @@
 
 import type { Renderable } from "./jsx-runtime.ts";
 import { reportFailure } from "./report-failure.ts";
+import { entityTag, holdsTag } from "./entity-tag.ts";
 import { isNullBodyStatus, render as renderResponse } from "./render.ts";
 import {
   type BoundRoute,
@@ -193,6 +194,13 @@ export interface HsxComponentOptions<Params, Props> {
   status?: number | ((props: Props) => number);
 
   /**
+   * A short value that changes when the HTML changes. A browser that already
+   * holds the HTML for this value gets a 304, and HSX calls neither `render`
+   * nor `native`.
+   */
+  etag?: (props: Props) => string | number | undefined;
+
+  /**
    * Additional headers for `render`. Only Vary also applies to `native`.
    */
   headers?: HeadersInit;
@@ -349,6 +357,20 @@ const varyForNavigation = (
   return response;
 };
 
+let processId: string | undefined;
+
+/**
+ * New view code can give other HTML for the same value, so a tag of an earlier
+ * process never matches. A page and a fragment at one address never share a tag.
+ */
+const componentTag = (
+  navigation: boolean,
+  value: string | number,
+): Promise<string> => {
+  processId ??= crypto.randomUUID();
+  return entityTag(JSON.stringify([processId, navigation, value]));
+};
+
 // =============================================================================
 // hsxComponent Factory
 // =============================================================================
@@ -398,6 +420,7 @@ export function hsxComponent<
     render: renderFn,
     native,
     status = 200,
+    etag,
     headers = {},
     describe,
     input,
@@ -440,19 +463,49 @@ export function hsxComponent<
 
       // Call handler to get props
       const props = await handler(req, params);
+      const navigation = native !== undefined && isNavigation(req.headers);
+      const renderStatus = typeof status === "function"
+        ? status(props)
+        : status;
+      const value = req.method === "GET" && (navigation || renderStatus === 200)
+        ? etag?.(props)
+        : undefined;
+      const tag = value === undefined
+        ? undefined
+        : await componentTag(navigation, value);
 
-      if (native && isNavigation(req.headers)) {
+      const answer = (): Response => {
+        if (tag !== undefined && holdsTag(req, tag)) {
+          return new Response(null, {
+            status: 304,
+            headers: navigation ? {} : headers,
+          });
+        }
+        if (!navigation) {
+          return renderResponse(renderFn(props), {
+            status: renderStatus,
+            headers,
+          });
+        }
         const page = nativeResponse(native(props));
         if (!page) {
           throw new Error("native must return a path on this origin.");
         }
-        return varyForNavigation(page, headers);
+        return page;
+      };
+      const response = answer();
+      if (
+        tag !== undefined &&
+        (response.status === 200 || response.status === 304)
+      ) {
+        response.headers.set("etag", `W/${tag}`);
+        if (!response.headers.has("cache-control")) {
+          response.headers.set("cache-control", "private, no-cache");
+        }
       }
-      const fragment = renderResponse(renderFn(props), {
-        status: typeof status === "function" ? status(props) : status,
-        headers,
-      });
-      return native ? varyForNavigation(fragment) : fragment;
+      return native
+        ? varyForNavigation(response, navigation ? headers : undefined)
+        : response;
     } catch (error) {
       if (error instanceof HsxHttpError) {
         if (reportError) reportFailure(reportError, error.cause ?? error);
