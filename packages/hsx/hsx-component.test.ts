@@ -494,6 +494,37 @@ Deno.test("an error in the status callback gives a generic 500", async () => {
   assertEquals(reported, [failure]);
 });
 
+Deno.test("a 204 sends a browser form back to its page, and leaves other requests alone", async () => {
+  const order = hsxComponent("/orders/:code", {
+    methods: ["GET", "POST"],
+    handler: (_req, { code }) => Number(code),
+    status: (code) => code,
+    render: () => null,
+  });
+  const page = "https://shop.test/cart?step=2";
+  const form = { "Sec-Fetch-Mode": "navigate", Referer: page };
+  const send = (headers: Record<string, string>, code = 204, method = "POST") =>
+    order.handle(
+      new Request(`http://shop.test/orders/${code}`, { method, headers }),
+    );
+
+  const back = await send(form);
+  assertEquals(back.status, 303);
+  assertEquals(back.headers.get("location"), page);
+
+  const others: readonly Record<string, string>[] = [
+    { "HX-Request": "true", "HX-Request-Type": "full", Referer: page },
+    { "Sec-Fetch-Mode": "cors", Referer: page },
+    { ...form, Referer: "https://other.test/cart" },
+    { ...form, Referer: "" },
+  ];
+  for (const headers of others) {
+    assertEquals((await send(headers)).status, 204);
+  }
+  assertEquals((await send(form, 204, "GET")).status, 204);
+  assertEquals((await send(form, 422)).status, 422);
+});
+
 Deno.test("a component with status 204 answers 204 with no body", async () => {
   const component = hsxComponent("/done", {
     status: 204,

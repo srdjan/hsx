@@ -189,6 +189,8 @@ export interface HsxComponentOptions<Params, Props> {
   /**
    * HTTP status for `render`, or a function of the handler result.
    * If TypeScript infers the handler parameters, put `handler` before `status`.
+   * With 204 and no `native`, a form that the browser sends itself gets a 303
+   * back to its page.
    * @default 200
    */
   status?: number | ((props: Props) => number);
@@ -337,6 +339,14 @@ const nativeResponse = (result: Response | BoundRoute): Response | null => {
     return null;
   }
   return new Response(null, { status: 303, headers: { Location: path } });
+};
+
+/** The page that sent this form, when it is on this host. */
+const formPage = (req: Request): string | undefined => {
+  const page = req.headers.get("referer") ?? "";
+  return URL.canParse(page) && new URL(page).host === new URL(req.url).host
+    ? page
+    : undefined;
 };
 
 const varyForNavigation = (
@@ -503,9 +513,19 @@ export function hsxComponent<
           response.headers.set("cache-control", "private, no-cache");
         }
       }
-      return native
-        ? varyForNavigation(response, navigation ? headers : undefined)
-        : response;
+      if (native) {
+        return varyForNavigation(response, navigation ? headers : undefined);
+      }
+      // A browser that sends a form stops the scripts that its page still
+      // loads. A 204 keeps this page, so the page must load again.
+      const page = response.status === 204 &&
+          !READ_METHODS.has(req.method as HttpMethod) &&
+          !req.headers.has("hx-request") && isNavigation(req.headers)
+        ? formPage(req)
+        : undefined;
+      return page === undefined
+        ? response
+        : new Response(null, { status: 303, headers: { Location: page } });
     } catch (error) {
       if (error instanceof HsxHttpError) {
         if (reportError) reportFailure(reportError, error.cause ?? error);

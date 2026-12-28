@@ -508,6 +508,12 @@ HTMX gets `render`, except when it asks for a full page. It does that when it
 replaces the whole body (a boosted link, or the Back button after `pushUrl`) and
 when the control has `select`. An agent and an MCP client get `render`.
 
+A component with the status `204` and no `native` also works in a browser. When
+the browser itself sends the form, HSX answers `303` with the address of the
+page that sent it. This also occurs with JavaScript, when a person clicks before
+the scripts have loaded: the click counts, and the page loads again. Without a
+`Referer` header from the same host, the answer stays `204`.
+
 The header `Sec-Fetch-Mode` identifies a navigation. A browser omits it on plain
 HTTP outside localhost. Then the request must accept `text/html` and have no
 `HX-Request`. `Vary` names all these headers, so a cache keeps the page and the

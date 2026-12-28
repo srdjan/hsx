@@ -553,6 +553,22 @@ Deno.test("live-region: an order in one window changes both windows", () =>
     await expect(page.getByText("19 available")).toBeVisible();
   }));
 
+Deno.test("live-region: a click before the scripts load counts, and the page becomes live", () =>
+  withExample("live-region", async (page, url) => {
+    const early = Promise.withResolvers<void>();
+    await page.route("**/static/htmx.js", async (route) => {
+      await early.promise;
+      await route.continue().catch(() => {});
+    });
+    await page.goto(url, { waitUntil: "commit" });
+    await page.getByRole("button", { name: "Order one" }).click();
+    early.resolve();
+    await expect(page.getByText("9 available")).toBeVisible();
+    await page.getByRole("button", { name: "Order one" }).click();
+    await expect(page.getByText("8 available")).toBeVisible();
+    await expect(page).toHaveURL(url + "/");
+  }));
+
 Deno.test("copy-desk: editors merge fields and review a newer conflict", () =>
   withServer("copy-desk", (url) =>
     withChrome(async (page) => {
