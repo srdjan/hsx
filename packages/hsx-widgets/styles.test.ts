@@ -9,7 +9,7 @@ import { renderHtml } from "@srdjan/hsx/core";
 import { hsxPage } from "@srdjan/hsx";
 import { jsx } from "hsx/jsx-runtime";
 
-import { fail, ok } from "./result.ts";
+import { fail, ok } from "@srdjan/hsx/regions";
 import type { Widget } from "./widget.ts";
 import {
   collectLightDomStyles,

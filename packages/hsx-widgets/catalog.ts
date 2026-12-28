@@ -11,7 +11,7 @@
 
 import { renderHtml } from "@srdjan/hsx/core";
 import type { GenUIWidget } from "./genui-widget.ts";
-import { fail, ok, type Result } from "./result.ts";
+import { fail, ok, type Result } from "@srdjan/hsx/regions";
 import { wrapWidgetContent } from "./widget-wrapper.ts";
 
 // =============================================================================

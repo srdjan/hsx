@@ -10,7 +10,7 @@
  */
 
 import type { Widget } from "../../packages/hsx-widgets/widget.ts";
-import { fail, ok } from "../../packages/hsx-widgets/result.ts";
+import { fail, ok } from "@srdjan/hsx/regions";
 
 // =============================================================================
 // Types

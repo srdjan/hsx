@@ -7,7 +7,7 @@
  */
 
 import type { Widget } from "../widget.ts";
-import { fail, ok } from "../result.ts";
+import { fail, ok } from "@srdjan/hsx/regions";
 
 type StatusTone = "ok" | "warn" | "error";
 

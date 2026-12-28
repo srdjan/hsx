@@ -18,7 +18,7 @@ import {
 } from "@srdjan/hsx/components";
 import type { Renderable } from "@srdjan/hsx/core";
 import type { Widget, WidgetError } from "./widget.ts";
-import type { Result } from "./result.ts";
+import type { Result } from "@srdjan/hsx/regions";
 import { wrapWidgetContent } from "./widget-wrapper.ts";
 
 // =============================================================================

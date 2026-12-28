@@ -10,6 +10,7 @@
     "@srdjan/hsx": "jsr:@srdjan/hsx@^4.3.0",
     "@srdjan/hsx/core": "jsr:@srdjan/hsx@^4.3.0/core",
     "@srdjan/hsx/components": "jsr:@srdjan/hsx@^4.3.0/components",
+    "@srdjan/hsx/regions": "jsr:@srdjan/hsx@^4.3.0/regions",
     "hsx/jsx-runtime": "jsr:@srdjan/hsx@^4.3.0/jsx-runtime"
   },
   "publish": {

@@ -8,7 +8,7 @@ import { assertEquals, assertStringIncludes } from "@std/assert";
 import { renderHtml } from "@srdjan/hsx/core";
 import { jsx } from "hsx/jsx-runtime";
 
-import { fail, match, ok } from "./result.ts";
+import { fail, match, ok } from "@srdjan/hsx/regions";
 import type { Widget } from "./widget.ts";
 import { widgetToHsxComponent } from "./ssr-adapter.ts";
 

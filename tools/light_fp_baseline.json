@@ -111,9 +111,6 @@
   "packages/hsx-widgets/genui-widget.ts": {
     "light-fp/type-forms": 1
   },
-  "packages/hsx-widgets/result.ts": {
-    "light-fp/record-forms": 2
-  },
   "packages/hsx-widgets/styles.ts": {
     "light-fp/ambient-names": 1,
     "light-fp/no-discarded-values": 2,

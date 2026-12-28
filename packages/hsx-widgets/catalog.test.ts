@@ -13,7 +13,7 @@ import {
 import { hsxStyles } from "@srdjan/hsx-styles";
 import { jsx } from "hsx/jsx-runtime";
 
-import { fail, ok } from "./result.ts";
+import { fail, ok } from "@srdjan/hsx/regions";
 import type { GenUIWidget } from "./genui-widget.ts";
 import { createCatalog, type ToolDefinition } from "./catalog.ts";
 import { createDesignGuidelines, formatForAI } from "./design-guidelines.ts";

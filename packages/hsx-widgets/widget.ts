@@ -8,7 +8,7 @@
  */
 
 import type { Renderable } from "@srdjan/hsx/core";
-import type { Result } from "./result.ts";
+import type { Result } from "@srdjan/hsx/regions";
 
 // =============================================================================
 // Error Types

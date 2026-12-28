@@ -24,7 +24,14 @@
  */
 
 // Result utilities
-export { type Fail, fail, match, type Ok, ok, type Result } from "./result.ts";
+export {
+  type Fail,
+  fail,
+  match,
+  type Ok,
+  ok,
+  type Result,
+} from "@srdjan/hsx/regions";
 
 // Widget protocol
 export type { PropsValidator, Widget, WidgetError } from "./widget.ts";
