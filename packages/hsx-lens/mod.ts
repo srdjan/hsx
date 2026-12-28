@@ -67,11 +67,16 @@ export {
 export type { Fail, Ok, Result } from "@srdjan/hsx/regions";
 
 export {
+  type HsxResponseOptions,
+  type HsxResponseTrace,
+  type HsxResponseWarning,
+  type HsxResponseWrite,
   type HsxStatusTrace,
   type HsxSwapError,
   type HsxSwapSample,
   type HsxSwapTrace,
   type HsxSwapWarning,
+  traceHsxResponse,
   traceHsxSwap,
 } from "./swap.ts";
 

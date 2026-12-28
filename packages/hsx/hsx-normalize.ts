@@ -15,6 +15,7 @@ export interface RenderContext {
     props: Record<string, unknown>,
     ancestors: ReadonlyArray<string>,
   ) => void;
+  readonly onText?: (text: string, ancestors: readonly string[]) => unknown;
   /** override for HTMX script injection (true = force, false = disable) */
   injectHtmxOverride?: boolean;
   /** override for client-bus script injection (true = force, false = disable) */

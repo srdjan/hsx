@@ -28,6 +28,28 @@ export type HsxSwapTrace = {
   readonly warnings: readonly HsxSwapWarning[];
 };
 
+/** One destination in response order. The main write comes first, if present. */
+export type HsxResponseWrite = {
+  readonly kind: "main" | "oob";
+  readonly target: HsxTarget["selector"];
+  readonly swap: "innerHTML" | "outerHTML" | "beforeend" | "afterbegin";
+};
+
+/** A broken reference or a destination missing before an out-of-band write. */
+export type HsxResponseWarning = HsxSwapWarning | {
+  readonly tag: "missing_oob_target";
+  readonly selector: HsxTarget["selector"];
+};
+
+/** The selected status rule, actual writes and new problems on the final page. */
+export type HsxResponseTrace = {
+  readonly status: number;
+  readonly rule: string | null;
+  readonly mainSkipped: "noSwap" | "swap" | "empty" | null;
+  readonly writes: readonly HsxResponseWrite[];
+  readonly warnings: readonly HsxResponseWarning[];
+};
+
 /** The matching HTTP status pattern, or null for the control's own settings. */
 export type HsxStatusTrace =
   & {
@@ -83,31 +105,92 @@ const unsupported = (
   error: { tag: "unsupported_swap", reason },
 });
 
+const supported = (value: string): value is HsxResponseWrite["swap"] =>
+  value === "outerHTML" || value === "innerHTML" ||
+  value === "beforeend" || value === "afterbegin";
+
+const extraWrite = (
+  marker: string | true,
+  selector: HsxTarget["selector"] | undefined,
+): HsxResponseWrite | null => {
+  const [style, target = selector, rest] = String(marker).split(":");
+  const swap = style === "true" || style === "" ? "outerHTML" : style;
+  if (
+    (!style && marker) || rest !== undefined || !simple(target) ||
+    !supported(swap)
+  ) return null;
+  return { kind: "oob", target, swap };
+};
+
+type Branch = { elements: Element[]; ignoredAt: number };
+type Extras = {
+  parts: (Branch & { write: HsxResponseWrite; depth: number })[];
+  hasText: boolean;
+  partial?: boolean;
+};
+
 const inspect = (
   page: HsxPageSample,
   sample: "page" | "response",
   insideIgnored = false,
+  extras?: Extras,
 ): Result<readonly Element[], HsxSwapError> => {
-  const elements: Element[] = [];
-  let ignoredAt = insideIgnored ? -1 : Infinity;
+  const main: Branch = {
+    elements: [],
+    ignoredAt: insideIgnored ? -1 : Infinity,
+  };
+  let part: Extras["parts"][number] | undefined;
+  let sawTitle = false;
   let effect: "swapOob" | "preserve" | undefined;
   try {
     renderHtml(page.render(), {
+      onText: extras && ((text, ancestors) => {
+        if (!ancestors.length && text.trim()) extras.hasText = true;
+      }),
       onElement(tag, props, ancestors) {
         if (ancestors.includes("template")) return;
+        if (extras) {
+          // HTMX removes the document title before it extracts other writes.
+          if (!sawTitle && tag === "title" && !ancestors.includes("svg")) {
+            sawTitle = true;
+            return;
+          }
+          if (ancestors.includes("title") && !ancestors.includes("svg")) return;
+          if (
+            /^hx-/i.test(tag) || (tag === "template" && props.hx !== undefined)
+          ) {
+            extras.partial = true;
+            return;
+          }
+        }
         if (
           tag === "template" && (props.shadowrootmode || props.shadowRootMode)
         ) return;
         const depth = ancestors.length;
-        // An ignored branch still supplies IDs. Its sibling starts a new scope.
-        if (depth <= ignoredAt) ignoredAt = props.ignore ? depth : Infinity;
-        if (sample === "response") {
-          if (props.swapOob === true || typeof props.swapOob === "string") {
-            effect = "swapOob";
-          }
-          if (props.preserve) effect = "preserve";
-        }
         const path = [...ancestors, tag].join(" > ");
+        const selector = collectTarget(page, tag, props, path)?.selector;
+        if (part && depth <= part.depth) part = undefined;
+        if (sample === "response") {
+          if (props.preserve) effect = "preserve";
+          if (props.swapOob === true || typeof props.swapOob === "string") {
+            const write = extras && !part &&
+              extraWrite(props.swapOob, selector);
+            if (!extras || !write) {
+              effect = props.preserve ? "preserve" : "swapOob";
+              return;
+            }
+            part = { write, depth, elements: [], ignoredAt: Infinity };
+            extras.parts.push(part);
+            // Only an outer replacement inserts the marked wrapper.
+            if (write.swap !== "outerHTML") return;
+          }
+        }
+        // Each destination has its own ignored branches, even inside a wrapper.
+        const branch = part ?? main;
+        if (depth <= branch.ignoredAt) {
+          branch.ignoredAt = props.ignore ? depth : Infinity;
+        }
+        const { elements, ignoredAt } = branch;
         const interaction = depth >= ignoredAt ? null : collectInteraction(
           page,
           tag,
@@ -120,7 +203,7 @@ const inspect = (
         elements.push({
           depth,
           ignoredAt,
-          selector: collectTarget(page, tag, props, path)?.selector,
+          selector,
           interaction,
           rules: isRecord(rules)
             ? Object.getOwnPropertyDescriptors(rules)
@@ -129,7 +212,7 @@ const inspect = (
       },
     });
     if (effect) return unsupported(effect);
-    return { ok: true, value: elements };
+    return { ok: true, value: main.elements };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { ok: false, error: { tag: "render_error", sample, message } };
@@ -221,36 +304,27 @@ const statusRule = (
   return { rule: null };
 };
 
-/**
- * Check a response against a control's status rules and the page's noSwap list.
- * Supply the page's policy if it differs from DEFAULT_NO_SWAP. A matched rule
- * may set a plain ID target and an innerHTML, outerHTML or none swap.
- */
-export function traceHsxSwap(
-  options: HsxSwapSample & {
-    readonly status: number;
-    readonly noSwap?: readonly (number | string)[];
-  },
-): Result<
-  HsxStatusTrace,
-  HsxSwapError | { readonly tag: "invalid_status"; readonly status: number }
->;
-/**
- * Check one explicit innerHTML or outerHTML replacement without calling a handler.
- * Use a light DOM sample with direct ID selectors. This checks HSX declarations,
- * not browser parsing, inherited attributes, response headers or raw HTML.
- */
-export function traceHsxSwap(
-  options: HsxSwapSample & { readonly status?: never; readonly noSwap?: never },
-): Result<HsxSwapTrace, HsxSwapError>;
-export function traceHsxSwap(
-  { page, source, response, status, noSwap = DEFAULT_NO_SWAP }:
-    & HsxSwapSample
-    & {
-      readonly status?: number;
-      readonly noSwap?: readonly (number | string)[];
-    },
-): Result<HsxSwapTrace | HsxStatusTrace, HsxSwapError | InvalidStatus> {
+/** Supply the page policy if it differs from DEFAULT_NO_SWAP. Status defaults to 200. */
+export type HsxResponseOptions = HsxSwapSample & {
+  readonly status?: number;
+  readonly noSwap?: readonly (number | string)[];
+};
+
+type Control = {
+  readonly elements: readonly Element[];
+  readonly before: ReturnType<typeof byId>;
+  readonly target: string | undefined;
+  readonly swap: string | undefined;
+  readonly rule: string | null;
+  readonly blocked: boolean;
+};
+
+const control = (
+  { page, source, status, noSwap = DEFAULT_NO_SWAP }: Omit<
+    HsxResponseOptions,
+    "response"
+  >,
+): Result<Control, HsxSwapError | InvalidStatus> => {
   if (
     status !== undefined &&
     (!Number.isInteger(status) || status < 100 || status > 599)
@@ -287,6 +361,69 @@ export function traceHsxSwap(
   if (!override) return unsupported("statusSwap");
   const { rule, blocked } = override;
   const swap = override.swap ?? action.swap;
+  const target = override.target ??
+    (status !== undefined && action.target === "this" ? source : action.target);
+  return {
+    ok: true,
+    value: {
+      elements: initial.value,
+      before,
+      target,
+      swap,
+      rule,
+      blocked: !!blocked,
+    },
+  };
+};
+
+type Destination = { root: Element; ignored: boolean };
+
+const destination = (
+  before: Control["before"],
+  selector: HsxTarget["selector"],
+  swap: HsxResponseWrite["swap"],
+): Result<Destination, HsxSwapError> => {
+  const targets = before.get(selector);
+  if (!targets) {
+    return { ok: false, error: { tag: "missing_target", selector } };
+  }
+  if (targets.length > 1) {
+    return { ok: false, error: { tag: "ambiguous_target", selector } };
+  }
+  const root = targets[0];
+  const ignored = root.ignoredAt < root.depth ||
+    (root.ignoredAt === root.depth && swap !== "outerHTML");
+  return { ok: true, value: { root, ignored } };
+};
+
+/**
+ * Check a response against a control's status rules and the page's noSwap list.
+ * Supply the page's policy if it differs from DEFAULT_NO_SWAP. A matched rule
+ * may set a plain ID target and an innerHTML, outerHTML or none swap.
+ */
+export function traceHsxSwap(
+  options: HsxSwapSample & {
+    readonly status: number;
+    readonly noSwap?: readonly (number | string)[];
+  },
+): Result<
+  HsxStatusTrace,
+  HsxSwapError | { readonly tag: "invalid_status"; readonly status: number }
+>;
+/**
+ * Check one explicit innerHTML or outerHTML replacement without calling a handler.
+ * Use a light DOM sample with direct ID selectors. This checks HSX declarations,
+ * not browser parsing, inherited attributes, response headers or raw HTML.
+ */
+export function traceHsxSwap(
+  options: HsxSwapSample & { readonly status?: never; readonly noSwap?: never },
+): Result<HsxSwapTrace, HsxSwapError>;
+export function traceHsxSwap(
+  { page, source, response, status, noSwap }: HsxResponseOptions,
+): Result<HsxSwapTrace | HsxStatusTrace, HsxSwapError | InvalidStatus> {
+  const initial = control({ page, source, status, noSwap });
+  if (!initial.ok) return initial;
+  const { before, rule, swap, target, blocked, elements } = initial.value;
   if (status !== undefined && (blocked || swap === "none")) {
     const fragment = inspect({ ...page, render: () => response }, "response");
     if (!fragment.ok) return fragment;
@@ -301,40 +438,151 @@ export function traceHsxSwap(
       },
     };
   }
-  const target = override.target ??
-    (status !== undefined && action.target === "this" ? source : action.target);
   if (!simple(target)) return unsupported("target");
   if (swap !== "innerHTML" && swap !== "outerHTML") return unsupported("swap");
-  const targets = before.get(target);
-  if (!targets) {
-    return { ok: false, error: { tag: "missing_target", selector: target } };
-  }
-  if (targets.length > 1) {
-    return { ok: false, error: { tag: "ambiguous_target", selector: target } };
-  }
-  const root = targets[0];
-  const insideIgnored = root.ignoredAt < root.depth ||
-    (root.ignoredAt === root.depth && swap === "innerHTML");
+  const match = destination(before, target, swap);
+  if (!match.ok) return match;
+  const { root, ignored } = match.value;
   const fragment = inspect(
     { ...page, render: () => response },
     "response",
-    insideIgnored,
+    ignored,
   );
   if (!fragment.ok) return fragment;
 
   // The renderer visits a subtree in order until the next sibling or ancestor.
-  const start = initial.value.indexOf(root);
-  const end = initial.value.findIndex((element, index) =>
+  const start = elements.indexOf(root);
+  const end = elements.findIndex((element, index) =>
     index > start && element.depth <= root.depth
   );
   const kept = [
-    ...initial.value.slice(0, swap === "innerHTML" ? start + 1 : start),
-    ...initial.value.slice(end < 0 ? initial.value.length : end),
+    ...elements.slice(0, swap === "innerHTML" ? start + 1 : start),
+    ...elements.slice(end < 0 ? elements.length : end),
   ];
   const warnings = changes(before, kept, fragment.value);
   const value = { target, swap, warnings } satisfies HsxSwapTrace;
   return {
     ok: true,
     value: status === undefined ? value : { ...value, status, rule },
+  };
+}
+
+/**
+ * Check the main and out-of-band writes together, in one render per sample.
+ * Use disjoint, direct ID targets in light DOM. Omitted target and swap use
+ * the control itself and innerHTML. Supply complete HSX nodes, without raw
+ * HTML, inherited settings, response headers or custom browser configuration.
+ */
+export function traceHsxResponse(
+  { page, source, response, status = 200, noSwap }: HsxResponseOptions,
+): Result<
+  HsxResponseTrace,
+  | HsxSwapError
+  | { readonly tag: "invalid_status"; readonly status: number }
+  | { readonly tag: "unsupported_swap"; readonly reason: "partial" }
+> {
+  const initial = control({ page, source, status, noSwap });
+  if (!initial.ok) return initial;
+  const {
+    elements,
+    before,
+    rule,
+    blocked,
+    target = source,
+    swap: spec = "innerHTML",
+  } = initial.value;
+  const extras: Extras = { parts: [], hasText: false };
+  const fragment = inspect(
+    { ...page, render: () => response },
+    "response",
+    false,
+    extras,
+  );
+  if (!fragment.ok) return fragment;
+  if (extras.partial) {
+    return { ok: false, error: { tag: "unsupported_swap", reason: "partial" } };
+  }
+
+  // HTMX extracts the extras and finds their targets before it writes anything.
+  const warnings: HsxResponseWarning[] = [];
+  const parts: (Destination & {
+    write: HsxResponseWrite;
+    elements: readonly Element[];
+  })[] = [];
+  for (const part of extras.parts) {
+    const { target, swap } = part.write;
+    const match = destination(before, target, swap);
+    if (!match.ok) {
+      if (match.error.tag !== "missing_target") return match;
+      warnings.push({ tag: "missing_oob_target", selector: target });
+      continue;
+    }
+    parts.push({ ...match.value, write: part.write, elements: part.elements });
+  }
+  let mainSkipped: HsxResponseTrace["mainSkipped"] = null;
+  if (blocked) mainSkipped = "noSwap";
+  else if (spec === "none") mainSkipped = "swap";
+  else {
+    if (!simple(target)) return unsupported("target");
+    const [swap, modifier, extra] = spec.trim().split(/\s+/);
+    if (
+      !supported(swap) || extra ||
+      (modifier && modifier !== "swapEmpty:true" &&
+        modifier !== "swapEmpty:false")
+    ) return unsupported("swap");
+    const match = destination(before, target, swap);
+    if (!match.ok) return match;
+    const empty = !fragment.value.length && !extras.hasText;
+    const swapEmpty = modifier ? modifier === "swapEmpty:true" : !parts.length;
+    if (empty && !swapEmpty) {
+      mainSkipped = "empty";
+    } else {
+      parts.unshift({
+        ...match.value,
+        write: { kind: "main", target, swap },
+        elements: fragment.value,
+      });
+    }
+  }
+
+  const destinations = new Map<Element, HsxResponseWrite>();
+  const inserted: Element[] = [];
+  for (const part of parts) {
+    const { root, ignored } = part;
+    if (destinations.has(root)) return unsupported("swapOob");
+    destinations.set(root, part.write);
+    for (const element of part.elements) {
+      inserted.push(ignored ? { ...element, interaction: null } : element);
+    }
+  }
+
+  // Preorder keeps each subtree contiguous. An overlapping write could act on
+  // a detached target, so decline it instead of predicting the wrong page.
+  const kept: Element[] = [];
+  let depth = Infinity;
+  let remove = false;
+  for (const element of elements) {
+    if (element.depth <= depth) {
+      depth = Infinity;
+      remove = false;
+    }
+    const write = destinations.get(element);
+    if (write) {
+      if (depth !== Infinity) return unsupported("swapOob");
+      depth = element.depth;
+      remove = write.swap === "innerHTML" || write.swap === "outerHTML";
+      if (write.swap !== "outerHTML") kept.push(element);
+    } else if (!remove) kept.push(element);
+  }
+  const writes = [...destinations.values()];
+  return {
+    ok: true,
+    value: {
+      status,
+      rule,
+      mainSkipped,
+      writes,
+      warnings: [...warnings, ...changes(before, kept, inserted)],
+    },
   };
 }

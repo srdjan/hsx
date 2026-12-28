@@ -451,6 +451,13 @@ function renderPage(page: PageRenderable, ctx: RenderContext): string {
   return `<!DOCTYPE html>${html}`;
 }
 
+function renderText(text: string, ctx: RenderContext): string {
+  if (ctx.onText) {
+    const _ignored = ctx.onText(text, [...ctx.ancestors]);
+  }
+  return escapeHtml(text);
+}
+
 /**
  * Render a node (element, component, or primitive) to an HTML string.
  */
@@ -471,7 +478,7 @@ export function renderNode(node: unknown, ctx: RenderContext): string {
 
   // Text: escape and return
   if (typeof node === "string" || typeof node === "number") {
-    return escapeHtml(String(node));
+    return renderText(String(node), ctx);
   }
 
   if (isPageRenderable(node)) return renderPage(node, ctx);
@@ -484,7 +491,7 @@ export function renderNode(node: unknown, ctx: RenderContext): string {
         "A child is a Promise. You must await the value before you render it.",
       );
     }
-    return escapeHtml(String(node));
+    return renderText(String(node), ctx);
   }
 
   // Function components
@@ -547,6 +554,13 @@ export interface RenderHtmlOptions {
     props: Record<string, unknown>,
     ancestors: ReadonlyArray<string>,
   ) => void;
+
+  /**
+   * Called before escaping each text value. The ancestor list is empty for
+   * root text. Raw script and style content and unsafeHtml bypass this hook.
+   * The renderer ignores the return value.
+   */
+  readonly onText?: (text: string, ancestors: readonly string[]) => unknown;
 }
 
 /**
@@ -607,6 +621,7 @@ export function renderDocument(
     injectBusOverride: options.injectBus,
     ancestors: [],
     onElement: options.onElement,
+    onText: options.onText,
     late: late,
   };
   const html = renderNode(node, ctx);

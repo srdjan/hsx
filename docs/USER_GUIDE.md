@@ -752,9 +752,11 @@ render(<Page />, {
 ### `renderHtml(node, options?)`
 
 Returns an HTML string. It accepts all rendering options of `render()`
-(`doctype`, `maxDepth`, `maxNodes`, `injectHtmx`, `injectBus`, `onElement`). Use
-it for a fragment, or to look at the output in a test. Its `onElement` option is
-a function that receives the tag, the props, and the ancestors of each element.
+(`doctype`, `maxDepth`, `maxNodes`, `injectHtmx`, `injectBus`, `onElement`,
+`onText`). Use it for a fragment or to check the output in a test. `onElement`
+receives the tag, props and ancestors of each element. `onText(text, ancestors)`
+receives text before escaping. For top-level text, `ancestors` is empty. Raw
+script and style content and `unsafeHtml()` bypass `onText`.
 
 `Fragment`, or `<>...</>`, groups elements without a wrapper element.
 
@@ -2018,6 +2020,7 @@ const page = {
       <section id="panel">
         <output id="total">1</output>
       </section>
+      <aside id="summary" />
       <button id="refresh" get={route("/total").bind()} target={id("total")}>
         Refresh total
       </button>
@@ -2043,6 +2046,51 @@ Set `swap` to `innerHTML` or `outerHTML` on the control. For a trace without
 that remain on the page, it reports only references that the swap breaks. It
 also reports new duplicate IDs. Lens skips controls inside `<template>` and
 ignored actions.
+
+### Check all updates in one response
+
+Use `traceHsxResponse()` when a response also updates other parts of the page.
+In the Order example above, Save can move the total to the summary.
+
+```tsx
+import { traceHsxResponse } from "@srdjan/hsx-lens";
+
+const saved = traceHsxResponse({
+  page,
+  source: id("save"),
+  response: (
+    <>
+      <section id="panel">Saved</section>
+      <aside id="summary" swapOob="innerHTML">
+        <output id="total">2</output>
+      </aside>
+    </>
+  ),
+});
+console.log(saved.ok ? saved.value : saved.error);
+```
+
+The `writes` list shows the main replacement of `#panel` first. The out-of-band
+update then replaces only the contents of `#summary`. With `swapOob={true}`, it
+would replace the whole element. Lens checks the final page. Refresh total still
+finds `#total`, so `warnings` is empty.
+
+Use separate targets with unique IDs. HTMX finds each destination before it
+applies the first update. If the main update creates `#summary`, it is too late
+for this response. Lens reports `missing_oob_target`. The trace does not support
+overlapping targets, arbitrary CSS selectors or `hx-*` tags such as
+`<hx-partial>`.
+
+The default `status` is 200. If the main update does not run, `mainSkipped`
+gives the reason. For example, `swap="none"` gives `"swap"` and a 4xx response
+with the default policy gives `"noSwap"`. In both cases, out-of-band updates can
+still appear in `writes`.
+
+HTMX handles the first HTML `<title>` separately. By default, if an out-of-band
+target matches and the main content is empty or only whitespace, HTMX skips the
+main update. Lens reports `"empty"`. To clear the contents of the target, use
+`swap="innerHTML swapEmpty:true"`. To skip an empty main update even without a
+matching out-of-band target, use `swapEmpty:false`.
 
 ### Trace a response by HTTP status
 
@@ -2098,7 +2146,7 @@ getters because a getter can change another rule during rendering.
 
 If `ok` is false, Lens could not check the swap. Use a browser to verify
 inherited settings, response headers, complex selectors, swap modifiers,
-`select`, `preserve`, out-of-band updates, raw HTML and browser repairs to the
+`select`, `preserve`, overlapping targets, raw HTML and browser repairs to the
 markup.
 
 ## Security

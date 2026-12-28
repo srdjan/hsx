@@ -1185,6 +1185,24 @@ Deno.test("onElement gives each element an ancestor list that does not change la
   assertEquals(seen, [["main", []], ["p", ["main"]], ["b", ["main", "p"]]]);
 });
 
+Deno.test("onText exposes root and nested text before escaping", () => {
+  const seen: (readonly [string, readonly string[]])[] = [];
+  const onText = (text: string, ancestors: readonly string[]) =>
+    seen.push([text, ancestors]);
+  const html = renderHtml(
+    jsx(Fragment, {
+      children: [
+        jsx(() => "<&", {}),
+        jsx("p", { children: [0, false, null, unsafeHtml("<br>")] }),
+        jsx("style", { children: "p{}" }),
+      ],
+    }),
+    { onText },
+  );
+  assertEquals(html, "&lt;&amp;<p>0<br></p><style>p{}</style>");
+  assertEquals(seen, [["<&", []], ["0", ["p"]]]);
+});
+
 Deno.test("anchor get synthesizes href for progressive enhancement", () => {
   const post = route("/posts/:slug");
   assertEquals(
