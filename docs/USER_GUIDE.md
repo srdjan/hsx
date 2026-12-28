@@ -902,6 +902,9 @@ keeps the route template for HSX Lens. You still register only `Issues`.
 fields in declaration order, skips absent or `undefined` values, and keeps an
 empty string as `name=`.
 
+A filter form can have a select with `<option value="">All</option>`. For an
+optional field with `choices`, an empty value is the same as no value.
+
 ### Apply a form one time, also when it comes again
 
 A person sends a payment, and the answer does not arrive. Did the money go out?

@@ -206,7 +206,10 @@ const flatFields = (
     if (typeof value !== "string") return "file";
     const rule = properties[field];
     if ("minLength" in rule && !value) return "empty";
-    if ("enum" in rule && !rule.enum.includes(value)) return "choice";
+    if ("enum" in rule && !rule.enum.includes(value)) {
+      // An empty value, such as "All" in a select, selects nothing.
+      return value ? "choice" : undefined;
+    }
     values[field] = value;
     return undefined;
   };

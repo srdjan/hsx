@@ -253,6 +253,13 @@ Deno.test("formFields infers required text and optional literal choices", () => 
   assertEquals({ ...values }, { text: "Fix", state: "closed" });
 });
 
+Deno.test("an optional choice without a selection is absent", () => {
+  // A select with <option value="">All</option> sends an empty value.
+  const result = task.parse(new URLSearchParams("text=Fix&state="));
+  assert(result.ok);
+  assertEquals({ ...result.value }, { text: "Fix" });
+});
+
 Deno.test("formFields identifies the invalid field and reason", () => {
   const cases = [
     ["", { tag: "missing", field: "text" }],
