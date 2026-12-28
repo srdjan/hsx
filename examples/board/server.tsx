@@ -93,6 +93,7 @@ const knownPerson = (name: string): Person => {
   return person;
 };
 
+// Reject unknown cards before reading the body. After the await, get the current card.
 const cardOf = (key: string): Card => {
   const card = cards.find((card) => card.key === key);
   if (!card) throw new HsxHttpError(404, "Card not found");
@@ -153,9 +154,10 @@ const CardItem = hsxComponent("/:who/cards/:key", {
   status: 204,
   async handler(req, { who, key }) {
     const person = knownPerson(who);
+    cardOf(key);
+    const title = await titleOf(req);
     const card = cardOf(key);
     const draft = drafts.get(person);
-    const title = await titleOf(req);
     if (!title.ok) throw new HsxHttpError(400, title.error);
     if (draft?.key !== key) throw new HsxHttpError(400, "Open the card first");
     if (draft.version !== card.version) {
@@ -198,8 +200,9 @@ const MoveCard = hsxComponent("/:who/cards/:key/move", {
   status: 204,
   async handler(req, { who, key }) {
     knownPerson(who);
-    const card = cardOf(key);
+    cardOf(key);
     const by = (await req.formData()).get("by") === "-1" ? -1 : 1;
+    const card = cardOf(key);
     const column = card.column + by;
     if (column < 0 || column >= COLUMNS.length) return;
     cards = [...cards.filter((other) => other !== card), { ...card, column }];
@@ -303,6 +306,8 @@ const CardView = ({ who, card }: Viewer & { readonly card: Card }) => {
               name="title"
               value={draft.theirs}
               required
+              pattern="\s*\S[\s\S]*"
+              title="Enter at least one non-space character."
               maxLength={MAX_TITLE}
               autoFocus={focus(`title-${key}`)}
             />
