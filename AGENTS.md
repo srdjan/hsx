@@ -1,7 +1,7 @@
 # AGENTS.md
 
-This file provides guidance to Codex (claude.ai/code) when working with code in
-this repository.
+This file provides guidance to coding agents that work in this repository.
+Claude Code reads it through `CLAUDE.md`.
 
 ## What is HSX?
 
@@ -16,6 +16,7 @@ browser never sees HSX attributes, only standard HTML with HTMX.
 # Run tests
 deno task test               # Run all unit tests
 deno task test:examples      # Run each example in Chrome (needs Google Chrome)
+deno task test:bun           # Run the core tests in Bun (needs Bun)
 
 # Type check
 deno task check              # Type check all packages
@@ -34,14 +35,13 @@ deno task example:hsx-components  # HSX Components example
 deno run --allow-net examples/todos/server.tsx
 ```
 
-**Light FP lint:** `deno task lint` loads the plugin from a clone of
-`https://github.com/srdjan/light-fp-lint` next to this repository, in
-`../light-fp-lint`. `tools/light_fp_baseline.json` records the permitted
-`light-fp-lint` findings for each file and rule. Fix each new finding. When you
-remove a finding, lower its count. Never raise a count without approval from the
-user. A new file that serves HTTP, renders views, or runs in the browser starts
-with `// @light-fp adapter -- <reason>`. Never add that header to hide findings.
-The pre-commit hook runs `deno task lint`. Enable it once per clone with
+**Light FP lint:** `deno.json` pins the version of the plugin.
+`tools/light_fp_baseline.json` records the permitted `light-fp-lint` findings
+for each file and rule. Fix each new finding. When you remove a finding, lower
+its count. Never raise a count without approval from the user. A new file that
+serves HTTP, renders views, or runs in the browser starts with
+`// @light-fp adapter -- <reason>`. Never add that header to hide findings. The
+pre-commit hook runs `deno task lint`. Enable it once per clone with
 `git config core.hooksPath .githooks`.
 
 ## Architecture
@@ -55,9 +55,9 @@ HSX is a monorepo with seven packages:
 **Packages:**
 
 - `@srdjan/hsx` (packages/hsx/) - Core JSX renderer, `render()`, `renderHtml()`,
-  `renderSSE()`, object-form `encodeSSEFrame()`, `route()`, `id()`, `idName()`,
-  `event()`, `emitProps()`, `Fragment`, `hsxComponent()`, `serveComponents()`,
-  `hsxPage()`, `Loading`
+  `unsafeHtml()`, `isUnsafeHtml()`, `renderSSE()`, object-form
+  `encodeSSEFrame()`, `route()`, `id()`, `idName()`, `event()`, `emitProps()`,
+  `Fragment`, `hsxComponent()`, `serveComponents()`, `hsxPage()`, `Loading`
 - `@srdjan/hsx-styles` (packages/hsx-styles/) - `hsxStyles`, `HSX_STYLES_PATH`
   (Semantik kit, vendored from a release tag of `../semantik`, + its dark theme)
 - `@srdjan/hsx-widgets` (packages/hsx-widgets/) - Widget protocol,
@@ -65,7 +65,7 @@ HSX is a monorepo with seven packages:
   `LightDomStyleable`, Declarative Shadow DOM SSR, `GenUIWidget`,
   `createCatalog()`, `formatForAI()`
 - `@srdjan/hsx-genui` (packages/hsx-genui/) - Generative UI server:
-  `createGenUIHandler()`, `createGenUIRoutes()`, `AIProvider` port, Codex
+  `createGenUIHandler()`, `createGenUIRoutes()`, `AIProvider` port, Claude
   adapter
 - `@srdjan/hsx-agent` (packages/hsx-agent/) - Agent-operable apps:
   `createAppAgent()`, `createAgentRegistry()`, `toRequest()`. Turns
@@ -80,8 +80,8 @@ HSX is a monorepo with seven packages:
 - `@srdjan/hsx-mcp` (packages/hsx-mcp/) - MCP server adapter:
   `createMcpHandler()`. Mounts a Model Context Protocol endpoint (Streamable
   HTTP, stateless, POST-only) into the app's `Deno.serve`, exposing
-  agent-callable components as MCP tools for external clients (Codex, Codex
-  Desktop). Hand-rolled JSON-RPC subset, no SDK dependency
+  agent-callable components as MCP tools for external clients (Claude Code,
+  Claude Desktop). Hand-rolled JSON-RPC subset, no SDK dependency
 
 **JSX Transform Pipeline (packages/hsx/):**
 
@@ -108,16 +108,24 @@ present. Always use HSX aliases (`get/post/put/patch/delete`, `target`, `swap`,
 `trigger`, `vals`, `headers`, `behavior="boost"`).
 
 **Render options:** `render` / `renderHtml` accept `injectHtmx?: boolean` to
-force or suppress the injected HTMX script; default is auto based on HSX usage.
-Also accepts `onElement?: (tag, props, ancestors) => void` callback for
-per-element validation during rendering (used by `hsxPage` to validate without
-double-rendering components).
+force or suppress the injected HTMX script (default auto based on HSX usage),
+`doctype?: boolean` to prepend `<!DOCTYPE html>` once without doubling `hsxPage`
+output, and `onElement?: (tag, props, ancestors) => void` for per-element
+validation during rendering (used by `hsxPage` to validate without
+double-rendering components). `hsxPage` supports both zero-arg pages and
+parameterized `hsxPage<P>((props) => ...)` layouts with `status`/`headers` on
+`Page.render()`. `<a get={url}>` synthesizes `href` when `href` is omitted.
 
 **Styling:** Style objects are supported; they render to inline CSS
 (`backgroundColor` → `background-color`).
 
-**Safety:** `script`/`style` children are emitted verbatim (no escaping); never
-pass user input there.
+**Origins:** `hsxComponent` refuses POST, PUT, PATCH, and DELETE from another
+origin with a 403, unless its `allowedOrigins` option lists the origin.
+
+**Safety:** `script`/`style` children are not HTML-escaped, but `</script` (and
+`<!--` as `\u003c!--`) inside `<script>` and `</style` inside `<style>` are
+escaped to prevent closing-tag breakout. `unsafeHtml()` emits pre-sanitized HTML
+verbatim via an unforgeable sentinel `VNode`; never pass untrusted user input.
 
 **HSX Widgets Shadow DOM:** Widgets with `shadow: "open"` or `shadow: "closed"`
 render via Declarative Shadow DOM (`<template shadowrootmode="...">`). The
@@ -143,7 +151,7 @@ import {
   createGenUIRoutes,
   createInMemoryConversationRepository,
 } from "@srdjan/hsx-genui";
-import { claudeProvider } from "@srdjan/hsx-genui/Codex";
+import { claudeProvider } from "@srdjan/hsx-genui/claude";
 import { createAppAgent, toRequest } from "@srdjan/hsx-agent";
 import type { AgentToolInvoker } from "@srdjan/hsx-agent";
 import { createMcpHandler } from "@srdjan/hsx-mcp";
@@ -151,9 +159,19 @@ import { createMcpHandler } from "@srdjan/hsx-mcp";
 
 **Tree-shaking entry points:**
 
-- `@srdjan/hsx/core` - render, renderSSE, escapeHtml, route, id, Fragment
-  (smaller bundle)
+- `@srdjan/hsx/routes` - pure, renderer-free `route`, `id`, `idName`, and
+  route/ID types (zero SSR/HTTP imports for hexagonal domain/core layers)
+- `@srdjan/hsx/core` - render, renderHtml, unsafeHtml, renderSSE, escapeHtml,
+  route, id, Fragment (smaller bundle)
 - `@srdjan/hsx/components` - hsxComponent, hsxPage only
+- `@srdjan/hsx/regions` - `Region`, `watch`, `place`, `serveRegion`, and the
+  `Result` helpers. One view for a page, an HTMX fragment, and a live SSE panel.
+  A source sends complete states, and `serveRegion` closes a live connection
+  after `maxAgeMs` so that the route checks the access again. `share` gives all
+  live viewers with one key the same source and render. Also page streaming:
+  `defer` for one slow part, `renderStream` (`Page.stream()` in `hsxPage`), and
+  `STREAM_SCRIPT_HASH` for a Content Security Policy. A change of
+  `STREAM_SCRIPT` needs a new hash
 - `@srdjan/hsx/assets` - `serveAssets`, `createAssetHandler`, the HTMX and
   client-bus files for the browser (isolated per-handler ETag caching for fixed
   `extra` files)
@@ -165,7 +183,7 @@ tool calling, streamed to the browser via SSE + HTMX.
 
 - `provider.ts` - `AIProvider` port interface with `Message`, `ToolCall`,
   `StreamEvent` types
-- `providers/Codex.ts` - Concrete Codex adapter using raw fetch + SSE (no SDK
+- `providers/claude.ts` - Concrete Claude adapter using raw fetch + SSE (no SDK
   dependency)
 - `agent-loop.ts` - Shared provider and tool-execution loop
 - `handler.ts` - `createGenUIHandler()` exposes typed `handleTurn()` events
@@ -239,7 +257,7 @@ and `2025-03-26`; a missing `MCP-Protocol-Version` defaults to `2025-03-26`,
 while invalid or unsupported values return HTTP 400 before dispatch. Tools
 mutate real app state - never mount publicly without `authorize` or
 `bearerToken`. Connect with
-`Codex mcp add --transport http <name> http://localhost:8000/mcp`.
+`claude mcp add --transport http <name> http://localhost:8000/mcp`.
 
 ## Key Patterns
 
@@ -302,7 +320,7 @@ Files using JSX rely on root `deno.json` compilerOptions (already configured):
 The workspace `imports` map resolves `hsx/jsx-runtime` to
 `packages/hsx/jsx-runtime.ts`.
 
-# AGENTS.md
+# Behavioral Guidelines
 
 Behavioral guidelines to reduce common LLM coding mistakes. Merge with
 project-specific instructions as needed.
