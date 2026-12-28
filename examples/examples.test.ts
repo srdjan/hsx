@@ -183,6 +183,89 @@ Deno.test("copy-desk: without JavaScript, a refused draft stays in the form", ()
       false,
     )));
 
+const duplicateBadge = { path: "/jobs", status: 422 };
+
+async function rejectRoster(page: Page, url: string, width: number) {
+  await page.setViewportSize({ width, height: 800 });
+  await page.goto(url);
+  const roster = page.getByLabel("Roster");
+  const submitted = (await roster.inputValue()).replace(
+    "Guest 300",
+    "Ari Lane",
+  );
+  assertEquals(submitted.split("\n").length, 300);
+  await roster.fill(submitted);
+  const prepare = page.getByRole("button", { name: "Prepare badges" });
+  const response = page.waitForResponse(`${url}/jobs`);
+  await prepare.press("Enter");
+  assertEquals((await response).status(), 422);
+  await expect(page.getByRole("alert")).toHaveText(
+    "Line 2 repeats P-001. Change it to P-002.",
+  );
+  await expect(roster).toHaveValue(submitted);
+  assertEquals(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+    width,
+  );
+  return {
+    roster,
+    prepare,
+    corrected: submitted.replace("P-001,Guest 002", "P-002,Guest 002"),
+  };
+}
+
+async function reloadJob(page: Page, width: number) {
+  await expect(page).toHaveURL(/\/jobs\/[^/]+$/);
+  const address = page.url();
+  const status = page.getByRole("status");
+  await expect(status).toContainText("300 badges on 25 sheets");
+  const count = status.getByText("1 saved job", { exact: true });
+  await expect(count).toBeVisible();
+  await expect(page.getByText("100 speakers")).toBeVisible();
+  await expect(page.getByText("100 visitors")).toBeVisible();
+  await expect(page.getByText("100 sponsors")).toBeVisible();
+  assertEquals(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+    width,
+  );
+  await page.reload();
+  await expect(page).toHaveURL(address);
+  await expect(count).toBeVisible();
+  await expect(page.getByText("Ari Lane")).toBeVisible();
+}
+
+Deno.test("badge-press: focus the rejected roster and open one saved job", () =>
+  withServer("badge-press", (url) =>
+    withChrome(async (page) => {
+      const { roster, prepare, corrected } = await rejectRoster(page, url, 375);
+      await expect(roster).toBeFocused();
+      await roster.fill(corrected);
+      await prepare.press("Enter");
+      const open = page.getByRole("link", { name: "Open job" });
+      await expect(open).toBeFocused();
+      await open.press("Enter");
+      await reloadJob(page, 375);
+    }, duplicateBadge)));
+
+Deno.test("badge-press: without JavaScript, correct the roster and reload one job", () =>
+  withServer("badge-press", (url) =>
+    withChrome(
+      async (page) => {
+        const { roster, prepare, corrected } = await rejectRoster(
+          page,
+          url,
+          1280,
+        );
+        await roster.fill(corrected);
+        const response = page.waitForResponse(`${url}/jobs`);
+        await prepare.press("Enter");
+        assertEquals((await response).status(), 303);
+        await reloadJob(page, 1280);
+      },
+      duplicateBadge,
+      false,
+    )));
+
 Deno.test("ats: a background check runs to its completed state", () =>
   withExample("ats", async (page, url) => {
     await page.goto(url);

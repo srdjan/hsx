@@ -22,6 +22,7 @@ your browser does not find that address, run one example alone with
 | `active-search`   | A search that updates while you type                          |
 | `lazy-loading`    | Content that loads after the page, or when it becomes visible |
 | `form-validation` | Validation of one field and of a full form on the server      |
+| `badge-press`     | Fix a roster and prepare badges with or without JavaScript    |
 | `polling`         | A dashboard that updates at an interval                       |
 | `live-region`     | One region that stays current in each open window             |
 | `copy-desk`       | Two editors merge changes and resolve conflicts by field      |

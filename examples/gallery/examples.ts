@@ -2,6 +2,7 @@
 /** All examples, in the order of the gallery. */
 import * as activeSearch from "../active-search/server.tsx";
 import * as ats from "../ats/server.tsx";
+import * as badgePress from "../badge-press/server.tsx";
 import * as board from "../board/server.tsx";
 import * as boostedPages from "../boosted-pages/server.tsx";
 import * as buildLog from "../build-log/server.tsx";
@@ -51,6 +52,7 @@ export const groups: Readonly<
   },
   "Forms and lists": {
     "form-validation": { title: "Form validation", ...formValidation },
+    "badge-press": { title: "Badge press", ...badgePress },
     "inline-edit": { title: "Inline edit", ...inlineEdit },
     "file-upload": { title: "File upload", ...fileUpload },
     "active-search": { title: "Active search", ...activeSearch },
