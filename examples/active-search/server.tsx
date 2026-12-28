@@ -197,7 +197,7 @@ const Page = hsxPage(() => (
 
 const serveAssets = createAssetHandler({ [HSX_STYLES_PATH]: hsxStyles });
 
-Deno.serve({ automaticCompression: true }, (req) => {
+export const handler = (req: Request): Response | Promise<Response> => {
   const url = new URL(req.url);
   if (url.pathname === "/favicon.ico") {
     return new Response(null, { status: 204 });
@@ -208,4 +208,6 @@ Deno.serve({ automaticCompression: true }, (req) => {
   return serveAssets(req) ??
     serveComponents(components, req) ??
     new Response("Not found", { status: 404 });
-});
+};
+
+if (import.meta.main) Deno.serve({ automaticCompression: true }, handler);

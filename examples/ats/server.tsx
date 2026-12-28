@@ -408,7 +408,7 @@ const components = [
 
 const serveAssets = createAssetHandler({ [HSX_STYLES_PATH]: hsxStyles });
 
-Deno.serve({ automaticCompression: true }, (req) => {
+export const handler = (req: Request): Response | Promise<Response> => {
   const url = new URL(req.url);
   const { pathname } = url;
 
@@ -418,4 +418,6 @@ Deno.serve({ automaticCompression: true }, (req) => {
   return serveAssets(req) ??
     serveComponents(components, req) ??
     new Response("Not found", { status: 404 });
-});
+};
+
+if (import.meta.main) Deno.serve({ automaticCompression: true }, handler);

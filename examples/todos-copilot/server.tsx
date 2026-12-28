@@ -191,7 +191,7 @@ const mcp = createMcpHandler({
 // Server
 // =============================================================================
 
-Deno.serve({ hostname: "127.0.0.1", automaticCompression: true }, (req) => {
+export const handler = (req: Request): Response | Promise<Response> => {
   const { pathname } = new URL(req.url);
 
   if (pathname === "/favicon.ico") return new Response(null, { status: 204 });
@@ -206,4 +206,8 @@ Deno.serve({ hostname: "127.0.0.1", automaticCompression: true }, (req) => {
   return serveAssets(req) ??
     serveComponents(todoComponents, req) ??
     new Response("Not found", { status: 404 });
-});
+};
+
+if (import.meta.main) {
+  Deno.serve({ hostname: "127.0.0.1", automaticCompression: true }, handler);
+}
