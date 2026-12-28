@@ -64,6 +64,13 @@ export {
   type HsxLensOptions,
 } from "./workbench.tsx";
 
+export {
+  type HsxSwapError,
+  type HsxSwapTrace,
+  type HsxSwapWarning,
+  traceHsxSwap,
+} from "./swap.ts";
+
 /**
  * Find `statusSwap` entries whose exact key is listed in `noSwap` (defaulting
  * to `DEFAULT_NO_SWAP`).

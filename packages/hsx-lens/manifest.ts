@@ -249,7 +249,7 @@ function hsxAttrs(props: Props): readonly [string, unknown][] {
   );
 }
 
-function collectTarget(
+export function collectTarget(
   page: HsxPageSample,
   tag: string,
   props: Props,
@@ -277,7 +277,7 @@ function resolveVerbUrl(
   return { url: asString(value) };
 }
 
-function collectInteraction(
+export function collectInteraction(
   page: HsxPageSample,
   tag: string,
   props: Props,

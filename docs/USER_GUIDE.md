@@ -1788,6 +1788,61 @@ const trace = traceHsxEvent("todo:changed", manifest, components);
 
 **Runnable example:** `deno task example:lens`.
 
+### Check the next click after a swap
+
+Call `traceHsxSwap()` with a page sample, the ID of a control and a response
+fragment. Lens reads the control's `target` and `swap`. It checks one
+replacement without running a handler.
+
+```tsx
+import { id, route } from "@srdjan/hsx";
+import { traceHsxSwap } from "@srdjan/hsx-lens";
+
+const page = {
+  name: "Order",
+  path: "/order",
+  render: () => (
+    <main>
+      <button
+        id="save"
+        post={route("/save").bind()}
+        target={id("panel")}
+        swap="outerHTML"
+      >
+        Save
+      </button>
+      <section id="panel">
+        <output id="total">1</output>
+      </section>
+      <button id="refresh" get={route("/total").bind()} target={id("total")}>
+        Refresh total
+      </button>
+    </main>
+  ),
+};
+
+const result = traceHsxSwap({
+  page,
+  source: id("save"),
+  response: <section id="panel">Saved</section>,
+});
+console.log(result.ok ? result.value.warnings : result.error);
+```
+
+Save removes `#total`. Lens reports `missing_target` for the `target` of
+`#refresh`. To keep Refresh total working, include
+`<output id="total">2</output>` in the replacement section.
+
+Set `swap` to `innerHTML` or `outerHTML` on the control. For each `target` or
+`indicator`, use one simple ID selector such as `#total` on the control itself.
+Lens checks all inserted controls for missing IDs. For controls that remain on
+the page, it reports only references that the swap breaks. It also reports new
+duplicate IDs. Lens skips controls inside `<template>` and ignored actions.
+
+If `ok` is false, Lens could not check the swap. Use a browser to verify
+inherited settings, status rules, response headers, `select`, `preserve`,
+out-of-band updates, raw HTML and browser repairs to the markup.
+
 ## Security
 
 - **Escaping.** HSX escapes text and attribute values, and it rejects inline
