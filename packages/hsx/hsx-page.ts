@@ -1,5 +1,6 @@
 // @light-fp adapter -- serves HTTP page responses
 import { render } from "./render.ts";
+import { renderStream, type StreamOptions } from "./stream.ts";
 import { isVNode } from "./jsx-runtime.ts";
 import type {
   ComponentProps,
@@ -23,6 +24,10 @@ export type HsxPageRenderOptions = {
   readonly status?: number;
   readonly headers?: HeadersInit;
 };
+
+export type HsxPageStreamOptions =
+  & HsxPageRenderOptions
+  & Pick<StreamOptions, "reportError">;
 
 export interface HsxPageOptions {
   /**
@@ -69,6 +74,8 @@ export type HsxPage<P extends object = Record<never, never>> =
     [keyof P] extends [never] ? {
         /** Render a full HTTP Response, optionally with custom status/headers. */
         render(options?: HsxPageRenderOptions): Response;
+        /** Send the page before its slow parts are ready. */
+        stream(options?: HsxPageStreamOptions): Promise<Response>;
       }
       : {
         /** Render a full HTTP Response with page props and optional status/headers. */
@@ -76,12 +83,21 @@ export type HsxPage<P extends object = Record<never, never>> =
           props: ComponentProps<P>,
           options?: HsxPageRenderOptions,
         ): Response;
+        /** Send the page before its slow parts are ready. */
+        stream(
+          props: ComponentProps<P>,
+          options?: HsxPageStreamOptions,
+        ): Promise<Response>;
       }
   );
 
 export type ParameterizedHsxPage<P extends object> = HsxPage<P>;
 
-const RENDER_OPTION_KEYS: ReadonlySet<string> = new Set(["status", "headers"]);
+const RENDER_OPTION_KEYS: ReadonlySet<string> = new Set([
+  "status",
+  "headers",
+  "reportError",
+]);
 
 const isHeadersInitShape = (value: unknown): boolean => {
   if (value instanceof Headers) return true;
@@ -98,7 +114,7 @@ const isHeadersInitShape = (value: unknown): boolean => {
     Object.values(value).every((v) => typeof v === "string");
 };
 
-const isRenderOptionsOnly = (value: unknown): value is HsxPageRenderOptions => {
+const isRenderOptionsOnly = (value: unknown): value is HsxPageStreamOptions => {
   if (!isObject(value) || Array.isArray(value)) return false;
   if (!Object.keys(value).every((key) => RENDER_OPTION_KEYS.has(key))) {
     return false;
@@ -113,6 +129,11 @@ const isRenderOptionsOnly = (value: unknown): value is HsxPageRenderOptions => {
     return false;
   }
   if (value.headers !== undefined && !isHeadersInitShape(value.headers)) {
+    return false;
+  }
+  if (
+    value.reportError !== undefined && typeof value.reportError !== "function"
+  ) {
     return false;
   }
   return true;
@@ -185,18 +206,29 @@ export function hsxPage<P extends object = Record<never, never>>(
     return page;
   };
 
+  /** Finds the props and the options in the arguments of a render function. */
+  const readArguments = (
+    first: unknown,
+    second?: HsxPageStreamOptions,
+  ): readonly [Renderable, HsxPageStreamOptions | undefined] => {
+    const treatFirstAsOptions = second === undefined &&
+      renderFn.length === 0 &&
+      isRenderOptionsOnly(first);
+    const responseOptions = treatFirstAsOptions ? first : second;
+    const resolvedProps =
+      (!treatFirstAsOptions && isObject(first) ? first : {}) as ComponentProps<
+        P
+      >;
+    return [Component(resolvedProps), responseOptions];
+  };
+
   return {
     Component,
-    render(first?: unknown, second?: HsxPageRenderOptions): Response {
-      const treatFirstAsOptions = second === undefined &&
-        renderFn.length === 0 &&
-        isRenderOptionsOnly(first);
-      const responseOptions = treatFirstAsOptions ? first : second;
-      const resolvedProps =
-        (!treatFirstAsOptions && isObject(first)
-          ? first
-          : {}) as ComponentProps<P>;
-      return render(Component(resolvedProps), responseOptions);
-    },
+    render: (first?: unknown, second?: HsxPageRenderOptions): Response =>
+      render(...readArguments(first, second)),
+    stream: async (
+      first?: unknown,
+      second?: HsxPageStreamOptions,
+    ): Promise<Response> => await renderStream(...readArguments(first, second)),
   } as HsxPage<P>;
 }

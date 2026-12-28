@@ -1,4 +1,5 @@
 import type { BoundRoute } from "./hsx-types.ts";
+import type { VNode } from "./jsx-runtime.ts";
 
 export interface RenderContext {
   depth: number;
@@ -18,7 +19,15 @@ export interface RenderContext {
   injectHtmxOverride?: boolean;
   /** override for client-bus script injection (true = force, false = disable) */
   injectBusOverride?: boolean;
+  /** Set by renderStream(): the HTML for a component that can arrive late. */
+  readonly late?: RenderLate;
 }
+
+/** Gives no HTML for a component that must render now. */
+export type RenderLate = (
+  node: VNode,
+  ctx: RenderContext,
+) => string | undefined;
 
 export type Props = Record<string, unknown>;
 

@@ -449,23 +449,32 @@
       }
     };
 
-    addCustomTriggers();
-    register();
-    connectSSE();
+    const scan = () => {
+      addCustomTriggers();
+      register();
+      connectSSE();
+    };
+    scan();
     new MutationObserver(closeDetached)
       .observe(document, { childList: true, subtree: true });
     // HTMX may swap in subscribers, emitters, or SSE elements; re-scan.
     // Listen on document, not body, so the handler still runs for a swap whose
     // target sits outside <body> or is replaced during the swap.
-    document.addEventListener("htmx:after:settle", () => {
-      addCustomTriggers();
-      register();
-      connectSSE();
-    });
+    document.addEventListener("htmx:after:settle", scan);
+    // A streamed page adds elements while it loads.
+    document.addEventListener("hsx:part", scan);
     log("ready", cfg.root);
   };
 
+  let started = false;
+  const start = () => {
+    if (started) return;
+    started = true;
+    run();
+  };
+  // The script of a streamed page sends this event before the page ends.
+  document.addEventListener("hsx:part", start);
   document.readyState === "loading"
-    ? document.addEventListener("DOMContentLoaded", run)
-    : run();
+    ? document.addEventListener("DOMContentLoaded", start)
+    : start();
 })();

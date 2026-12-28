@@ -19,6 +19,7 @@ import {
   normalizeGenericHsxProps,
   type Props,
   type RenderContext,
+  type RenderLate,
 } from "./hsx-normalize.ts";
 import { isObject } from "./is-object.ts";
 
@@ -350,6 +351,21 @@ function renderRawText(node: unknown): string {
 }
 
 /**
+ * The script tags that the HTML needs. Their order is irrelevant: the scripts
+ * have no load-time coupling.
+ */
+export function scriptTags(ctx: RenderContext): readonly string[] {
+  return [
+    (ctx.injectHtmxOverride ?? ctx.usesHtmx)
+      ? `<script src="/static/htmx.js"></script>`
+      : "",
+    (ctx.injectBusOverride ?? ctx.usesBus)
+      ? `<script src="/static/hsx-bus.js"></script>`
+      : "",
+  ];
+}
+
+/**
  * Render a native HTML element.
  */
 function renderElement(
@@ -397,16 +413,8 @@ function renderElement(
   ctx.ancestors.pop();
   ctx.depth--;
 
-  // Special handling for <body>: inject HTMX and/or client-bus scripts if needed.
-  // Ordering between the two is irrelevant - they have no load-time coupling.
   if (tag === "body") {
-    const htmxScript = (ctx.injectHtmxOverride ?? ctx.usesHtmx)
-      ? `<script src="/static/htmx.js"></script>`
-      : "";
-    const busScript = (ctx.injectBusOverride ?? ctx.usesBus)
-      ? `<script src="/static/hsx-bus.js"></script>`
-      : "";
-    return `<body${attrs}>${inner}${htmxScript}${busScript}</body>`;
+    return `<body${attrs}>${inner}${scriptTags(ctx).join("")}</body>`;
   }
 
   return `<${tag}${attrs}>${inner}</${tag}>`;
@@ -434,7 +442,8 @@ function renderPage(page: PageRenderable, ctx: RenderContext): string {
   if (page.injectBus !== undefined) ctx.injectBusOverride = page.injectBus;
 
   const html = renderNode(page.tree, ctx);
-  page.onRendered?.();
+  // A streamed page can still get late parts, which need the same checks.
+  if (ctx.late === undefined) page.onRendered?.();
   ctx.onElement = previous.onElement;
   ctx.injectHtmxOverride = previous.injectHtmx;
   ctx.injectBusOverride = previous.injectBus;
@@ -445,7 +454,7 @@ function renderPage(page: PageRenderable, ctx: RenderContext): string {
 /**
  * Render a node (element, component, or primitive) to an HTML string.
  */
-function renderNode(node: unknown, ctx: RenderContext): string {
+export function renderNode(node: unknown, ctx: RenderContext): string {
   enforceLimits(ctx);
 
   // Primitives: null, undefined, boolean render as empty
@@ -480,7 +489,8 @@ function renderNode(node: unknown, ctx: RenderContext): string {
 
   // Function components
   if (typeof node.type === "function") {
-    return renderComponent(node.type, node.props, ctx);
+    const late = ctx.late === undefined ? undefined : ctx.late(node, ctx);
+    return late ?? renderComponent(node.type, node.props, ctx);
   }
 
   // Native HTML elements
@@ -577,6 +587,15 @@ export function renderHtml(
   node: Renderable,
   options: RenderHtmlOptions = {},
 ): string {
+  return renderDocument(node, options, undefined);
+}
+
+/** `renderHtml()`, where a component can also arrive later. */
+export function renderDocument(
+  node: Renderable,
+  options: RenderHtmlOptions,
+  late: RenderLate | undefined,
+): string {
   const ctx: RenderContext = {
     depth: 0,
     nodes: 0,
@@ -588,6 +607,7 @@ export function renderHtml(
     injectBusOverride: options.injectBus,
     ancestors: [],
     onElement: options.onElement,
+    late: late,
   };
   const html = renderNode(node, ctx);
   return options.doctype && !html.startsWith("<!DOCTYPE html>")

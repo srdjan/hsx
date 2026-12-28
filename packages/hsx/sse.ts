@@ -59,7 +59,7 @@ function assertEventName(event: string): void {
 const TEXT_ENCODER = new TextEncoder();
 const PUBLIC_STREAM_ERROR = "Stream failed.";
 /** A longer timer runs at once. */
-const MAX_TIMER_MS = 2 ** 31 - 1;
+export const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /**
  * Terminal frame name. A browser `EventSource` reconnects whenever the server

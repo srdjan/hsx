@@ -35,10 +35,13 @@ import { type BoundRoute, type Id, idName } from "./hsx-types.ts";
 import { jsx, type Renderable } from "./jsx-runtime.ts";
 import { render, unsafeHtml } from "./render.ts";
 import { reportFailure } from "./report-failure.ts";
-import type { Result } from "./result.ts";
-import { renderSSE } from "./sse.ts";
+import { fail, type Result } from "./result.ts";
+import { MAX_TIMER_MS, renderSSE } from "./sse.ts";
+import { late } from "./stream.ts";
 
 export { type Fail, fail, match, type Ok, ok, type Result } from "./result.ts";
+export { renderStream, type StreamOptions } from "./stream.ts";
+export { STREAM_SCRIPT_HASH } from "./stream-script.ts";
 
 /**
  * The complete current state, and again after each change. The source stops when
@@ -75,7 +78,22 @@ export type ServeRegionOptions = {
   readonly reportError?: (cause: unknown) => void | Promise<void>;
 };
 
+/** The views of one part of a streamed page. */
+export type DeferOptions<T, E> = {
+  /** The page shows this until the data arrives. */
+  readonly fallback: Renderable;
+  readonly view: (value: T) => Renderable;
+  readonly failed: (error: E | LoadFault) => Renderable;
+  /**
+   * The longest time that the page waits for the data. After it, the signal
+   * aborts and the page shows `failed`.
+   * @default 10_000
+   */
+  readonly timeoutMs?: number;
+};
+
 const DEFAULT_MAX_AGE_MS = 5 * 60 * 1000;
+const DEFAULT_TIMEOUT_MS = 10_000;
 
 const UNAVAILABLE: LoadFault = { tag: "unavailable" };
 
@@ -175,22 +193,117 @@ export const serveRegion = async <T, E>(
   }
 };
 
+const rejectOnAbort = (signal: AbortSignal): Promise<never> =>
+  new Promise((_, reject) =>
+    signal.addEventListener("abort", () => reject(signal.reason), {
+      once: true,
+    })
+  );
+
+/** Loads one state. A defect or a timeout gives the fault and reports its cause. */
+const loadState = async <T, E>(
+  load: (signal: AbortSignal) => Promise<Result<T, E>>,
+  timeoutMs: number,
+  page: AbortSignal,
+  report: (cause: unknown) => void,
+): Promise<Result<T, E | LoadFault>> => {
+  const own = new AbortController();
+  const timer = setTimeout(
+    () => own.abort(new Error(`No data after ${timeoutMs} ms.`)),
+    Math.min(timeoutMs, MAX_TIMER_MS),
+  );
+  const signal = AbortSignal.any([page, own.signal]);
+  try {
+    return await Promise.race([load(signal), rejectOnAbort(signal)]);
+  } catch (cause) {
+    if (!page.aborted) report(cause);
+    return fail(UNAVAILABLE);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+const stateNode = <T, E>(
+  load: (signal: AbortSignal) => Promise<Result<T, E>>,
+  options: DeferOptions<T, E>,
+  /** What a page shows when it is not a stream. */
+  children?: Renderable,
+): Renderable => {
+  const { fallback, view, failed, timeoutMs = DEFAULT_TIMEOUT_MS } = options;
+  return late({
+    fallback,
+    children,
+    unavailable: () => failed(UNAVAILABLE),
+    load: async (signal, report) => {
+      const state = await loadState(load, timeoutMs, signal, report);
+      return () => state.ok ? view(state.value) : failed(state.error);
+    },
+  });
+};
+
+/**
+ * One slow part of a streamed page. It needs no route and no ID.
+ *
+ * The page goes to the browser at once with the fallback. The part arrives in
+ * the same response when its data is ready. Data that is ready at once goes
+ * into the page with no fallback. Use it with `renderStream()` or
+ * `Page.stream()`.
+ *
+ * @param load - Reads the data. It starts when the page renders
+ *
+ * @example
+ * ```tsx
+ * <section>
+ *   {defer((signal) => readReviews(product, signal), {
+ *     fallback: <p>Loading reviews</p>,
+ *     view: (reviews) => <Reviews reviews={reviews} />,
+ *     failed: () => <p role="alert">There are no reviews now.</p>,
+ *   })}
+ * </section>;
+ * ```
+ */
+export const defer = <T, E>(
+  load: (signal: AbortSignal) => Promise<Result<T, E>>,
+  options: DeferOptions<NoInfer<T>, E>,
+): Renderable => stateNode(load, options);
+
+const firstState = async <T>(
+  source: Source<T>,
+  signal: AbortSignal,
+): Promise<T> => {
+  for await (const state of source(signal)) return state;
+  throw new Error("The source ended without a state.");
+};
+
 /**
  * Put a region in a page. The page shows the fallback until the region arrives.
  *
- * @param live - Keep the region current through Server-Sent Events. Without it,
- * HTMX loads the region one time.
+ * In a streamed page, the first state arrives in the same response. In each
+ * other page, the browser requests it.
+ *
+ * @param live - Keep the region current through Server-Sent Events
  */
 export const place = <T, E>(
   region: Region<T, E>,
   fallback: Renderable,
   live = false,
-): Renderable =>
-  jsx("div", {
-    id: idName(region.target),
+): Renderable => {
+  const { target, href, source, view, failed } = region;
+  const loader = jsx("div", {
+    get: href,
+    trigger: "load",
+    target,
     swap: "innerHTML",
-    ...(live
-      ? { sseConnect: region.href.path, sseResume: true }
-      : { get: region.href, trigger: "load" }),
     children: fallback,
   });
+  return jsx("div", {
+    id: idName(target),
+    ...(live &&
+      { sseConnect: href.path, sseResume: true, swap: "innerHTML" }),
+    children: stateNode(
+      (signal) => firstState(source, signal),
+      { fallback, view, failed },
+      live ? fallback : loader,
+    ),
+  });
+};
