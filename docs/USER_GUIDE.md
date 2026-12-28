@@ -756,6 +756,74 @@ regions with HTTP/2.
 
 **Runnable example:** `deno task example:live-region`.
 
+### Stream a page
+
+`Page.stream()` sends the page at once, and each slow part when it is ready. The
+page needs no second request. Put a slow part in the page with `defer()`:
+
+```tsx
+import { hsxPage } from "@srdjan/hsx";
+import { defer } from "@srdjan/hsx/regions";
+
+const ProductPage = hsxPage(({ product }: { product: Product }) => (
+  <html lang="en">
+    <head>
+      <title>{product.name}</title>
+    </head>
+    <body>
+      <h1>{product.name}</h1>
+      {defer((signal) => readReviews(product, signal), {
+        fallback: <p aria-busy="true">Loading the reviews</p>,
+        view: (reviews) => <Reviews reviews={reviews} />,
+        failed: () => <p role="alert">The reviews are not available.</p>,
+      })}
+    </body>
+  </html>
+));
+
+Deno.serve(() => ProductPage.stream({ product }));
+```
+
+The load returns a `Result`, as a region does. If it throws, or takes more than
+10 seconds, `failed` gets the tag `unavailable`. To change the time, set
+`timeoutMs`. When the visitor leaves, the signal aborts, so give it to each
+request that the load makes.
+
+Data that is ready in 20 ms goes into the page with no fallback. A visitor can
+use the page and each part before the other parts arrive.
+
+**Regions.** `place()` also works in a streamed page. The first state then
+arrives with the page. With `Page.render()`, the browser requests it.
+
+**Status and headers.** They are final when the page starts. Check the access,
+and set the cookies, before you call `Page.stream()`.
+
+**Rules.** A late part obeys the rules of `hsxPage`. If its view breaks a rule,
+the page shows `failed`, and the cause goes to `reportError`.
+
+**Position.** Put a late part in `<body>`. It cannot be in a fallback, `<svg>`,
+`<math>`, `<template>`, `<textarea>`, or `<noscript>`.
+
+**Content Security Policy.** The page contains one short inline script that
+never changes. Without it, Firefox and Safari keep the fallback. Allow its hash:
+
+```tsx
+import { STREAM_SCRIPT_HASH } from "@srdjan/hsx/regions";
+
+ProductPage.stream({ product }, {
+  headers: {
+    "content-security-policy": `script-src 'self' '${STREAM_SCRIPT_HASH}'`,
+  },
+});
+```
+
+**Proxies.** Deno sends each part at once, also with compression. A proxy can
+hold the page until it ends. For nginx, set the header `x-accel-buffering: no`.
+
+For a page without `hsxPage`, use `renderStream(<html>...</html>, options)`.
+
+**Runnable example:** `deno task example:page-stream`.
+
 ## Client bus
 
 The client bus is a small script without `eval`. It receives Server-Sent Events,
@@ -1723,6 +1791,10 @@ See [Components](#components) for `allowedOrigins`.
 
 **A stream shows nothing** - If the element with `sseConnect` arrives after the
 first render, set `injectBus: true` on the page.
+
+**A part of a streamed page keeps its fallback** - Look for a policy error in
+the browser console. See [Stream a page](#stream-a-page) for the hash. If all
+parts arrive together at the end, a proxy holds the response.
 
 **An error response does not appear** - `hsxPage` stops HTMX from showing `4xx`
 and `5xx` responses. See [Response status](#response-status).

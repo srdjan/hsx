@@ -1,11 +1,17 @@
 # Regions: implementation plan
 
-Status: phase A is built. Phases B and C are not built. Date: 2026-12-27.
+Status: phases A and B are built. Phase C is not built. Date: 2026-12-27.
 
 Phase A differs from the plan in three points. `LoadFault` has the one tag
 `unavailable`, so that phase B can use it for a late region too. `renderSSE` got
 the option `maxAgeMs`, and `serveRegion` uses it. `serveRegion` also has the
 option `reportError`, as the other handlers do.
+
+Phase B differs from the plan in three points. The options of `defer()` are
+`view` and `failed`, not `ok` and `err`, because `Region` has these names and
+`ok()` is a function in the same entry point. A late part that breaks a page
+rule shows `failed`. The start script tells the client bus about each part with
+the event `hsx:part`.
 
 The research and the measured values are in
 [2026-12-27-streaming-regions-research.md](2026-12-27-streaming-regions-research.md).
@@ -56,15 +62,15 @@ const serveRegion: <T, E>(
 ) => Promise<Response>;
 ```
 
-Phase B adds `defer(load, { fallback, ok, err, timeoutMs? })` and
-`renderStream(node, options)`.
+Phase B adds `defer(load, { fallback, view, failed, timeoutMs? })`,
+`renderStream(node, options)`, `Page.stream()`, and `STREAM_SCRIPT_HASH`.
 
 ## Rules
 
 1. `render()` and `renderHtml()` stay synchronous. No component becomes async.
 2. With `render()`, `place()` writes the fallback, and HTMX or the client bus
    loads the region. With `renderStream()`, the same JSX puts the region in the
-   page stream. The first half of this rule is not in a prototype yet.
+   page stream.
 3. A live region always sends complete states, so a reconnect is safe. It sets
    `sseResume`. The client bus then needs no change.
 4. `maxAgeMs` closes a stream without the `hsx-sse-close` frame. The browser
@@ -113,11 +119,13 @@ Export its CSP hash. Accept: a click on a visible button during the stream sends
 one request in all 3 browsers. This works with a policy that has only the hash.
 
 **B3. `hsxPage`.** Add `Page.stream()`, which applies the same page rules. The
-rules must also check a late region. This is not in a prototype yet. Accept: a
-late region with a forbidden element reports an error and shows no wrong HTML.
+rules must also check a late region. Accept: a late region with a forbidden
+element reports an error and shows no wrong HTML.
 
 **B4. Compression.** Measure a compressed stream on Deno. The browser must get
-each part when the server sends it. This needs to be measured before B1 ends.
+each part when the server sends it. Result on Deno 2.9.10 with
+`automaticCompression`: a raw client got each part after at most 0.7 ms with
+gzip and brotli, and Chrome after at most 1.7 ms with brotli.
 
 ## Phase C: shared live view
 
