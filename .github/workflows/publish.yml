@@ -18,19 +18,21 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - name: Checkout
+      - name: Checkout workflow revision
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          ref: ${{ github.event_name == 'push' && github.ref || inputs.release_tag }}
+          ref: ${{ github.event_name == 'push' && github.ref || github.workflow_sha }}
 
-      - name: Setup Deno
-        uses: denoland/setup-deno@v2
+      - uses: ./.github/actions/setup-quality
+
+      # Older release tags may predate the local setup action.
+      - name: Checkout selected release tag
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/checkout@v4
         with:
-          deno-version: v2.x
-
-      - name: Get the lint plugin
-        run: git clone --depth 1 https://github.com/srdjan/light-fp-lint ../light-fp-lint
+          fetch-depth: 0
+          ref: refs/tags/${{ inputs.release_tag }}
 
       - name: Release checks
         run: deno task release:check
