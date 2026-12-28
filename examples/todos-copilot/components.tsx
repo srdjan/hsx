@@ -12,7 +12,7 @@
  * lands in the chat; the list moves in its own column.
  */
 
-import { hsxComponent } from "@srdjan/hsx";
+import { formFields, hsxComponent } from "@srdjan/hsx";
 import type { Renderable } from "@srdjan/hsx";
 
 // =============================================================================
@@ -70,22 +70,18 @@ export function TodoListView(): Renderable {
 // Agent-callable mutations (describe + input => exposed as AI tools)
 // =============================================================================
 
+export const addTodoFields = formFields({
+  text: { required: true, description: "The todo text to add." },
+});
+
 export const AddTodo = hsxComponent("/todos", {
   methods: ["POST"],
   agentName: "add_todo",
   describe: "Add a new todo item to the list.",
-  input: {
-    schema: {
-      type: "object",
-      properties: {
-        text: { type: "string", description: "The todo text to add." },
-      },
-      required: ["text"],
-    },
-  },
+  input: addTodoFields,
   async handler(req) {
-    const form = await req.formData();
-    addTodo(String(form.get("text") ?? ""));
+    const fields = addTodoFields.parse(await req.formData());
+    if (fields.ok) addTodo(fields.value.text);
     return {};
   },
   render: () => <TodoListView />,

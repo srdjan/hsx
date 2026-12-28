@@ -1,6 +1,7 @@
-import { assertEquals, assertThrows } from "@std/assert";
-import { hsxComponent } from "@srdjan/hsx";
+import { assert, assertEquals, assertThrows } from "@std/assert";
+import { formFields, hsxComponent } from "@srdjan/hsx";
 import { createAgentRegistry } from "./registry.ts";
+import { toRequest } from "./request-build.ts";
 
 function componentWithSchema(
   name: string,
@@ -39,6 +40,47 @@ Deno.test("agent registry discovers tools and validates their arguments", () => 
   for (const args of [null, [], "not an object"]) {
     assertEquals(registry.resolve("add_todo", args).tag, "invalid_arguments");
   }
+});
+
+Deno.test("the registry and the submitted form share the same field rules", async () => {
+  const fields = formFields({
+    title: { required: true, description: "The issue title." },
+    state: { choices: ["open", "closed"] },
+  });
+  const issue = hsxComponent("/issues", {
+    methods: ["POST"],
+    agentName: "add_issue",
+    describe: "Add an issue.",
+    input: fields,
+    handler: () => ({}),
+    render: () => "ok",
+  });
+  const registry = createAgentRegistry([issue]);
+  assertEquals(registry.tools[0].parameters.properties, {
+    title: { type: "string", description: "The issue title.", minLength: 1 },
+    state: { type: "string", enum: ["open", "closed"] },
+  });
+
+  const invalid = [
+    {},
+    { title: "" },
+    { title: 42 },
+    { title: "Fix", extra: true },
+    { title: "Fix", state: "pending" },
+  ];
+  for (const args of invalid) {
+    assertEquals(registry.resolve("add_issue", args).tag, "invalid_arguments");
+  }
+  assertEquals(registry.resolve("add_issue", { title: "Fix" }).tag, "ready");
+
+  const tool = registry.resolve("add_issue", { title: "A + B", state: "open" });
+  assert(tool.tag === "ready");
+  const source = new Request("https://app.example.test/agent");
+  const req = toRequest(tool.component, tool.args, source);
+  assertEquals(fields.parse(await req.formData()), {
+    ok: true,
+    value: { title: "A + B", state: "open" },
+  });
 });
 
 Deno.test("agent registry ignores components that do not advertise an agent tool", () => {

@@ -476,6 +476,69 @@ To accept a site, list its origin:
 `allowedOrigins: ["https://admin.example.com"]`. A request without the headers
 `Sec-Fetch-Site` and `Origin` does not come from a browser, and it passes.
 
+### Share form fields with a handler and an agent
+
+Use `formFields()` to declare each field once. Spread its attributes onto the
+native control. In the handler, call `parse()` before you change any data. The
+same declaration supplies the JSON Schema for an agent tool.
+
+```tsx
+import { formFields, hsxComponent, id, renderHtml } from "@srdjan/hsx";
+
+const priorities = ["Normal", "Urgent"] as const;
+const fields = formFields({
+  title: { required: true, description: "The task title." },
+  priority: { choices: priorities },
+});
+
+const Preview = hsxComponent("/preview", {
+  methods: ["POST"],
+  describe: "Preview a task without saving it.",
+  input: fields,
+  handler: async (req) => fields.parse(await req.formData()),
+  status: (result) => result.ok ? 200 : 422,
+  render: (result) =>
+    result.ok
+      ? <p>{result.value.priority ?? priorities[0]} - {result.value.title}</p>
+      : <p role="alert">Check the {result.error.field} field.</p>,
+});
+
+const form = (
+  <form
+    post={Preview.bind()}
+    target={id("preview")}
+    statusSwap={{ "422": "swap:innerHTML" }}
+  >
+    <label for="title">Title (required)</label>
+    <input id="title" {...fields.attrs.title} />
+    <label for="priority">Priority</label>
+    <select id="priority" {...fields.attrs.priority}>
+      {priorities.map((p) => <option value={p}>{p}</option>)}
+    </select>
+    <button type="submit">Preview</button>
+    <div id="preview" aria-live="polite" />
+  </form>
+);
+console.log(renderHtml(form));
+```
+
+`parse()` accepts `FormData` or `URLSearchParams`. On success,
+`result.value.title` is a string. If the request omits `priority`, the result
+omits it too. Otherwise the value must match `"Normal"` or `"Urgent"` exactly.
+TypeScript infers this union from `priorities`.
+
+On failure, `result.error.field` names the first invalid field. The `tag` is
+`missing` or `empty` for an absent or empty required field, `choice` for a value
+outside the list, `unknown` for an undeclared name, `duplicate` for a repeated
+name, or `file` for an upload. Optional text fields accept an empty string. The
+parser preserves whitespace. If your application needs trimmed text, trim it in
+the handler.
+
+Only a component with both `describe` and `input` declares a tool. Your
+application must still authorize each call. See
+[Agent-operable apps](#agent-operable-apps) and the
+[Todos Copilot example](../examples/todos-copilot/).
+
 ### Serve the components
 
 `serveComponents()` sends a request to the component that matches its path and
@@ -1487,20 +1550,25 @@ The agent reuses the `AIProvider` port and chat routes from `hsx-genui`.
 
 ### Declare a component as a tool
 
+In [Todos Copilot](../examples/todos-copilot/), the input uses
+`addTodoFields.attrs.text`. The handler checks the same fields before calling
+`addTodo`, which trims the text and skips an empty result.
+
 ```tsx
+import { formFields, hsxComponent } from "@srdjan/hsx";
+
+const addTodoFields = formFields({
+  text: { required: true, description: "The todo text to add." },
+});
+
 const AddTodo = hsxComponent("/todos", {
   methods: ["POST"],
+  agentName: "add_todo",
   describe: "Add a new todo item to the list.",
-  input: {
-    schema: {
-      type: "object",
-      properties: { text: { type: "string", description: "The todo text." } },
-      required: ["text"],
-    },
-  },
+  input: addTodoFields,
   async handler(req) {
-    const form = await req.formData();
-    addTodo(String(form.get("text")));
+    const fields = addTodoFields.parse(await req.formData());
+    if (fields.ok) addTodo(fields.value.text);
     return {};
   },
   render: () => <TodoListView />,

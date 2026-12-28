@@ -26,7 +26,12 @@ import {
 } from "@srdjan/hsx-genui";
 import { claudeProvider } from "@srdjan/hsx-genui/claude";
 import { createMcpHandler } from "@srdjan/hsx-mcp";
-import { AddTodo, todoComponents, TodoListView } from "./components.tsx";
+import {
+  AddTodo,
+  addTodoFields,
+  todoComponents,
+  TodoListView,
+} from "./components.tsx";
 
 // =============================================================================
 // Styles
@@ -111,7 +116,7 @@ const Page = hsxPage(() => (
               <input
                 class="add-input"
                 type="text"
-                name="text"
+                {...addTodoFields.attrs.text}
                 placeholder="New todo..."
                 autocomplete="off"
               />

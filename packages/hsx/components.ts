@@ -24,6 +24,8 @@
  * @module
  */
 
+import { buildFields, type FormField, type FormFields } from "./fields.ts";
+
 // HSX Component and Page
 export {
   type AgentDescriptor,
@@ -38,6 +40,13 @@ export {
   type ServableComponent,
   serveComponents,
 } from "./hsx-component.ts";
+export type {
+  FormField,
+  FormFieldError,
+  FormFields,
+  FormValues,
+} from "./fields.ts";
+export type { Fail, Ok, Result } from "./result.ts";
 export { limitBody } from "./request-body.ts";
 export {
   type HsxPage,
@@ -55,3 +64,21 @@ export {
   HtmxConfig,
   type HtmxConfigProps,
 } from "./htmx-config.ts";
+
+/**
+ * Define one string per field. Required fields must be nonempty.
+ * The parser preserves whitespace and rejects extra names, duplicates and files.
+ */
+export function formFields<const F extends Record<string, FormField>>(
+  definition:
+    & F
+    & {
+      [K in keyof F]: Record<Exclude<keyof F[K], keyof FormField>, never>;
+    },
+): FormFields<F>;
+export function formFields(
+  definition: Record<string, FormField>,
+): FormFields<Record<string, FormField>> {
+  // An omitted field such as "constructor" must read as undefined.
+  return buildFields(definition, () => Object.create(null));
+}
