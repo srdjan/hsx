@@ -240,7 +240,9 @@ function propsToAttrs(props: Props): string {
     try {
       result += ` ${attrName}="${escapeHtml(JSON.stringify(value))}"`;
     } catch (e) {
-      if (e instanceof TypeError && String(e.message).includes("circular")) {
+      const message = e instanceof TypeError ? e.message : "";
+      // V8 says "circular", and JavaScriptCore says "cyclic".
+      if (message.includes("circular") || message.includes("cyclic")) {
         throw new Error(
           `Cannot serialize attribute "${attrName}": circular reference detected. ` +
             `Ensure objects passed to hx-vals, hx-headers, etc. are JSON-serializable.`,

@@ -326,7 +326,7 @@ Deno.test("enforces depth limit to prevent infinite recursion", () => {
   let depth = 0;
   const DeepComponent = (): Renderable => {
     depth++;
-    if (depth > 3000) return jsx("div", { children: "leaf" });
+    if (depth > 100_000) return jsx("div", { children: "leaf" });
     return jsx("div", { children: jsx(DeepComponent, {}) });
   };
 

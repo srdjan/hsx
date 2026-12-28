@@ -16,6 +16,7 @@ browser never sees HSX attributes, only standard HTML with HTMX.
 # Run tests
 deno task test               # Run all unit tests
 deno task test:examples      # Run each example in Chrome (needs Google Chrome)
+deno task test:bun           # Run the core tests in Bun (needs Bun)
 
 # Type check
 deno task check              # Type check all packages

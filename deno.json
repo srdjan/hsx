@@ -57,6 +57,7 @@
     "lint:light-fp": "deno test --quiet --allow-read tools/light_fp_baseline.ts",
     "test": "deno test --allow-read --allow-net packages/ tools/",
     "test:examples": "deno test --allow-all examples/",
+    "test:bun": "bun test --preload ./tools/bun_preload.ts packages/hsx/*.test.ts*",
     "test:styles:no-read": "deno test --deny-read packages/hsx-styles/mod.test.ts",
     "check": "deno check packages/hsx/mod.ts packages/hsx/routes.ts packages/hsx/assets.ts packages/hsx-styles/mod.ts packages/hsx-widgets/mod.ts packages/hsx-genui/mod.ts packages/hsx-agent/mod.ts packages/hsx-lens/mod.ts packages/hsx-mcp/mod.ts && deno task check:examples",
     "check:examples": "deno check examples/*/server.tsx",

@@ -33,3 +33,11 @@ jobs:
 
       - name: Quality gate
         run: deno task quality
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Core tests in Bun
+        run: deno task test:bun
