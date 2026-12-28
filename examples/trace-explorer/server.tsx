@@ -45,6 +45,7 @@ const ROUTES: Readonly<Record<Service, string>> = {
 const INITIAL_TRACES = 10_000;
 const MAX_TRACES = 10_400;
 const PAGE_SIZE = 40;
+const MAX_SEARCH_LENGTH = 80;
 const BUCKETS = 12;
 const BUCKET_MS = 120;
 const START_UTC_MS = Date.UTC(2026, 2, 15, 14, 0, 0);
@@ -121,7 +122,7 @@ const parseFilter = (p: URLSearchParams) => {
   const raw = p.get(attrs.service.name) ?? "";
   const service = raw === "" ? "" : SERVICES.find((s) => s === raw);
   const err = p.get(attrs.errors.name) ?? "";
-  if (q.length > 80) return fail("Search text is too long");
+  if (q.length > MAX_SEARCH_LENGTH) return fail("Search text is too long");
   if (service === undefined) return fail("Unknown service");
   if (!["", "1", "on"].includes(err)) return fail("Invalid error flag");
   return ok<Filter>({ q, service, errors: err !== "" });
@@ -152,6 +153,7 @@ const countLabel = (n: number): string =>
 const resultsId = id("results");
 const rowsId = id("rows");
 const dialogId = id("trace-dialog");
+const filterId = id("filter-form");
 const home = route("/").bind();
 const traces = route("/traces").bind();
 const newerRoute = route("/traces/newer/:since/:filter");
@@ -167,7 +169,12 @@ const newerRegion = (since: number, f: Filter) => ({
     n === 0 ? null : (
       <div class="callout" data-tone="info" data-page-head>
         <p>{n} newer {n === 1 ? "trace" : "traces"}</p>
-        <button type="button" get={link(traces, params(f))} target={resultsId}>
+        <button
+          type="button"
+          get={link(traces, params(f))}
+          target={resultsId}
+          sync={`${filterId}:drop`}
+        >
           Load newer traces
         </button>
       </div>
@@ -217,6 +224,7 @@ const renderRow = (t: Trace, f: Filter) => (
         commandFor={dialogId}
         command="show-modal"
         get={TraceDetail.bind({ traceId: t.id })}
+        sync={`${dialogId}:replace`}
         pushUrl={link(home, { ...params(f), trace: t.id }).path}
       >
         {t.id}
@@ -370,7 +378,12 @@ const Page = hsxPage((
             trigger="input, submit"
           >
             <label>
-              Search<input type="search" {...attrs.q} value={f.q} />
+              Search<input
+                type="search"
+                {...attrs.q}
+                value={f.q}
+                maxLength={MAX_SEARCH_LENGTH}
+              />
             </label>
             <label>
               Service
@@ -403,9 +416,9 @@ const Page = hsxPage((
             aria-labelledby="trace-title"
             data-page-dialog
             get={traces}
-            include={id("filter-form")}
+            include={filterId}
             trigger="close"
-            sync="this:drop"
+            sync="this:replace"
             swap="none"
           >
             {open && <TraceDetail.Component {...open} />}
