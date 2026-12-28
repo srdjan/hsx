@@ -21,10 +21,15 @@ import { DOMParser } from "@b-fuze/deno-dom";
 // DOM and EventSource doubles
 // =============================================================================
 
-// deno-dom implements innerHTML and <template>, but not replaceChildren.
+// deno-dom implements innerHTML and <template>, but not isConnected or replaceChildren.
 // deno-lint-ignore no-explicit-any
 function polyfill(doc: any): void {
   const proto = Object.getPrototypeOf(doc.createElement("div"));
+  for (const panel of doc.querySelectorAll("[data-hsx-sse-connect]")) {
+    Object.defineProperty(panel, "isConnected", {
+      get: () => doc.contains(panel),
+    });
+  }
   if (proto.replaceChildren) return;
 
   // deno-lint-ignore no-explicit-any
@@ -77,15 +82,17 @@ class FakeEventSource {
  * hence the cache-busting query.
  */
 // deno-lint-ignore no-explicit-any
-async function boot(bodyHtml: string): Promise<any> {
+async function boot(bodyHtml: string, readyState = "complete"): Promise<any> {
   const doc = new DOMParser().parseFromString(
     `<html><head></head><body>${bodyHtml}</body></html>`,
     "text/html",
   );
   polyfill(doc);
+  Object.defineProperty(doc, "readyState", { value: readyState });
 
   const g = globalThis as Record<string, unknown>;
   g.document = doc;
+  g.HTMLTemplateElement = doc.createElement("template").constructor;
   g.location = { href: "http://localhost/", origin: "http://localhost" };
   g.EventSource = FakeEventSource;
   // deno-dom has no MutationObserver. examples/client-bus.test.ts covers the
@@ -535,6 +542,46 @@ Deno.test("settle discovers new streams", async () => {
   assertEquals(doc.getElementById("inserted").textContent, "ready");
 });
 
+Deno.test("a late page snapshot updates only the feed that displaced its slot", async () => {
+  const doc = await boot(
+    '<div id="north" data-hsx-sse-connect="/north" hx-swap="innerHTML"><!--?start name="h1"--><!--?end--></div>' +
+      '<div id="east" data-hsx-sse-connect="/east" hx-swap="innerHTML"><!--?start name="h2"--><!--?end--></div>',
+    "loading",
+  );
+  doc.dispatchEvent(new Event("hsx:part"));
+  opened[0].emit("message", "<!--hsx-revision:5-->North live");
+  opened[1].emit("message", "<!--hsx-revision:5-->East live");
+  const panel = doc.getElementById("east");
+  panel.setAttribute("data-hsx-sse-connect", "/west");
+  doc.dispatchEvent(new Event("hsx:part"));
+  opened[2].emit("message", "<!--hsx-revision:1-->West live");
+
+  const snapshot = (name: string, html: string) => {
+    const detail = doc.createElement("template");
+    detail.setAttribute("for", name);
+    detail.innerHTML = html;
+    doc.dispatchEvent(new CustomEvent("hsx:displaced", { detail }));
+  };
+  snapshot("h1", "<!--hsx-revision:9-->North snapshot");
+  snapshot("h2", "<!--hsx-revision:9-->East snapshot");
+  doc.dispatchEvent(new Event("DOMContentLoaded"));
+
+  assertEquals(doc.getElementById("north").textContent, "North snapshot");
+  assertEquals(panel.textContent, "West live");
+});
+
+Deno.test("an active feed follows changes to the panel swap mode", async () => {
+  const doc = await boot(
+    '<div id="panel" data-hsx-sse-connect="/stream" hx-swap="beforeend">Start</div>',
+  );
+  const panel = doc.getElementById("panel");
+  opened[0].emit("message", " appended");
+  assertEquals(panel.textContent, "Start appended");
+  panel.setAttribute("hx-swap", "innerHTML");
+  opened[0].emit("message", "Replaced");
+  assertEquals(panel.textContent, "Replaced");
+});
+
 Deno.test("a replacement feed starts its own revisions and ignores old frames", async () => {
   const doc = await boot(
     '<div id="panel" data-hsx-sse-connect="/east" hx-swap="innerMorph"><!--hsx-revision:9-->East</div>' +
@@ -583,21 +630,33 @@ Deno.test("returning to a feed discards its old refresh but keeps its receipt", 
 });
 
 for (
-  const { url, expected } of [
-    { url: "/east", expected: [] },
+  const { from = 'data-hsx-sse-connect="/east"', id, url, expected } of [
+    { id: "panel", url: "/east", expected: [] },
     {
+      id: "panel",
       url: "/west",
       expected: [{ style: "outerMorph", swap: 0, transition: false }],
     },
+    {
+      id: "other",
+      url: "/east",
+      expected: [{ style: "outerMorph", swap: 500, transition: true }],
+    },
+    {
+      from: "",
+      id: "panel",
+      url: "/east",
+      expected: [{ style: "outerMorph", swap: 500, transition: true }],
+    },
   ]
 ) {
-  Deno.test(`a lower revision for ${url} swaps immediately only on a feed change`, async () => {
+  Deno.test(`a lower revision for #${id} at ${url} respects panel identity (live=${!!from})`, async () => {
     const doc = await boot(
-      '<div id="panel" data-hsx-sse-connect="/east"><!--hsx-revision:9-->East</div>',
+      `<div id="panel" ${from}><!--hsx-revision:9-->East</div>`,
     );
     const template = doc.createElement("template");
     template.innerHTML =
-      `<div id="panel" data-hsx-sse-connect="${url}"><!--hsx-revision:1-->New</div>`;
+      `<div id="${id}" data-hsx-sse-connect="${url}"><!--hsx-revision:1-->New</div>`;
     const tasks = [{
       type: "main",
       target: doc.getElementById("panel"),

@@ -110,14 +110,42 @@ Deno.test("client bus: a frame keeps shadow roots, finds its targets, and runs n
     },
   ));
 
-for (const injectHtmx of [true, false]) {
+for (
+  const [injectHtmx, pinnedText] of [
+    [true, "Pinned"],
+    [false, "Replaced"],
+  ] as const
+) {
   const how = injectHtmx ? "with HTMX" : "without HTMX";
   Deno.test(`client bus: a morph panel ${how} shows each frame, its shadow roots, and its targets`, () => {
-    const card = jsx("x-card", {
-      children: jsx("template", {
-        shadowrootmode: "open",
-        children: jsx("p", { children: "Shadow content" }),
-      }),
+    const card = (mode: "open" | "closed", text: string, css: string) =>
+      jsx("x-card", {
+        id: mode,
+        "data-widget": "x-card",
+        children: jsx("template", {
+          shadowrootmode: mode,
+          children: [
+            jsx("style", { children: css }),
+            jsx("p", { children: text }),
+          ],
+        }),
+      });
+    const pinned = (text: string) =>
+      jsx("x-pinned", {
+        id: "pinned",
+        "data-widget": "x-pinned",
+        morphSkip: true,
+        children: jsx("template", {
+          shadowrootmode: "open",
+          children: jsx("span", { children: text }),
+        }),
+      });
+    const clock = jsx("x-clock", {
+      id: "clock",
+      "data-widget": "x-clock",
+      get: "/touch",
+      trigger: "pulse from:body prevent",
+      children: jsx("template", { shadowrootmode: "open", children: "Clock" }),
     });
     const document = "<!DOCTYPE html>" + renderHtml(
       jsx("html", {
@@ -134,12 +162,21 @@ for (const injectHtmx of [true, false]) {
       { injectHtmx },
     );
     const frames = stream(
+      clock,
       [
         jsx("p", { id: "count", swapOob: "true", children: "new" }),
-        card,
+        clock,
+        card("open", "First card", "p { color: red }"),
+        card("closed", "First card", ":host { display: block; height: 20px }"),
+        pinned("Pinned"),
         jsx("output", { children: "first frame" }),
       ],
-      [card, jsx("output", { children: "last frame" })],
+      [
+        card("open", "Shadow content", "p { color: green }"),
+        card("closed", "New card", ":host { display: block; height: 40px }"),
+        pinned("Replaced"),
+        jsx("output", { children: "last frame" }),
+      ],
     );
     return withPage(
       (request) =>
@@ -151,7 +188,22 @@ for (const injectHtmx of [true, false]) {
       async (page) => {
         await expect(page.locator("output")).toHaveText(["last frame"]);
         await expect(page.locator("x-card p")).toHaveText("Shadow content");
+        await expect(page.locator("x-card p")).toHaveCSS(
+          "color",
+          "rgb(0, 128, 0)",
+        );
+        await expect(page.locator("#closed")).toHaveCSS("height", "40px");
+        await expect(page.locator("#pinned span")).toHaveText(pinnedText);
         await expect(page.locator("#count")).toHaveText("new");
+        // A removed clock must no longer cancel events on the page.
+        assertEquals(
+          await page.evaluate(() =>
+            globalThis.document.body.dispatchEvent(
+              new Event("pulse", { cancelable: true }),
+            )
+          ),
+          true,
+        );
         assertEquals(
           await page.evaluate(() => "htmx" in globalThis),
           injectHtmx,
@@ -187,7 +239,11 @@ Deno.test("client bus: a field that a morph moves keeps the focus in a browser w
   const live = openStream();
   const item = jsx("li", {
     id: "item",
-    children: jsx("input", { id: "name", "aria-label": "Name" }),
+    children: jsx("input", {
+      id: "name",
+      "aria-label": "Name",
+      "data-widget": "input",
+    }),
   });
   const lists = (left: Renderable, right: Renderable) =>
     renderHtml([

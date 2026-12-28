@@ -1274,8 +1274,13 @@ focus keeps its text while each frame has the same `value` for it. A new `value`
 replaces the text. To keep a field in each case, give it `morphSkip`.
 
 When a frame adds an element with `autoFocus` and no element has the focus, the
-new element gets it. A widget that stays keeps its shadow root, and the frame
-does not change the content of that root.
+new element gets it.
+
+For a widget with a shadow root, the bus replaces the host so that the content
+and styles update together. Controls inside the widget can lose focus and
+unsaved input. To keep an editable field across updates, put it outside the
+widget and give it a stable `id`. To keep the entire widget unchanged, give its
+host or a wrapper a stable `id` and `morphSkip`.
 
 On a page without HTMX, `innerMorph` replaces the nodes, as `innerHTML` does.
 The same occurs when the `extensions` setting of HTMX does not include

@@ -313,6 +313,10 @@
     const morphOf = () => {
       globalThis.htmx?.registerExtension?.("hsx-bus", {
         init: (api) => htmxMorph = api.morph,
+        // An ancestor can change while a retained panel is already newer.
+        htmx_before_morph_node: (el, { newNode }) =>
+          !el.hasAttribute(CONNECT) ||
+          compare(el, "outerMorph", newNode) !== "stale",
       });
       return typeof htmxMorph === "function" ? htmxMorph : null;
     };
@@ -330,9 +334,35 @@
         // focus, the selection, and the text that a person typed stay.
         const frame = document.createDocumentFragment();
         frame.append(...fresh);
+        // HTMX compares only light DOM. Move each shadow host intact after
+        // the morph. A closed widget exposes its tag but not its shadowRoot.
+        const hosts = [];
+        for (const node of frame.querySelectorAll("*")) {
+          if (
+            !node.shadowRoot &&
+            (!node.localName.includes("-") ||
+              node.localName !== node.getAttribute("data-widget"))
+          ) continue;
+          if (!frame.contains(node)) continue;
+          // Let HTMX match or skip the host under its normal morph rules.
+          const placeholder = node.cloneNode(false);
+          // HTML parsing replaces NUL, so no parsed comment can match this one.
+          const marker = document.createComment("\0");
+          placeholder.append(marker);
+          node.replaceWith(placeholder);
+          hosts.push([marker, node]);
+        }
         const active = document.activeElement;
         const before = el.querySelector("[autofocus]");
         morph(el, frame, true);
+        for (const [marker, node] of hosts) {
+          if (!el.contains(marker)) continue;
+          const old = marker.parentNode;
+          // Force HTMX to release listeners without initializing them again.
+          old.setAttribute("hx-ignore", "");
+          globalThis.htmx.process(old, true);
+          old.replaceWith(node);
+        }
         if (document.activeElement === document.body) {
           const next = el.querySelector("[autofocus]");
           // Without moveBefore, a node that moves loses the focus.
@@ -407,7 +437,6 @@
     const revisions = new WeakMap();
     const compare = (el, pos, frame) => {
       if (pos === "outerMorph") {
-        frame = frame.firstElementChild;
         const url = frame?.getAttribute(CONNECT);
         if (!url || !el.id || frame.id !== el.id) return;
         if (url !== el.getAttribute(CONNECT)) {
@@ -430,6 +459,8 @@
     };
 
     document.addEventListener("htmx:before:swap", (event) => {
+      // Install the node hook even if the first frame did not use a morph.
+      if (!htmxMorph) morphOf();
       const tasks = event.detail?.tasks;
       const task = tasks?.find((t) => t.type === "main");
       if (!task?.target) return;
@@ -443,7 +474,11 @@
         return;
       }
       if (!task.target.hasAttribute?.(CONNECT)) return;
-      const order = compare(task.target, task.swapSpec.style, task.fragment);
+      const { style } = task.swapSpec;
+      const frame = style === "outerMorph"
+        ? task.fragment.firstElementChild
+        : task.fragment;
+      const order = compare(task.target, style, frame);
       if (order === "stale") tasks.splice(tasks.indexOf(task), 1);
       // A delayed insertion could overwrite a newer frame after this check.
       if (order === "current") {
@@ -516,13 +551,12 @@
         }
 
         const name = el.getAttribute("data-hsx-sse-swap") || "message";
-        const pos = positionOf(el);
         const src = new EventSource(url);
         const feed = feedFor(el, url);
         sources.set(el, src);
         const active = () =>
           sources.get(el) === src && el.getAttribute(CONNECT) === url;
-        log("sse open", url, name, pos);
+        log("sse open", url, name, positionOf(el));
 
         // finish() ends the turn for good; drop() frees the slot but lets a
         // later rescan retry. The difference matters: a finished turn must
@@ -539,7 +573,7 @@
         };
         src.addEventListener(name, (ev) => {
           if (!active()) return;
-          insert(el, pos, ev.data);
+          insert(el, positionOf(el), ev.data);
           // A frame can carry bus attributes of its own; the settle rescan
           // does not run for an SSE insert, so register them here.
           addCustomTriggers();
@@ -567,6 +601,7 @@
             el.setAttribute("data-hsx-sse-error", "");
             const alertHtml =
               '<p role="alert">Stream unavailable. Refresh to recover.</p>';
+            const pos = positionOf(el);
             if (pos === "none" || pos === "textContent") {
               el.append(...parse(alertHtml).childNodes);
             } else {

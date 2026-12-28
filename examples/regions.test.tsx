@@ -3,9 +3,9 @@
  * Uses a region in Chrome: the fallback, the state, changes, and access.
  */
 import { assertEquals } from "@std/assert";
-import type { Page } from "playwright";
+import type { Locator, Page } from "playwright";
 import { expect } from "playwright/test";
-import { hsxPage, id, render, route } from "@srdjan/hsx";
+import { hsxPage, id, render, type Renderable, route } from "@srdjan/hsx";
 import {
   fail,
   ok,
@@ -328,6 +328,14 @@ Deno.test("a live filter switches feeds and ignores a late refresh without losin
   });
 });
 
+const visibleStates = (panel: Locator) =>
+  panel.evaluateHandle((el) => {
+    const texts = new Set([el.textContent]);
+    new MutationObserver(() => texts.add(el.textContent))
+      .observe(el, { childList: true, subtree: true, characterData: true });
+    return texts;
+  });
+
 for (
   const [target, swap, feed, snapshot, final, visible] of [
     ["stock", "outerMorph", "/stock", 8, "9 available", ["9 available"]],
@@ -392,12 +400,7 @@ for (
       await refreshStock(page);
       await expect(panel).toHaveText("9 available");
       current = state(feed, snapshot);
-      const updates = await panel.evaluateHandle((el) => {
-        const texts = new Set([el.textContent]);
-        new MutationObserver(() => texts.add(el.textContent))
-          .observe(el, { childList: true, subtree: true, characterData: true });
-        return texts;
-      });
+      const updates = await visibleStates(panel);
       await refreshStock(page);
       await expect(panel).toHaveText(final);
       const seen = await updates.evaluate((texts) => [...texts]);
@@ -405,6 +408,117 @@ for (
     });
   });
 }
+
+const withSnapshot = (
+  region: Region<number, never>,
+  target: "panel" | "stock",
+  swap: "innerMorph" | "outerMorph",
+  snapshot: Renderable,
+  check: (page: Page) => Promise<void>,
+) => {
+  const Page = hsxPage(() => (
+    <html lang="en">
+      <head>
+        <title>Stock</title>
+      </head>
+      <body>
+        <main id="panel">
+          <h2>Before</h2>
+          {place(region, "Loading", true)}
+        </main>
+        <button
+          type="button"
+          get={route("/snapshot").bind()}
+          target={id(target)}
+          swap={swap}
+        >
+          Refresh
+        </button>
+      </body>
+    </html>
+  ));
+  return withPage((request) => {
+    switch (new URL(request.url).pathname) {
+      case "/stock":
+        return serveRegion(request, region);
+      case "/snapshot":
+        return renderStream(snapshot);
+      default:
+        return Page.render();
+    }
+  }, check);
+};
+
+for (const swap of ["innerMorph", "outerMorph"] as const) {
+  Deno.test(`a parent ${swap} updates siblings but keeps the live revision`, async () => {
+    const resume = Promise.withResolvers<void>();
+    const region = {
+      ...createStock().region,
+      revision: (n: number) => n,
+      source: async function* () {
+        yield ok(9);
+        await resume.promise;
+        yield ok(6);
+        yield ok(10);
+      },
+    };
+    const old = {
+      ...region,
+      source: async function* () {
+        yield ok(5);
+      },
+    };
+    const content = (
+      <>
+        <h2>After</h2>
+        {place(old, "Loading", true)}
+      </>
+    );
+    const snapshots = {
+      innerMorph: content,
+      outerMorph: <main id="panel">{content}</main>,
+    };
+    await withSnapshot(region, "panel", swap, snapshots[swap], async (page) => {
+      const panel = page.locator("#stock");
+      await expect(panel).toHaveText("9 available");
+      const updates = await visibleStates(panel);
+      await refreshStock(page);
+      await expect(page.getByRole("heading")).toHaveText("After");
+      const refreshed = await panel.textContent();
+      resume.resolve();
+      await expect(panel).toHaveText("10 available");
+      assertEquals(refreshed, "9 available");
+      assertEquals(await updates.evaluate((texts) => [...texts]), [
+        "9 available",
+        "10 available",
+      ]);
+    });
+  });
+}
+
+Deno.test("a live region can change its swap mode on the same feed", async () => {
+  const stock = createStock();
+  const region = {
+    ...stock.region,
+    view: (n: number) => (
+      <>
+        <output>{n}</output>
+        <input id="note" aria-label="Note" />
+      </>
+    ),
+  };
+  const snapshot = place(region, "Loading", "morph");
+  await withSnapshot(region, "stock", "outerMorph", snapshot, async (page) => {
+    await expect(page.locator("output")).toHaveText("3");
+    await refreshStock(page);
+    const note = page.getByLabel("Note");
+    await note.fill("two sugars");
+    stock.set(4);
+    await expect(page.locator("output")).toHaveText("4");
+    await expect(note).toHaveValue("two sugars");
+    await expect(note).toBeFocused();
+  });
+});
 
 Deno.test("a region that is not live loads one time", async () => {
   const stock = createStock();
