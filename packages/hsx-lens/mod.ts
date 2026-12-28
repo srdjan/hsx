@@ -67,6 +67,15 @@ export {
 export type { Fail, Ok, Result } from "@srdjan/hsx/regions";
 
 export {
+  compareHsxActions,
+  type HsxActionComparison,
+  type HsxActionField,
+  type HsxActionIssue,
+  type HsxActionOptions,
+  type HsxActionSample,
+} from "./actions.ts";
+
+export {
   type HsxResponseOptions,
   type HsxResponseTrace,
   type HsxResponseWarning,

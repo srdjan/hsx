@@ -2052,6 +2052,59 @@ const trace = traceHsxEvent("todo:changed", manifest, components);
 
 **Runnable example:** `deno task example:lens`.
 
+### Compare a form with an agent tool
+
+Two requests can return HTTP 200 even if only one saves the edit. Use
+`compareHsxActions()` to check both against the expected change. Lens reads the
+samples. It does not run the handlers.
+
+Pass the form request and the request that your tool builds with `toRequest()`
+after validation and authorization. In this test, `start("Draft")` creates a
+fresh test app with item 12 titled `Draft`. Give the app a clone so Lens can
+still read the original request.
+
+```ts
+import { route } from "@srdjan/hsx";
+import { compareHsxActions } from "@srdjan/hsx-lens";
+
+async function checkEdit(
+  start: (title: string) => {
+    handle(request: Request): Promise<Response>;
+    title(): string;
+  },
+  form: Request,
+  tool: Request,
+) {
+  const run = async (request: Request) => {
+    const app = start("Draft");
+    const { status } = await app.handle(request.clone());
+    return { request, status, effects: { title: app.title() } };
+  };
+  return compareHsxActions({
+    expect: {
+      method: "POST",
+      route: route("/items/:id").bind({ id: "12" }),
+      status: 200,
+      effects: { title: "Final" },
+    },
+    form: await run(form),
+    tool: await run(tool),
+  });
+}
+```
+
+If both runs leave `Draft` in storage, `matches` is false and `issues` reports
+the `title` effect for both sides. Specify at least one effect. Use strings,
+numbers, booleans or `null`.
+
+Use `fields` to investigate. For example, `form_only` for body field `id` with
+`pathParameter: true` means only the form sends a body field named after the
+route parameter. Check whether the handler expects it there. Field differences
+alone do not change `matches`. Lens reports names without values.
+
+Use URL-encoded or multipart forms with text fields. Lens reports
+`unreadable_body` for a consumed body, a file or an unsupported format.
+
 ### Check the next click after a swap
 
 Call `traceHsxSwap()` with a page sample, the ID of a control and a response
