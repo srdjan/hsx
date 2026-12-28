@@ -162,7 +162,10 @@ HSX attributes work on every element except `<base>`. TypeScript checks the
 names and the values, so `tagret={ids.list}` is an error. For progressive
 enhancement without JavaScript, `<form post={url}>` / `<form get={url}>` fill in
 `action` and `method`, and `<a get={url}>` fills in `href` whenever `href` is
-omitted (an explicit `href` is always preserved).
+omitted (an explicit `href` is always preserved). A submit button with `get` or
+`post` inside a form fills in `formaction` and `formmethod`. HTML has no `PUT`,
+`PATCH`, `DELETE`, or `QUERY` form, so without JavaScript these controls send
+nothing. To give them a native request, set `action` or `formaction` yourself.
 
 ### Attribute types
 
@@ -328,8 +331,14 @@ HTMX 4 swaps every response status except 204 and 304, so a bare
 a default config to `<head>`:
 
 ```html
-<meta name="htmx-config" content='{"noSwap":[204,304,"4xx","5xx"]}'>
+<meta
+  name="htmx-config"
+  content='{"noSwap":[204,304,"4xx","5xx"],"prefix":""}'
+>
 ```
+
+The empty `prefix` stops HTMX from reading `data-hx-*` attributes, which an HTML
+sanitizer usually keeps.
 
 Pass `injectHtmxConfig: false` to `hsxPage` to take HTMX 4's own behaviour
 instead, or mount `<HtmxConfig/>` yourself to change it - the page's own tag
@@ -393,9 +402,10 @@ const ids = { list: id("todo-list") }; // Id<"todo-list">, value "#todo-list"
 ```
 
 `idName()` preserves the literal string type (`"todo-list"`) and avoids
-repeating raw ID strings between elements and targets. `target` also accepts a
-plain selector string. Keep routes and IDs in their own files when several
-modules use them.
+repeating raw ID strings between elements and targets. The attributes
+`commandfor`, `popovertarget`, `for`, `form`, and `list` accept the typed
+reference too: HSX writes the bare ID. `target` also accepts a plain selector
+string. Keep routes and IDs in their own files when several modules use them.
 
 ## Components
 
@@ -447,6 +457,12 @@ throw new HsxHttpError(404, "Todo not found");
 
 A component that declares `describe` and `input` is also an AI tool. See
 [Agent-operable apps](#agent-operable-apps).
+
+A component answers 403 when a browser sends a `POST`, `PUT`, `PATCH`, or
+`DELETE` request from another origin, so another site cannot act for your user.
+To accept a site, list its origin:
+`allowedOrigins: ["https://admin.example.com"]`. A request without the headers
+`Sec-Fetch-Site` and `Origin` does not come from a browser, and it passes.
 
 ### Serve the components
 
@@ -624,7 +640,7 @@ By default `render()` and `renderHtml()` do not add a doctype (pass
 not add the [response status](#response-status) config. `hsxPage` adds both. The
 example `examples/low-level-api/` uses these functions directly.
 
-### `renderSSE(chunks, options?)`
+### `renderSSE(source, options?)`
 
 Sends an async iterable of JSX as Server-Sent Events:
 
@@ -637,6 +653,18 @@ async function* steps() {
 }
 
 Deno.serve(() => renderSSE(steps()));
+```
+
+If the source waits for events, pass a function. Its `signal` aborts when the
+client leaves. Give the signal to each wait, or the source stays active after
+the client has gone:
+
+```tsx
+renderSSE(async function* (signal) {
+  while (true) {
+    yield <Price value={await nextPrice({ signal })} />;
+  }
+});
 ```
 
 If the iterable throws, the browser receives a generic error, and HSX logs the
@@ -1566,6 +1594,13 @@ const trace = traceHsxEvent("todo:changed", manifest, components);
   `<style>`, but it escapes `</script` (and `<!--` as `\u003c!--`) inside
   `<script>` and `</style` inside `<style>` to prevent closing-tag breakout
   (including in JSON-LD). Still, never place untrusted executable code there.
+  Inside `<svg>` and `<math>`, both elements get the normal text escapes.
+- **Other sites.** `hsxComponent` refuses a change that a browser sends from
+  another origin. A handler that you write without `hsxComponent` must do this
+  check itself.
+- **Sanitized HTML.** The default config of `hsxPage` turns off `data-hx-*`
+  attributes. For a page without `hsxPage`, mount `<HtmxConfig />`, or remove
+  these attributes in your sanitizer. HTMX always reads `hx-*`.
 - **Style objects.** HSX leaves out a declaration that can load a file, such as
   `url()` or `image-set()`, and one with a backslash. Put these in a stylesheet.
   HSX does not check a `style` string.
@@ -1595,6 +1630,14 @@ page is correct, increase the limit.
 `/static/htmx.js` with status 200. For events and streams, check
 `/static/hsx-bus.js` too. Mount `<HtmxConfig logAll />` in `<head>` to log each
 HTMX event.
+
+**A response replaces the button** - No element matches the `target`. HTMX then
+uses the element that sent the request, and logs a warning in the browser
+console. HSX Lens reports a `target` that is not in a page sample as
+`missing_target`.
+
+**A form gets "Origin is not allowed"** - The request comes from another origin.
+See [Components](#components) for `allowedOrigins`.
 
 **A stream shows nothing** - If the element with `sseConnect` arrives after the
 first render, set `injectBus: true` on the page.
