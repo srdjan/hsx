@@ -62,6 +62,12 @@ export type Region<T, E> = {
   /** The route that answers with `serveRegion()`. */
   readonly href: BoundRoute;
   readonly source: Source<Result<T, E>>;
+  /**
+   * A live region ignores older snapshots from HTTP and SSE. Return a
+   * nonnegative safe integer that increases with each change to the data.
+   * This number is independent of the SSE event ID.
+   */
+  readonly revision?: (value: T) => number;
   readonly view: (value: T) => Renderable;
   readonly failed: (error: E | LoadFault) => Renderable;
 };
@@ -133,6 +139,17 @@ export const watch = <T>(
     }
   };
 
+const regionView = <T, E>(region: Region<T, E>, value: T): Renderable => {
+  if (region.revision === undefined) return region.view(value);
+  const revision = region.revision(value);
+  if (!Number.isSafeInteger(revision) || revision < 0) {
+    throw new RangeError(
+      "Region.revision must return a nonnegative safe integer.",
+    );
+  }
+  return [unsafeHtml(`<!--hsx-revision:${revision}-->`), region.view(value)];
+};
+
 /** The view of each state. A defect gives the `failed` view, and ends. */
 async function* views<T, E>(
   region: Region<T, E>,
@@ -144,7 +161,7 @@ async function* views<T, E>(
     for await (const state of region.source(signal)) {
       hasState = true;
       const view = state.ok
-        ? region.view(state.value)
+        ? regionView(region, state.value)
         : region.failed(state.error);
       yield [view, END];
     }
@@ -403,7 +420,7 @@ export const place = <T, E>(
   fallback: Renderable,
   live: boolean | "morph" = false,
 ): Renderable => {
-  const { target, href, source, view, failed } = region;
+  const { target, href, source, failed } = region;
   const loader = jsx("div", {
     get: href,
     trigger: "load",
@@ -420,7 +437,7 @@ export const place = <T, E>(
     }),
     children: stateNode(
       (signal) => firstState(source, signal),
-      { fallback, view, failed },
+      { fallback, view: (value) => regionView(region, value), failed },
       live ? fallback : loader,
     ),
   });

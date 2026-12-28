@@ -11,7 +11,9 @@ import {
   ok,
   place,
   type Region,
+  renderStream,
   serveRegion,
+  share,
   type Source,
   watch,
 } from "./regions.ts";
@@ -135,6 +137,50 @@ Deno.test("serveRegion gives the same HTML as a fragment and as a live frame", a
     await pause(0);
     assertEquals(store.subscriptions(), 0);
     assertEquals(signals.map((signal) => signal.aborted), [true, true]);
+  }
+});
+
+Deno.test("a streamed page carries the first revision of a live region", async () => {
+  const region = { ...stockRegion(createStore(2)), revision: () => 0 };
+  const page = await renderStream(place(region, "Loading", true));
+  assertStringIncludes(
+    await page.text(),
+    "<!--hsx-revision:0--><b>2</b></div>",
+  );
+});
+
+Deno.test("a fragment and shared live states carry a revision even when empty", async () => {
+  const store = createStore(2);
+  const region = share(() => ({
+    ...stockRegion(store),
+    revision: (count: number) => 9 - count,
+  }))();
+  const fragment = await serveRegion(get("text/html"), region);
+  const reader = frames(
+    await serveRegion(get(live), region, { maxAgeMs: 1000 }),
+  );
+  const first = await reader.next();
+  store.set(0);
+  const empty = await reader.next();
+  store.set(-1);
+  const closed = await reader.next();
+  await reader.stop();
+
+  assertEquals([await fragment.text(), first, empty, closed], [
+    "<!--hsx-revision:7--><b>2</b><!---->",
+    "<!--hsx-revision:7--><b>2</b><!---->",
+    "<!--hsx-revision:9--><!---->",
+    '<p role="alert">closed</p><!---->',
+  ]);
+});
+
+Deno.test("a region with an invalid revision shows only its failed view", async () => {
+  for (const value of [-1, 1.5, Infinity, 9007199254740992]) {
+    const region = { ...stockRegion(createStore(2)), revision: () => value };
+    const response = await serveRegion(get("text/html"), region, {
+      reportError: () => {},
+    });
+    assertEquals(await response.text(), '<p role="alert">unavailable</p>');
   }
 });
 

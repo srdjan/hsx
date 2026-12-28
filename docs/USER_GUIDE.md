@@ -933,6 +933,47 @@ regions with HTTP/2.
 **Runnable examples:** `deno task example:live-region`, and
 `deno task example:votes` for `share()`.
 
+### Keep the newest live state
+
+A refresh can read 10 items before a sale. If the live update shows 9 first, the
+late refresh can put 10 back. Give each stock change a higher revision, even
+when the count goes down. Store it with the count so it survives a restart.
+
+For the stock example, let `shop.readStock()` return the count and revision
+together in `ok()`, or the existing `fail()`. Use `inventory` in both
+`serveRegion(req, inventory)` and the page.
+
+```tsx
+type Stock = { count: number; revision: number };
+const inventory: Region<Stock, StockError> = {
+  ...stock,
+  source: watch((wake) => shop.onChange(wake), () => shop.readStock()),
+  revision: (state) => state.revision,
+  view: (state) => <output>{state.count} available</output>,
+};
+
+const panel = (
+  <section>
+    {place(inventory, <Loading />, true)}
+    <button get={inventory.href} target={inventory.target} swap="innerHTML">
+      Refresh stock
+    </button>
+  </section>
+);
+```
+
+Use a nonnegative safe integer. HSX does not infer it from a timestamp or an SSE
+event ID. Send the complete view with the HSX comments intact.
+
+While the live region stays mounted (`true` or `"morph"`), the HSX client bus
+ignores lower revisions from either source. Failures still appear. The same
+revision can restore the view after a failure. Direct `innerHTML` and
+`innerMorph` swaps with a revision run immediately, even with a swap delay or
+view transition. Other swaps keep their normal timing.
+
+Keep the same feed and revision sequence for each live element. To change either
+one, replace the whole element with a new `place()` using `swap="outerHTML"`.
+
 ### Stream a page
 
 `Page.stream()` sends the page at once, and each slow part when it is ready. The

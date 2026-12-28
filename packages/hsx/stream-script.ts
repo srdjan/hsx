@@ -26,7 +26,10 @@ export const STREAM_SCRIPT = `(() => {
     };
     const from = find('?start name="' + part.getAttribute("for") + '"');
     const to = from && find("?end");
-    if (!to) return;
+    if (!to) {
+      d.dispatchEvent(new CustomEvent("hsx:displaced", { detail: part }));
+      return;
+    }
     while (from.nextSibling !== to) from.nextSibling.remove();
     from.replaceWith(part.content);
     to.remove();
@@ -53,4 +56,4 @@ export const STREAM_SCRIPT = `(() => {
  * `script-src 'self' '${STREAM_SCRIPT_HASH}'`.
  */
 export const STREAM_SCRIPT_HASH =
-  "sha256-i1GAB5RvMypUKnIVSd236npZbr4cFJEgD3rD5Q1Pwpg=";
+  "sha256-ZBGhwZEAIYBaQL7WRoR6IdlJ6kW/xfusMLyzk/ZNKXo=";

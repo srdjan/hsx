@@ -3,9 +3,11 @@
  * Uses a region in Chrome: the fallback, the state, changes, and access.
  */
 import { assertEquals } from "@std/assert";
+import type { Page } from "playwright";
 import { expect } from "playwright/test";
 import { hsxPage, id, route } from "@srdjan/hsx";
 import {
+  fail,
   ok,
   place,
   type Region,
@@ -75,6 +77,150 @@ Deno.test("a live region shows its fallback, its state, and each change", async 
     await expect.poll(() => stock.subscriptions()).toBe(0);
   });
 });
+
+const refreshablePage = <E,>(region: Region<number, E>) =>
+  hsxPage(() => (
+    <html lang="en">
+      <head>
+        <title>Stock</title>
+      </head>
+      <body>
+        {place(region, "Loading", true)}
+        <button
+          type="button"
+          get={region.href}
+          target={region.target}
+          swap="innerHTML"
+        >
+          Refresh
+        </button>
+      </body>
+    </html>
+  ));
+
+async function refreshStock(page: Page) {
+  const refresh = page.getByRole("button", { name: "Refresh" });
+  const request = await refresh.evaluateHandle(() => {
+    const state = { done: false };
+    document.addEventListener("htmx:after:request", () => {
+      state.done = true;
+    }, { once: true });
+    return state;
+  });
+  await refresh.click();
+  await page.waitForFunction((state) => state.done, request);
+}
+
+Deno.test("a live region keeps the newest revision across HTTP and SSE", async () => {
+  const captured = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const fault = Promise.withResolvers<void>();
+  let current = 1;
+  const region = {
+    target: id("stock"),
+    href: stockRoute.bind(),
+    revision: (value: number) => value,
+    source: async function* () {
+      yield ok(current);
+      await captured.promise;
+      yield ok(3);
+      await resume.promise;
+      yield ok(4);
+      yield ok(6);
+      await fault.promise;
+      yield fail("unavailable");
+    },
+    view: (value: number) => <output>Revision {value}</output>,
+    failed: () => <p role="alert">No stock data.</p>,
+  };
+  const Page = refreshablePage(region);
+  await withPage(async (request) => {
+    if (!stockRoute.match(new URL(request.url).pathname)) return Page.render();
+    const response = await serveRegion(request, region);
+    if (!request.headers.get("accept")?.includes("text/event-stream")) {
+      captured.resolve();
+      await release.promise;
+    }
+    return response;
+  }, async (page) => {
+    const panel = page.locator("#stock");
+    const refresh = page.getByRole("button", { name: "Refresh" });
+    await expect(panel).toHaveText("Revision 1");
+    const updates = await panel.evaluateHandle((el) => {
+      const texts: string[] = [];
+      new MutationObserver(() => texts.push(el.textContent ?? ""))
+        .observe(el, { childList: true, subtree: true, characterData: true });
+      const state = { texts, refreshed: false };
+      document.addEventListener("htmx:after:request", () => {
+        state.refreshed = true;
+      }, { once: true });
+      return state;
+    });
+    current = 2;
+    await refresh.click();
+    await expect(panel).toHaveText("Revision 3");
+    release.resolve();
+    await page.waitForFunction((state) => state.refreshed, updates);
+    current = 5;
+    await refresh.click();
+    await expect(panel).toHaveText("Revision 5");
+    resume.resolve();
+    await expect(panel).toHaveText("Revision 6");
+    assertEquals(await updates.evaluate((state) => state.texts), [
+      "Revision 3",
+      "Revision 5",
+      "Revision 6",
+    ]);
+
+    fault.resolve();
+    await expect(panel).toHaveText("No stock data.");
+    await refreshStock(page);
+    assertEquals(await panel.textContent(), "No stock data.");
+    current = 6;
+    await refreshStock(page);
+    assertEquals(await panel.textContent(), "Revision 6");
+  });
+});
+
+for (
+  const [early, initial, expected] of [
+    [1, "1 available", "5 available"],
+    [8, "8 available", "8 available"],
+  ] as const
+) {
+  Deno.test(`streamed revision 5 and early refresh ${early} keep the newest state`, async () => {
+    const stock = createStock();
+    stock.set(early);
+    const region = { ...stock.region, revision: (value: number) => value };
+    const release = Promise.withResolvers<void>();
+    const snapshot = {
+      ...region,
+      source: async function* () {
+        await release.promise;
+        yield ok(5);
+      },
+    };
+    const Page = refreshablePage(snapshot);
+    await withPage((request) => {
+      const { pathname } = new URL(request.url);
+      if (stockRoute.match(pathname)) return serveRegion(request, region);
+      return pathname === "/stream" ? Page.stream() : new Response("Ready");
+    }, async (page) => {
+      await page.goto(new URL("/stream", page.url()).href, {
+        waitUntil: "commit",
+      });
+      const panel = page.locator("#stock");
+      await expect(panel).toHaveText(initial);
+      await refreshStock(page);
+      release.resolve();
+      await page.waitForLoadState("load");
+      assertEquals(await panel.textContent(), expected);
+      stock.set(9);
+      await expect(panel).toHaveText("9 available");
+    });
+  });
+}
 
 Deno.test("a region that is not live loads one time", async () => {
   const stock = createStock();

@@ -365,10 +365,69 @@
       }
     };
 
+    const revision = (parent) => {
+      const marker = parent.firstChild;
+      if (marker?.nodeType !== 8) return;
+      const match = /^hsx-revision:(0|[1-9]\d*)$/.exec(marker.data);
+      const value = Number(match?.[1]);
+      if (Number.isSafeInteger(value)) return value;
+    };
+
+    // An early refresh can remove the slot for the page's first snapshot.
+    // Route that snapshot only to the same mounted panel.
+    const pending = new Map();
+    document.addEventListener("hsx:displaced", ({ detail: part }) => {
+      if (!(part instanceof HTMLTemplateElement)) return;
+      const name = part.getAttribute("for");
+      const el = pending.get(name);
+      if (!el) return;
+      pending.delete(name);
+      const pos = positionOf(el);
+      if (el.isConnected && compare(el, pos, part.content) === "current") {
+        place(el, pos, [...part.content.childNodes]);
+      }
+    });
+    globalThis.addEventListener("DOMContentLoaded", () => pending.clear(), {
+      once: true,
+    });
+
+    // Remember only a revision that reached the DOM. A failed view can
+    // replace its marker, and another listener can cancel an HTTP swap.
+    const revisions = new WeakMap();
+    const compare = (el, pos, frame) => {
+      if (pos !== "innerHTML" && pos !== "innerMorph") return;
+      const shown = revision(el);
+      if (shown !== undefined) revisions.set(el, shown);
+      const next = revision(frame);
+      if (next === undefined) return;
+      if (document.readyState === "loading" && shown === undefined) {
+        const n = el.firstChild;
+        const text = n?.nodeType === 7
+          ? "?" + n.target + " " + n.data
+          : n?.nodeType === 8 && n.data;
+        const slot = /^\?start name="(h\d+)"$/.exec(text);
+        if (slot) pending.set(slot[1], el);
+      }
+      return next < (revisions.get(el) ?? 0) ? "stale" : "current";
+    };
+
+    document.addEventListener("htmx:before:swap", (event) => {
+      const tasks = event.detail?.tasks;
+      const task = tasks?.find((t) => t.type === "main");
+      if (!task?.target?.hasAttribute?.("data-hsx-sse-connect")) return;
+      const order = compare(task.target, task.swapSpec.style, task.fragment);
+      if (order === "stale") tasks.splice(tasks.indexOf(task), 1);
+      // A delayed insertion could overwrite a newer frame after this check.
+      if (order === "current") {
+        task.swapSpec = { ...task.swapSpec, swap: 0, transition: false };
+      }
+    });
+
     const isBlank = (node) => node.nodeType === 3 && !node.textContent.trim();
 
     const insert = (el, pos, html) => {
       const frame = parse(html);
+      if (compare(el, pos, frame) === "stale") return;
       takeOob(frame);
       const nodes = [...frame.childNodes];
       if (pos === "none" || nodes.every(isBlank)) return;
