@@ -389,6 +389,16 @@ Deno.test("polling: both panels keep updating and the process completes", () =>
     );
   }));
 
+Deno.test("page-stream: an order works, and the slow parts arrive", () =>
+  withExample("page-stream", async (page, url) => {
+    await page.goto(url, { waitUntil: "commit" });
+    await page.getByRole("button", { name: "Order one" }).click();
+    await expect(page.getByText("1 ordered")).toBeVisible();
+    await expect(page.getByText("Add an address")).toBeVisible();
+    await expect(page.getByText("Good for daily use.")).toBeVisible();
+    await expect(page.getByText("Loading the")).toHaveCount(0);
+  }));
+
 Deno.test("live-region: an order in one window changes both windows", () =>
   withExample("live-region", async (page, url) => {
     const other = await page.context().browser()!.newPage();

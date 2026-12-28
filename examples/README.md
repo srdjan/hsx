@@ -14,6 +14,7 @@ Run each example with `deno task example:<name>`, and open
 | `form-validation` | Validation of one field and of a full form on the server      |
 | `polling`         | A dashboard that updates at an interval                       |
 | `live-region`     | One region that stays current in each open window             |
+| `page-stream`     | A page that shows at once, and gets its slow parts later      |
 | `tabs-modal`      | Tabs and a modal dialog from server fragments                 |
 | `event-bus`       | Client events: filters, a toast, and an optimistic add        |
 | `ats`             | Light DOM custom elements that use the styles of the host     |
