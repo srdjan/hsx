@@ -281,6 +281,28 @@ Deno.test("rejects each spelling of a manual HTMX attribute", () => {
 // DoS Protection Tests
 // =============================================================================
 
+Deno.test("escapes each special character that stands alone", () => {
+  const escaped = {
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#x27;",
+  };
+  for (const [character, entity] of Object.entries(escaped)) {
+    assertEquals(
+      renderHtml(jsx("p", { title: character, children: character })),
+      `<p title="${entity}">${entity}</p>`,
+    );
+  }
+});
+
+Deno.test("a single text child counts as a node", () => {
+  const paragraph = jsx("p", { children: "text" });
+  assertEquals(renderHtml(paragraph, { maxNodes: 2 }), "<p>text</p>");
+  assertThrows(() => renderHtml(paragraph, { maxNodes: 1 }));
+});
+
 Deno.test("enforces maxDepth limit", () => {
   // Create deeply nested structure
   let node = jsx("div", { children: "leaf" });
@@ -1194,13 +1216,14 @@ Deno.test("onText exposes root and nested text before escaping", () => {
       children: [
         jsx(() => "<&", {}),
         jsx("p", { children: [0, false, null, unsafeHtml("<br>")] }),
+        jsx("b", { children: "one" }),
         jsx("style", { children: "p{}" }),
       ],
     }),
     { onText },
   );
-  assertEquals(html, "&lt;&amp;<p>0<br></p><style>p{}</style>");
-  assertEquals(seen, [["<&", []], ["0", ["p"]]]);
+  assertEquals(html, "&lt;&amp;<p>0<br></p><b>one</b><style>p{}</style>");
+  assertEquals(seen, [["<&", []], ["0", ["p"]], ["one", ["b"]]]);
 });
 
 Deno.test("anchor get synthesizes href for progressive enhancement", () => {

@@ -268,6 +268,7 @@ function markBus(ctx: RenderContext): void {
  */
 function needsHsxNormalization(props: Props): boolean {
   for (const key in props) {
+    if (key === "children") continue;
     if (HSX_ATTRIBUTES.has(key) && props[key] !== undefined) return true;
   }
   return false;

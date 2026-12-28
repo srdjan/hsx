@@ -40,11 +40,12 @@ const VOID_ELEMENTS = new Set([
   "wbr",
 ]);
 
-/**
- * Raw text elements per HTML spec - content is NOT HTML-escaped.
- * @see https://html.spec.whatwg.org/multipage/syntax.html#raw-text-elements
- */
-const RAW_TEXT_ELEMENTS = new Set(["script", "style"]);
+/** The checked start and end of a tag. A void element has no end. */
+type TagParts = { readonly open: string; readonly close: string };
+const ELEMENT_TAGS = new Map<string, TagParts>();
+/** An application can pass names from its users, so each cache has a limit. */
+const MAX_CACHED_NAMES = 256;
+const MAX_CACHED_NAME_LENGTH = 64;
 
 /** Map of characters to their HTML entity equivalents */
 const HTML_ESCAPE_MAP: Record<string, string> = {
@@ -96,15 +97,15 @@ const isThenable = (value: unknown): boolean =>
   typeof value === "object" && value !== null && "then" in value &&
   typeof value.then === "function";
 
-/**
- * Escape HTML special characters in text content.
- * Uses single-pass regex for performance.
- */
 function escapeChar(char: string): string {
   return HTML_ESCAPE_MAP[char];
 }
 
+/** Escape HTML special characters in text content. */
 export function escapeHtml(text: string): string {
+  // Most text needs no escape, and a test is faster than a replacement. The
+  // expression is global: a failed test and a replacement both reset its index.
+  if (typeof text === "string" && !HTML_ESCAPE_RE.test(text)) return text;
   return text.replace(HTML_ESCAPE_RE, escapeChar);
 }
 
@@ -177,13 +178,29 @@ function styleObjectToCss(style: Props): string {
   return result;
 }
 
-/** Typed props whose HTML attribute has a different name. */
-const HTML_ATTRIBUTE_NAMES: ReadonlyMap<string, string> = new Map([
+/** Known aliases and a bounded set of checked attribute names. */
+const HTML_ATTRIBUTE_NAMES = new Map([
   ["className", "class"],
   ["htmlFor", "for"],
   ["httpEquiv", "http-equiv"],
   ["acceptCharset", "accept-charset"],
 ]);
+
+function checkedAttributeName(key: string): string {
+  if (!ATTRIBUTE_NAME_RE.test(key)) {
+    return fail(`Invalid HTML attribute name: "${key}"`);
+  }
+  if (/^on/i.test(key)) {
+    return fail(`Inline event-handler attributes are not supported: "${key}"`);
+  }
+  if (
+    key.length <= MAX_CACHED_NAME_LENGTH &&
+    HTML_ATTRIBUTE_NAMES.size < MAX_CACHED_NAMES
+  ) {
+    const _cached = HTML_ATTRIBUTE_NAMES.set(key, key);
+  }
+  return key;
+}
 
 /** Attributes that name one element by its bare ID, without the `#`. */
 const ID_REFERENCES: readonly string[] = [
@@ -205,15 +222,7 @@ function propsToAttrs(props: Props): string {
       typeof value === "function"
     ) continue;
 
-    const attrName = HTML_ATTRIBUTE_NAMES.get(key) ?? key;
-    if (!ATTRIBUTE_NAME_RE.test(attrName)) {
-      return fail(`Invalid HTML attribute name: "${attrName}"`);
-    }
-    if (/^on/i.test(attrName)) {
-      return fail(
-        `Inline event-handler attributes are not supported: "${attrName}"`,
-      );
-    }
+    const attrName = HTML_ATTRIBUTE_NAMES.get(key) ?? checkedAttributeName(key);
 
     if (typeof value === "boolean") {
       if (attrName.startsWith("aria-")) result += ` ${attrName}="${value}"`;
@@ -257,6 +266,7 @@ function propsToAttrs(props: Props): string {
 
 function assertNoManualHxProps(tag: string, props: Props): void {
   for (const key in props) {
+    if (key === "children") continue;
     // HTMX reads both prefixes, and HTML ignores the case of a name.
     const name = key.toLowerCase();
     if (name.startsWith("hx-") || name.startsWith("data-hx-")) {
@@ -365,6 +375,23 @@ export function scriptTags(ctx: RenderContext): readonly string[] {
   ];
 }
 
+function checkedTagParts(tag: string): TagParts {
+  // The string value of an object can change after the check.
+  if (typeof tag !== "string" || !ELEMENT_NAME_RE.test(tag)) {
+    return fail(`Invalid HTML element name: "${tag}"`);
+  }
+  const parts = {
+    open: `<${tag}`,
+    close: VOID_ELEMENTS.has(tag) ? "" : `</${tag}>`,
+  };
+  if (
+    tag.length <= MAX_CACHED_NAME_LENGTH && ELEMENT_TAGS.size < MAX_CACHED_NAMES
+  ) {
+    const _cached = ELEMENT_TAGS.set(tag, parts);
+  }
+  return parts;
+}
+
 /**
  * Render a native HTML element.
  */
@@ -373,9 +400,7 @@ function renderElement(
   rawProps: Props,
   ctx: RenderContext,
 ): string {
-  if (!ELEMENT_NAME_RE.test(tag)) {
-    return fail(`Invalid HTML element name: "${tag}"`);
-  }
+  const parts = ELEMENT_TAGS.get(tag) ?? checkedTagParts(tag);
 
   // Reject manual hx-* usage; HSX normalization is the only allowed path.
   assertNoManualHxProps(tag, rawProps);
@@ -395,29 +420,42 @@ function renderElement(
   const children = props.children;
 
   // Void elements have no children or closing tag
-  if (VOID_ELEMENTS.has(tag)) {
-    return `<${tag}${attrs}>`;
+  if (parts.close === "") {
+    return `${parts.open}${attrs}>`;
   }
 
   // Raw text elements (script, style): do NOT HTML-escape content, but
   // prevent closing tags (and HTML comments in script) from breaking out.
-  if (RAW_TEXT_ELEMENTS.has(tag) && !isForeignContent(ctx.ancestors)) {
+  if (
+    (tag === "script" || tag === "style") && !isForeignContent(ctx.ancestors)
+  ) {
     const inner = escapeRawText(tag, renderRawText(children));
     return `<${tag}${attrs}>${inner}</${tag}>`;
   }
 
-  // Render children with incremented depth, tracking ancestors
+  // A single text child needs its ancestors only for the text callback.
   ctx.depth++;
-  ctx.ancestors.push(tag);
-  const inner = renderNode(children, ctx);
-  ctx.ancestors.pop();
+  let inner: string;
+  if (
+    !ctx.onText &&
+    (typeof children === "string" || typeof children === "number")
+  ) {
+    enforceLimits(ctx);
+    inner = typeof children === "string"
+      ? escapeHtml(children)
+      : String(children);
+  } else {
+    ctx.ancestors.push(tag);
+    inner = renderNode(children, ctx);
+    ctx.ancestors.pop();
+  }
   ctx.depth--;
 
   if (tag === "body") {
     return `<body${attrs}>${inner}${scriptTags(ctx).join("")}</body>`;
   }
 
-  return `<${tag}${attrs}>${inner}</${tag}>`;
+  return `${parts.open}${attrs}>${inner}${parts.close}`;
 }
 
 function renderPage(page: PageRenderable, ctx: RenderContext): string {
