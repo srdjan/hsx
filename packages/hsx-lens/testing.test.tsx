@@ -246,7 +246,7 @@ Deno.test("a missing or disabled submitter identifies the button", () => {
     "submitter",
     "0 elements match #missing",
   );
-  problem(formRequests(url, html, send), "submitter", "send");
+  problem(formRequests(url, html, send), "submitter", "#send");
 });
 
 Deno.test("an invalid fill identifies the control", () => {
