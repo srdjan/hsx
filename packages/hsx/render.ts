@@ -13,10 +13,11 @@ import {
   isVNode,
 } from "./jsx-runtime.ts";
 import {
-  aliasesFor,
+  aliasesOf,
   type AttributeError,
   expandAliases,
   SEMANTIK,
+  usesAlias,
 } from "./semantik-attrs.ts";
 import {
   isBoundRoute,
@@ -52,8 +53,12 @@ const VOID_ELEMENTS = new Set([
   "wbr",
 ]);
 
-/** The checked start and end of a tag. A void element has no end. */
-type TagParts = { readonly open: string; readonly close: string };
+/** The checked start and end of a tag, and its shortcuts. A void element has no end. */
+type TagParts = {
+  readonly open: string;
+  readonly close: string;
+  readonly aliases: ReturnType<typeof aliasesOf>;
+};
 const ELEMENT_TAGS = new Map<string, TagParts>();
 /** An application can pass names from its users, so each cache has a limit. */
 const MAX_CACHED_NAMES = 256;
@@ -447,6 +452,7 @@ function checkedTagParts(tag: string): TagParts {
   const parts = {
     open: `<${tag}`,
     close: VOID_ELEMENTS.has(tag) ? "" : `</${tag}>`,
+    aliases: aliasesOf(tag),
   };
   if (
     tag.length <= MAX_CACHED_NAME_LENGTH && ELEMENT_TAGS.size < MAX_CACHED_NAMES
@@ -487,9 +493,11 @@ function renderElement(
   }
 
   let input = rawProps;
-  const aliases = semantik && aliasesFor(tag, rawProps);
-  if (aliases && (foreign === undefined || foreign === "math-text")) {
-    const expanded = expandAliases(rawProps, aliases);
+  if (
+    semantik && parts.aliases && usesAlias(rawProps, parts.aliases) &&
+    (foreign === undefined || foreign === "math-text")
+  ) {
+    const expanded = expandAliases(rawProps, parts.aliases);
     if (!expanded.ok) return attributeError(tag, expanded.error);
     input = expanded.value;
   }

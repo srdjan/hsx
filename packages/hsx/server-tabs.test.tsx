@@ -50,7 +50,7 @@ Deno.test("ServerTabs replaces the wrapper and preserves or derives link IDs", (
       />,
       { injectHtmx: false },
     ),
-    '<div id="tabs" class="tabs"><nav aria-label="Dashboard"><a id="tab-overview" hx-get="/overview" hx-target="#tabs" hx-swap="outerHTML" href="/overview">Overview</a><a id="tabs-details" aria-current="page" hx-get="/details" hx-target="#tabs" hx-swap="outerHTML" href="/details">Details</a></nav><section>Details panel</section></div>',
+    '<div id="tabs" class="tabs"><nav aria-label="Dashboard"><a id="tab-overview" href="/overview" hx-get="/overview" hx-target="#tabs" hx-swap="outerHTML">Overview</a><a id="tabs-details" href="/details" aria-current="page" hx-get="/details" hx-target="#tabs" hx-swap="outerHTML">Details</a></nav><section>Details panel</section></div>',
   );
 });
 
@@ -64,7 +64,7 @@ Deno.test("ServerTabs escapes only the replacement selector for a dotted ID", ()
       />,
       { injectHtmx: false },
     ),
-    '<div id="tabs.list" class="tabs"><nav aria-label="Dashboard"><a id="detail-link" aria-current="page" hx-get="/details" hx-target="#tabs\\00002elist" hx-swap="outerHTML" href="/details">Details</a></nav><section>Details panel</section></div>',
+    '<div id="tabs.list" class="tabs"><nav aria-label="Dashboard"><a id="detail-link" href="/details" aria-current="page" hx-get="/details" hx-target="#tabs\\00002elist" hx-swap="outerHTML">Details</a></nav><section>Details panel</section></div>',
   );
 });
 

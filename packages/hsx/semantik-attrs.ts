@@ -14,7 +14,8 @@ export const tones = [
 ] as const;
 export type Tone = typeof tones[number];
 
-const values = {
+/** The values of each shortcut. The kit must know each one. */
+export const values = {
   variant: ["primary", "secondary", "ghost", "danger"],
   size: ["sm", "lg"],
   tone: tones,
@@ -23,7 +24,8 @@ const values = {
 type Alias = keyof typeof values;
 
 const tone = ["tone"] as const;
-const hosts = {
+/** The shortcuts of each HTML element. */
+export const hosts = {
   button: ["variant", "size"],
   a: ["variant"],
   dl: ["stats"],
@@ -48,18 +50,17 @@ export type SemantikElements<Base> = {
     : Base[Tag];
 };
 
-export function aliasesFor(
-  tag: string,
-  props: Props,
-): readonly Alias[] | undefined {
-  if (!Object.hasOwn(hosts, tag)) return;
-  const aliases = hosts[tag as keyof typeof hosts];
-  return aliases.some((name) =>
-      Object.hasOwn(props, name) && props[name] !== undefined &&
-      (name !== "stats" || props.stats !== false)
-    )
-    ? aliases
-    : undefined;
+export const aliasesOf = (tag: string): readonly Alias[] | undefined =>
+  Object.hasOwn(hosts, tag) ? hosts[tag as keyof typeof hosts] : undefined;
+
+export function usesAlias(props: Props, aliases: readonly Alias[]): boolean {
+  for (const name of aliases) {
+    const value = props[name];
+    if (value !== undefined && (name !== "stats" || value !== false)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export type AttributeError =

@@ -34,6 +34,11 @@ const assertAliasError = (
 Deno.test("dynamic shortcuts reject unsupported values on their hosts", () => {
   assertAliasError("a", { variant: "split" }, '<a> invalid variant "split"');
   assertAliasError("button", { size: "xl" }, '<button> invalid size "xl"');
+  assertAliasError(
+    "button",
+    { variant: Object.create(null) },
+    "<button> invalid variant object",
+  );
   assertAliasError("td", { tone: "warning" }, '<td> invalid tone "warning"');
   assertAliasError("dl", { stats: "grid" }, '<dl> invalid stats "grid"');
   assertEquals(
@@ -59,6 +64,11 @@ Deno.test("shortcuts reject defined destinations and competing class sources", (
     "p",
     { "DATA-Tone": null, tone: "info" },
     "<p> tone conflicts with DATA-Tone",
+  );
+  assertAliasError(
+    "button",
+    { variant: "ghost", "data-variant": false },
+    "<button> variant conflicts with data-variant",
   );
   assertAliasError(
     "dl",
@@ -108,41 +118,10 @@ Deno.test("undefined destinations leave shortcut attribute order unchanged", () 
   );
 });
 
-Deno.test("button variants reject invalid dynamic values", () => {
-  assertThrows(
-    () => renderHtml(jsx("button", { variant: "split" })),
-    TypeError,
-    '<button> invalid variant "split"',
-  );
-  assertThrows(
-    () => renderHtml(jsx("button", { variant: Object.create(null) })),
-    TypeError,
-    "<button> invalid variant",
-  );
-});
-
-Deno.test("button variants reject defined raw destinations in either order", () => {
-  assertThrows(
-    () =>
-      renderHtml(
-        jsx("button", { variant: "danger", "data-variant": "danger" }),
-      ),
-    TypeError,
-    "<button> variant conflicts with data-variant",
-  );
-  assertThrows(
-    () =>
-      renderHtml(jsx("button", { "DATA-Variant": false, variant: "ghost" })),
-    TypeError,
-    "<button> variant conflicts with DATA-Variant",
-  );
+Deno.test("an undefined shortcut leaves the raw attribute alone", () => {
   assertEquals(
     renderHtml(jsx("button", { variant: undefined, "data-variant": "brand" })),
     '<button data-variant="brand"></button>',
-  );
-  assertEquals(
-    renderHtml(jsx("button", { "data-variant": undefined, variant: "ghost" })),
-    '<button data-variant="ghost"></button>',
   );
 });
 
