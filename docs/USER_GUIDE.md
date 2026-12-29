@@ -648,8 +648,10 @@ import { HsxHttpError } from "@srdjan/hsx";
 throw new HsxHttpError(404, "Todo not found");
 ```
 
-The option `headers` of `HsxHttpError` adds response headers. An error from a
-component also keeps the address of the page when the element has `pushUrl`.
+The option `headers` of `HsxHttpError` adds response headers. A status or a
+header name that no response can have makes the constructor throw, and the
+component answers with the generic `500` response. An error from a component
+also keeps the address of the page when the element has `pushUrl`.
 
 A component that declares `describe` and `input` is also an AI tool. See
 [Agent-operable apps](#agent-operable-apps).

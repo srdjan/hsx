@@ -104,6 +104,11 @@ export class HsxHttpError extends Error {
     if (options.leave && localPath(options.leave) === null) {
       throw new TypeError(LEAVE_ERROR);
     }
+    // A wrong status or header name must fail in the handler, not in the answer.
+    if (!(status >= 200 && status <= 599)) {
+      throw new RangeError(`An answer cannot have the status ${status}.`);
+    }
+    new Headers(options.headers);
     super(message, { cause: options.cause });
     this.name = "HsxHttpError";
     this.status = status;

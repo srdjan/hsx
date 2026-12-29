@@ -122,6 +122,26 @@ Deno.test("the reporter gets an intended failure that has no cause", async () =>
   assertEquals(causes, [failure]);
 });
 
+Deno.test("an HsxHttpError that cannot become an answer is a defect with status 500", async () => {
+  const causes: unknown[] = [];
+  const impossible = [
+    () => new HsxHttpError(1000, "No"),
+    () => new HsxHttpError(101, "No"),
+    () => new HsxHttpError(400, "No", { headers: { "a b": "1" } }),
+  ];
+  for (const create of impossible) {
+    const response = await send(make({
+      handler: () => {
+        throw create();
+      },
+      reportError: (cause) => void causes.push(cause),
+    }));
+    assertEquals(response.status, 500);
+    assertEquals(await response.text(), "Internal Server Error");
+  }
+  assertEquals(causes.length, 3);
+});
+
 Deno.test("pageOf() refuses a visit that a browser reads as another host", () => {
   const visit = new Request("https://shop.test//other.test/a", {
     headers: BROWSER,
