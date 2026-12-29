@@ -64,8 +64,9 @@ Set the JSX runtime in `deno.json`:
 }
 ```
 
-You can also set it in one file, with `/** @jsxImportSource jsr:@srdjan/hsx */`.
-The types for all HTML elements come with the runtime.
+The runtime supplies the HTML types. In this checkout, it also checks
+[Semantik shortcuts](#semantik-in-tsx). Before you upgrade, check whether your
+application needs [plain JSX](#plain-jsx) for literal attributes.
 
 Smaller entry points exist for tree-shaking and clean layering:
 `@srdjan/hsx/routes` has pure, renderer-free `route()`, `id()`, and `idName()`
@@ -224,7 +225,8 @@ names:
 - A name with a hyphen, such as `data-id`, `aria-busy`, or `x-show`, is always
   permitted.
 - For a name without a hyphen that is not in the standard, use a spread object:
-  `<div {...{ _: "on click toggle .open" }}>`.
+  `<div {...{ _: "on click toggle .open" }}>`. A spread still activates
+  [Semantik shortcuts](#semantik-in-tsx) on the listed elements.
 - SVG elements and custom elements permit each name, and check the HSX
   attributes.
 
@@ -236,6 +238,8 @@ A custom element such as `<user-card>` needs no declaration. To check its own
 attributes, declare them:
 
 ```ts
+import "@srdjan/hsx/jsx-runtime";
+
 declare module "@srdjan/hsx/jsx-runtime" {
   namespace JSX {
     interface IntrinsicElements {
@@ -244,6 +248,10 @@ declare module "@srdjan/hsx/jsx-runtime" {
   }
 }
 ```
+
+Each JSX runtime has its own `IntrinsicElements`. For plain JSX, use
+`@srdjan/hsx/plain/jsx-runtime` in both the import and the declaration. If you
+use both runtimes, augment both modules.
 
 ### Attribute table
 
@@ -2276,6 +2284,170 @@ applies the limit.
 **Runnable example:** `deno task example:file-upload`.
 
 ## Styles
+
+### Semantik in TSX
+
+Use the [standard setup](#install) for completion and type checks. Use the same
+HSX package for JSX and rendering. No extra compiler is necessary.
+
+```tsx
+import { renderHtml } from "@srdjan/hsx";
+
+console.log(
+  renderHtml(<button type="button" variant="danger" size="sm">Delete</button>),
+);
+console.log(renderHtml(<span tone="success">Saved</span>));
+console.log(renderHtml(<dl class="stack" stats="split" />));
+console.log(renderHtml(<input size={12} />));
+```
+
+The server emits this HTML.
+
+```html
+<button type="button" data-variant="danger" data-size="sm">Delete</button>
+<span data-tone="success">Saved</span>
+<dl class="stack stats" data-variant="split"></dl>
+<input size="12">
+```
+
+| Shortcut  | HTML elements                                                          | Values                                           | Output                                       |
+| --------- | ---------------------------------------------------------------------- | ------------------------------------------------ | -------------------------------------------- |
+| `variant` | `button`, `a`                                                          | `primary`, `secondary`, `ghost`, `danger`        | `data-variant`                               |
+| `size`    | `button`                                                               | `sm`, `lg`                                       | `data-size`                                  |
+| `tone`    | `p`, `small`, `span`, `strong`, `output`, `data`, `div`, `meter`, `td` | `accent`, `info`, `success`, `danger`, `neutral` | `data-tone`                                  |
+| `stats`   | `dl`                                                                   | `true` or bare `stats`                           | Add the class `stats`                        |
+| `stats`   | `dl`                                                                   | `split`, `timeline`                              | Add the class `stats` and set `data-variant` |
+
+HSX ignores `undefined` shortcuts and `stats={false}`. With `stats`, supply at
+most one of `class` and `className`. HSX keeps the class order and appends
+`stats` only if absent. Bare `stats` permits a separate `data-variant`. You
+supply the list children. The [page rules](#pages) still permit only CSS custom
+properties in an inline style on a semantic element.
+
+TSX rejects `<button type="button" variant="split" />`. If a dynamic value
+bypasses the check, rendering reports `<button> invalid variant "split"`. With
+`<button type="button" variant="danger" data-variant="danger" />`, rendering
+reports `<button> variant conflicts with data-variant`. A defined output
+attribute conflicts even when the values match. The order of spreads and the
+case of the HTML attribute name do not matter.
+
+For other styles, use raw HTML attributes such as `data-variant="brand"` in
+either runtime. Supply your own CSS for application values. Numeric `size` on
+`input` and `select` stays native. Shortcuts do not apply to component props,
+custom elements, SVG content or raw HTML.
+
+### Plain JSX
+
+**Before you upgrade**, check spreads, direct `jsx` calls and custom type
+declarations for the names in the table. This is a breaking change. For example,
+the standard runtime now turns a literal `variant="danger"` from a spread into
+`data-variant="danger"`.
+
+To keep literal attributes throughout a project, set
+`compilerOptions.jsxImportSource` to `"@srdjan/hsx/plain"`. Keep the package
+mapping for `@srdjan/hsx`. For direct calls, import `jsx` from
+`@srdjan/hsx/plain/jsx-runtime`.
+
+To use plain JSX only in `plain.tsx`, keep the standard setup. With `tsc` 7, put
+`/** @jsxImportSource @srdjan/hsx/plain */` at the top of the file. In Deno
+2.9.10, that pragma alone can select the plain runtime while the type checker
+still uses the standard types. For Deno, omit the pragma. Add this top-level
+field to `deno.json`.
+
+```json
+{
+  "scopes": {
+    "./plain.tsx": {
+      "@srdjan/hsx/jsx-runtime": "./plain-runtime.ts"
+    }
+  }
+}
+```
+
+Save this as `plain-runtime.ts` next to `deno.json`.
+
+```ts
+export * from "@srdjan/hsx/plain/jsx-runtime";
+```
+
+Save this as `plain.tsx`. Plain JSX rejects a direct `variant` prop on a button.
+The spread preserves the literal attribute.
+
+```tsx
+import { renderHtml } from "@srdjan/hsx";
+
+const legacy = { variant: "danger" };
+console.log(renderHtml(<button type="button" {...legacy}>Delete</button>));
+```
+
+The output is `<button type="button" variant="danger">Delete</button>`. Each
+element keeps the rules of the runtime that created it. A plain wrapper around a
+standard button still gives `data-variant`. A standard wrapper around a plain
+button keeps `variant`. Routes, HTMX, escaping and page checks work in both
+modes.
+
+### Split counts and server tabs
+
+You can import both helpers in either mode.
+
+```tsx
+import { renderHtml, route, ServerTabs, SplitStats } from "@srdjan/hsx";
+
+const results = () => (
+  <SplitStats
+    parts={[
+      { label: "Tea", value: 7, tone: "accent" },
+      { label: "Coffee", value: 3, tone: "success" },
+    ]}
+  />
+);
+
+console.log(renderHtml(
+  <ServerTabs
+    label="Poll"
+    current="results"
+    panel={{ class: "stack" }}
+    items={[
+      {
+        key: "results",
+        label: "Results",
+        url: route("/results").bind(),
+        render: results,
+      },
+      {
+        key: "about",
+        label: "About",
+        url: "/about",
+        render: () => "Drink poll",
+      },
+    ]}
+  />,
+));
+```
+
+`SplitStats` renders a split `dl` in input order. For Tea, the same count sets
+`--share:7` on the row and supplies `<data value="7">7</data>`. Use one unit for
+all parts. Give each part a distinct tone and a non-negative safe integer. Zero
+stays zero. An empty list renders nothing.
+
+`ServerTabs` renders a named `nav` with ordinary links and one `section`. Use
+distinct keys. In your route, select a valid `current` key. Only that link gets
+`aria-current="page"`. Only its synchronous `render` function runs. Use `panel`
+for section attributes. The helper owns its children. See
+[votes](../examples/votes/server.tsx) for native navigation and live counts.
+
+For HTMX, import `id` from `@srdjan/hsx` and add `replace={id("tabs")}`. Each
+URL supplies both `href` and `get`. HTMX replaces the entire `#tabs` wrapper
+with `outerHTML`. For focus after a swap, keep a stable link `id` or let HSX
+derive one such as `tabs-results`. The wrapper and link IDs must be distinct,
+nonempty and free of whitespace. Your routes decide what a native visit returns.
+The [tabs and modal example](../examples/tabs-modal/server.tsx) returns
+fragments for the tab URLs.
+
+### Serve the stylesheet
+
+Shortcuts alone add no stylesheet, request or script. Explicit HTMX interactions
+follow the usual script rules.
 
 `@srdjan/hsx-styles` is an optional stylesheet: the
 [Semantik](https://github.com/srdjan/semantik) kit with its dark theme.

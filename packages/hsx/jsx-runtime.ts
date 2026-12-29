@@ -61,6 +61,7 @@ export type UnsafeHtml = {
 /** A virtual node in the JSX tree. Create one with JSX or `jsx()`. */
 export interface VNode<P = JsxProps> {
   readonly [VNODE]: true;
+  /** Internal marker for intrinsic elements from the standard JSX source. */
   readonly [SEMANTIK]?: true;
   type: VNodeType;
   props: ComponentProps<P>;
@@ -1033,7 +1034,10 @@ export function isVNode(x: unknown): x is VNode {
   return typeof x === "object" && x !== null && VNODE in x;
 }
 
-/** Create a node without Semantik expansion. */
+/**
+ * Create a node without Semantik expansion. The plain JSX source uses this
+ * factory for `jsx`, `jsxs`, and `jsxDEV`. HSX interactions still apply.
+ */
 export function plainJsx(type: VNodeType, props: JsxProps): VNode {
   return { [VNODE]: true, type: type, props: props };
 }

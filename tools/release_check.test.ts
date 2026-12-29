@@ -1,4 +1,9 @@
-import { assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
+import {
+  assertArrayIncludes,
+  assertEquals,
+  assertStringIncludes,
+  assertThrows,
+} from "@std/assert";
 import {
   expectedPackages,
   selectBaselineVersionTag,
@@ -373,4 +378,9 @@ Deno.test("workspace export census passes on the live repository manifests", asy
     );
   }
   assertEquals(validateWorkspaceExports(rootManifest, manifests), []);
+  const hsx = manifests.get("packages/hsx") as { exports: object };
+  assertArrayIncludes(Object.keys(hsx.exports), [
+    "./jsx-runtime",
+    "./plain/jsx-runtime",
+  ]);
 });
