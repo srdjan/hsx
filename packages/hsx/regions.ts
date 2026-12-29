@@ -506,7 +506,9 @@ export const work = <Key extends readonly string[], T>(
           const group = viewers.get(name) ?? new Set<() => void>();
           viewers.set(name, group.add(wake));
           return () => {
-            if (group.delete(wake) && group.size === 0) viewers.delete(name);
+            if (!group.delete(wake) || group.size > 0) return;
+            viewers.delete(name);
+            if (!active(name)) forget();
           };
         },
         () => Promise.resolve(ok(runs.get(name)?.state ?? { status: "idle" })),

@@ -267,11 +267,11 @@ Deno.test("work: only the newest 100 ended runs stay, and one that a viewer watc
   await end("watched");
   const watching = viewer(jobs.source("watched"));
   await end("first");
-  // The run that ends has a viewer here, so it does not count at that time.
-  for (let n = 0; n <= 100; n++) await end(`run ${n}`);
+  // Each run has a viewer when it ends, and the viewer leaves after that.
+  for (let n = 1; n <= 100; n++) await end(`run ${n}`);
 
   assertEquals(await now(jobs.source("first")), { status: "idle" });
-  assertEquals((await now(jobs.source("run 0"))).status, "done");
+  assertEquals((await now(jobs.source("run 1"))).status, "done");
   assertEquals(await now(jobs.source("watched")), {
     status: "done",
     value: "watched",
