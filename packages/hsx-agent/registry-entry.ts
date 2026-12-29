@@ -15,7 +15,7 @@ export {
   type AgentToolResolution,
   createAgentRegistry,
 } from "./registry.ts";
-export { observeResponse } from "./observation.ts";
+export { observeResponse, observeToolResponse } from "./observation.ts";
 export { toRequest, type ToRequestOptions } from "./request-build.ts";
 export type {
   AgentComponent,

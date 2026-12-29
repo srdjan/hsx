@@ -92,6 +92,7 @@ const dispatch = (
     method,
     params,
     new Request("http://localhost:8000/mcp", { method: "POST" }),
+    "http://localhost:8000",
   );
 
 function resultOf(envelope: Record<string, unknown>): Record<string, unknown> {
@@ -341,6 +342,7 @@ Deno.test("tools/call forwards sourceRequest.signal on AgentToolInvocation", asy
     "tools/call",
     { name: "post_todos", arguments: { text: "milk" } },
     req,
+    "http://localhost:8000",
   );
 
   assertEquals(receivedSignal?.aborted, true);

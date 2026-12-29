@@ -46,10 +46,12 @@ export type McpHandlerOptions = {
   readonly instructions?: string;
   /** Largest accepted request body in bytes. Default: 1 MiB. */
   readonly maxBodyBytes?: number;
-  /** Max characters of result HTML returned per tool call. Default: 4096. */
+  /** Max characters of HTML in the default model text. Default: 4096. */
   readonly observationCap?: number;
-  /** Optional hook to format `(status, html)` into the `tools/call` text result. */
+  /** Format the model text. With `agentView`, this gets only the selected HTML. */
   readonly observe?: (status: number, html: string) => string;
+  /** Public CSS for the shared MCP Apps document. Never include user data. */
+  readonly viewStyles?: string;
   /**
    * Optional per-tool annotations attached in `tools/list`. Default: omitted
    * (zero annotations emitted across all HTTP methods).

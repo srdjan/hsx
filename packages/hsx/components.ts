@@ -62,6 +62,7 @@ export type {
 export type { Fail, Ok, Result } from "./result.ts";
 export { limitBody } from "./request-body.ts";
 export { APPROVAL_FIELD, removeApprovals } from "./approval.ts";
+export { readAgentView } from "./agent-view.ts";
 export { type Once, once } from "./once.ts";
 export {
   type HsxPage,

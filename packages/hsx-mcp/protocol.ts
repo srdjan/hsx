@@ -2,11 +2,10 @@
  * MCP protocol dispatch - the methods hsx-mcp answers, free of HTTP concerns.
  *
  * Modern clients can use server/discover. Legacy clients can use initialize
- * and ping. Both can list and call tools and read the optional manifest.
+ * and ping. Both can read the optional manifest and the MCP Apps document.
  *
  * Tool calls cross an application-owned invoker that authorizes and executes
- * validated arguments. The rendered HTML comes back as the tool result, so
- * the agent observes the same hypermedia a human sees.
+ * validated arguments. The component can limit the result with `agentView`.
  *
  * @module protocol
  */
@@ -17,7 +16,7 @@ import {
   type AgentRegistry,
   type AgentToolInvoker,
   createAgentRegistry,
-  observeResponse,
+  observeToolResponse,
   type ToolDefinition,
 } from "@srdjan/hsx-agent/registry";
 import {
@@ -30,6 +29,7 @@ import {
   rpcOk,
 } from "./jsonrpc.ts";
 import { isModern } from "./modern.ts";
+import { VIEW, viewDocument } from "./view.ts";
 import {
   LEGACY_VERSIONS,
   MCP_SERVER_VERSION,
@@ -47,6 +47,7 @@ export type ProtocolOptions = {
   readonly invokeTool: AgentToolInvoker;
   readonly reportError: AgentErrorReporter;
   readonly observationCap?: number;
+  readonly viewStyles?: string;
   readonly observe?: (status: number, html: string) => string;
   readonly toolAnnotations?: (
     tool: McpToolAnnotationContext,
@@ -65,6 +66,7 @@ export type ProtocolContext = {
   readonly invokeTool: AgentToolInvoker;
   readonly reportError: AgentErrorReporter;
   readonly observationCap: number;
+  readonly view?: string;
   readonly observe?: (status: number, html: string) => string;
   readonly serverInfo: { readonly name: string; readonly version: string };
   readonly instructions?: string;
@@ -98,16 +100,20 @@ function buildListedTools(
     | ((tool: McpToolAnnotationContext) => McpToolAnnotations | undefined)
     | undefined,
 ): readonly Record<string, unknown>[] {
+  const byName = Object.fromEntries<AgentComponent>(
+    components.flatMap((c) => c.agent ? [[c.agent.name, c] as const] : []),
+  );
   return Object.freeze(
     tools.map((tool) => {
+      const component = byName[tool.name];
       const base = {
+        ...(component?.agent?.view
+          ? { _meta: { ui: { resourceUri: VIEW.uri } } }
+          : {}),
         name: tool.name,
         description: tool.description,
         inputSchema: tool.parameters,
       };
-      const component = toolAnnotations
-        ? components.find((candidate) => candidate.agent?.name === tool.name)
-        : undefined;
       const annotations = component?.agent && toolAnnotations
         ? pickAnnotations(
           toolAnnotations({
@@ -150,6 +156,9 @@ export function createProtocolContext(
     },
     instructions: options.instructions,
     manifest: options.manifest,
+    view: options.components.some((component) => component.agent?.view)
+      ? viewDocument(options.viewStyles)
+      : undefined,
   };
 }
 
@@ -160,9 +169,17 @@ export function createProtocolContext(
 const MANIFEST_URI = "hsx://manifest";
 
 const describeServer = (ctx: ProtocolContext): Record<string, unknown> => {
-  const capabilities = ctx.manifest
+  const base = ctx.manifest || ctx.view
     ? { tools: {}, resources: {} }
     : { tools: {} };
+  const capabilities = ctx.view
+    ? {
+      ...base,
+      extensions: {
+        "io.modelcontextprotocol/ui": { mimeTypes: [VIEW.mimeType] },
+      },
+    }
+    : base;
   return ctx.instructions
     ? { capabilities: capabilities, instructions: ctx.instructions }
     : { capabilities: capabilities };
@@ -175,6 +192,7 @@ export async function dispatch(
   method: string,
   params: Record<string, unknown>,
   sourceRequest: Request,
+  origin: string,
 ): Promise<Record<string, unknown>> {
   const modern = isModern(params);
   if (!modern && method === "ping") return rpcOk(id, {});
@@ -198,7 +216,7 @@ export async function dispatch(
     case "tools/list":
       return rpcOk(id, { tools: ctx.listedTools });
     case "tools/call":
-      return await callTool(ctx, id, params, sourceRequest);
+      return await callTool(ctx, id, params, sourceRequest, origin);
     case "resources/list":
       return rpcOk(id, { resources: listResources(ctx) });
     case "resources/read":
@@ -227,6 +245,7 @@ async function callTool(
   id: JsonRpcId,
   params: Record<string, unknown>,
   sourceRequest: Request,
+  origin: string,
 ): Promise<Record<string, unknown>> {
   const name = params.name;
   if (typeof name !== "string") {
@@ -262,19 +281,20 @@ async function callTool(
       sourceRequest,
       signal: sourceRequest.signal,
     });
-    const html = await response.text();
+    const { text, view } = observeToolResponse(
+      resolution.component,
+      response,
+      await response.text(),
+      ctx.observe ??
+        ((status, safe) =>
+          projectObservation(status, safe, ctx.observationCap)),
+    );
     const result: Record<string, unknown> = {
-      content: [{
-        type: "text",
-        text: observeResponse(
-          response.status,
-          html,
-          ctx.observe ??
-            ((status, safe) =>
-              projectObservation(status, safe, ctx.observationCap)),
-        ),
-      }],
+      content: [{ type: "text", text: text }],
     };
+    if (view) {
+      result._meta = { "hsx/view": { html: view, origin: origin } };
+    }
     // Execution failures the model should observe and recover from carry
     // isError rather than a JSON-RPC error (the call itself was well-formed).
     if (response.status >= 400) result.isError = true;
@@ -297,14 +317,15 @@ export function reportFailure(
 }
 
 function listResources(ctx: ProtocolContext): Array<Record<string, unknown>> {
-  if (!ctx.manifest) return [];
+  const views = ctx.view ? [VIEW] : [];
+  if (!ctx.manifest) return views;
   return [{
     uri: MANIFEST_URI,
     name: "HSX hypermedia manifest",
     description:
       "Pages, components, agent tools, interactions, and targets of this app.",
     mimeType: "application/json",
-  }];
+  }, ...views];
 }
 
 function readResource(
@@ -319,6 +340,11 @@ function readResource(
       JSONRPC_INVALID_PARAMS,
       "resources/read requires a string `uri`",
     );
+  }
+  if (ctx.view && uri === VIEW.uri) {
+    return rpcOk(id, {
+      contents: [{ uri: uri, mimeType: VIEW.mimeType, text: ctx.view }],
+    });
   }
   if (!ctx.manifest || uri !== MANIFEST_URI) {
     return rpcError(id, MCP_RESOURCE_NOT_FOUND, "Resource not found", { uri });

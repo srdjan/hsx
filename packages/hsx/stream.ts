@@ -198,7 +198,7 @@ export const renderStream = async (
   };
 
   try {
-    const shell = renderDocument(node, options, renderLate);
+    const shell = renderDocument(node, options, renderLate, undefined);
     sent = shell;
     if (count === 0) return render(unsafeHtml(shell), { status, headers });
 

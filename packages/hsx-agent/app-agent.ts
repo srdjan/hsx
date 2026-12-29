@@ -15,7 +15,7 @@ import {
   runAgentLoop,
   type ToolExecution,
 } from "@srdjan/hsx-genui/agent-loop";
-import { observeResponse } from "./observation.ts";
+import { observeToolResponse } from "./observation.ts";
 import { createAgentRegistry } from "./registry.ts";
 import type {
   AgentComponent,
@@ -32,7 +32,7 @@ export type AppAgentOptions = {
   readonly systemPrompt?: string;
   readonly maxTurns?: number;
   readonly observationCap?: number;
-  /** Optional hook to format `(status, html)` into the observation sent to the model. */
+  /** Format the model text. With `agentView`, only the selected HTML reaches this hook. */
   readonly observe?: (status: number, html: string) => string;
 };
 
@@ -161,13 +161,14 @@ export function buildAppAgent(
               const html = await response.text();
               return {
                 output: html,
-                observation: observeResponse(
-                  response.status,
+                observation: observeToolResponse(
+                  resolution.component,
+                  response,
                   html,
                   options.observe ??
                     ((status, safe) =>
                       projectObservation(status, safe, observationCap)),
-                ),
+                ).text,
                 isError: response.status >= 400,
               };
             },

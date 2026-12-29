@@ -22,7 +22,12 @@ export interface RenderContext {
   injectBusOverride?: boolean;
   /** Set by renderStream(): the HTML for a component that can arrive late. */
   readonly late?: RenderLate;
+  /** Set by hsxComponent(): reads the HTML of each element with children. */
+  readonly keep: KeepElement | undefined;
 }
+
+/** Gives the HTML back. */
+export type KeepElement = (props: Props, html: string) => string;
 
 /** Gives no HTML for a component that must render now. */
 export type RenderLate = (

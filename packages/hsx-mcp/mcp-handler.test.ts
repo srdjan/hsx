@@ -8,7 +8,7 @@ import {
   assertStringIncludes,
   assertThrows,
 } from "@std/assert";
-import { hsxComponent } from "@srdjan/hsx";
+import { hsxComponent, id } from "@srdjan/hsx";
 import { type AgentToolInvoker, toRequest } from "@srdjan/hsx-agent/registry";
 import { jsx } from "hsx/jsx-runtime";
 import { createMcpHandler } from "./mcp-handler.ts";
@@ -196,6 +196,99 @@ const modern = { "MCP-Protocol-Version": "2026-07-28" };
 const versionKey = "io.modelcontextprotocol/protocolVersion";
 const capabilitiesKey = "io.modelcontextprotocol/clientCapabilities";
 const _meta = { [versionKey]: "2026-07-28", [capabilitiesKey]: {} };
+
+function roomPlan(elementId = "plan", token = "") {
+  return hsxComponent("/room", {
+    methods: ["GET"],
+    describe: "Show the seating plan.",
+    input: { schema: { type: "object", properties: {} } },
+    agentView: id("plan"),
+    handler: () => ({}),
+    render: () =>
+      jsx("article", {
+        children: [
+          jsx("p", { id: elementId, children: `12 seats${token}` }),
+          jsx("p", { children: "Private note" }),
+          jsx("input", { type: "hidden", name: "key", value: "secret" }),
+        ],
+      }),
+  });
+}
+
+Deno.test("agentView advertises one public MCP Apps document in both revisions", async () => {
+  const mcp = createTestMcpHandler({
+    components: [roomPlan(), makeAddTodo([])],
+    viewStyles: "p { color: teal }",
+  });
+  const uri = "ui://hsx/view";
+  const mimeType = "text/html;profile=mcp-app";
+  const capabilities = {
+    tools: {},
+    resources: {},
+    extensions: { "io.modelcontextprotocol/ui": { mimeTypes: [mimeType] } },
+  };
+  const init = await mcp.handle(post(rpc(1, "initialize")))!;
+  assertEquals((await init.json()).result.capabilities, capabilities);
+  const discover = await mcp.handle(post(rpc(2, "server/discover", { _meta }), {
+    ...modern,
+    "Mcp-Method": "server/discover",
+  }))!;
+  assertEquals((await discover.json()).result.capabilities, capabilities);
+  const list = await mcp.handle(post(rpc(3, "tools/list")))!;
+  const [room, todo] = (await list.json()).result.tools;
+  assertEquals(room._meta, { ui: { resourceUri: uri } });
+  assertEquals(todo._meta, undefined);
+  const resources = await mcp.handle(post(rpc(4, "resources/list")))!;
+  assertEquals((await resources.json()).result.resources, [
+    { uri, name: "HSX view", mimeType },
+  ]);
+  const read = await mcp.handle(post(rpc(5, "resources/read", { uri })))!;
+  const [doc] = (await read.json()).result.contents;
+  assertObjectMatch(doc, { uri, mimeType });
+  assertStringIncludes(doc.text, "p { color: teal }");
+  assertEquals(doc.text.includes("12 seats"), false);
+  assertEquals(doc.text.includes("Private note"), false);
+});
+
+Deno.test("agentView gives the model and the app only the selected HTML", async () => {
+  const mcp = createTestMcpHandler({ components: [roomPlan()] });
+  const call = await mcp.handle(post(
+    rpc(1, "tools/call", { name: "get_room", _meta }),
+    { ...modern, "Mcp-Method": "tools/call", "Mcp-Name": "get_room" },
+  ))!;
+  const result = (await call.json()).result;
+  assertEquals(result.content, [
+    { type: "text", text: 'HTTP 200\n<p id="plan">12 seats</p>' },
+  ]);
+  assertEquals(result._meta["hsx/view"], {
+    html: '<p id="plan">12 seats</p>',
+    origin: "http://localhost:8000",
+  });
+});
+
+Deno.test("agentView gives the app no approval token", async () => {
+  const mcp = createTestMcpHandler({
+    components: [roomPlan("plan", "hsxa.a.b.b")],
+  });
+  const call = await mcp.handle(
+    post(rpc(1, "tools/call", { name: "get_room" })),
+  )!;
+  const { result } = await call.json();
+  assertEquals(result._meta["hsx/view"].html, '<p id="plan">12 seats</p>');
+});
+
+Deno.test("agentView returns only text if the element is missing", async () => {
+  const mcp = createTestMcpHandler({ components: [roomPlan("other")] });
+  const call = await mcp.handle(
+    post(rpc(1, "tools/call", { name: "get_room" })),
+  )!;
+  assertEquals((await call.json()).result, {
+    content: [{
+      type: "text",
+      text: "HTTP 200\nThe answer has no part for an agent.",
+    }],
+  });
+});
 
 Deno.test("modern discovery and reads give private cache hints, tool calls do not", async () => {
   const store: string[] = [];

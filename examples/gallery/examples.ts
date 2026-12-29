@@ -33,6 +33,7 @@ import * as priceDesk from "../price-desk/server.tsx";
 import * as printRoom from "../print-room/server.tsx";
 import * as rentalShop from "../rental-shop/server.tsx";
 import * as releaseMatrix from "../release-matrix/server.tsx";
+import * as roomChange from "../room-change/server.tsx";
 import * as statusWall from "../status-wall/server.tsx";
 import * as tabsModal from "../tabs-modal/server.tsx";
 import * as todos from "../todos/server.tsx";
@@ -100,6 +101,7 @@ export const groups: Readonly<
     "todos-copilot": { title: "Todos copilot", ...todosCopilot },
     "mcp-todos": { title: "MCP server", ...mcpTodos },
     "price-desk": { title: "Price desk", windows: 2, ...priceDesk },
+    "room-change": { title: "Room change", windows: 2, ...roomChange },
     "lens": { title: "HSX Lens", ...lens },
   },
 };

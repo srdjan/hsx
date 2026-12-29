@@ -18,12 +18,14 @@ import {
   checkApproval,
   newApprovalKey,
 } from "./approval.ts";
+import { type AgentPart, keepIn, markAgentView } from "./agent-view.ts";
 import { jsx, type Renderable } from "./jsx-runtime.ts";
 import { reportFailure } from "./report-failure.ts";
 import { entityTag, holdsTag } from "./entity-tag.ts";
 import {
+  htmlResponse,
   isNullBodyStatus,
-  render as renderResponse,
+  renderDocument,
   renderHtml,
   unsafeHtml,
 } from "./render.ts";
@@ -31,6 +33,8 @@ import { limitBody } from "./request-body.ts";
 import {
   type BoundRoute,
   type EventName,
+  type Id,
+  idName,
   type MatchedParamsFromPath,
   type Route,
   route,
@@ -133,6 +137,8 @@ export type AgentDescriptor = {
   readonly description: string;
   readonly schema: Record<string, unknown>;
   readonly method: HttpMethod;
+  /** The ID of the only element that a model and a chat client get. */
+  readonly view?: Id<string>;
 };
 
 /** Private sink for handler failures. */
@@ -220,6 +226,13 @@ export interface HsxComponentOptions<Params, Props, Plan = undefined> {
    * For agent-callable components, the name is validated when `.agent` is read.
    */
   agentName?: string;
+
+  /**
+   * The ID of the only element of an answer that a model and a chat client get.
+   * Keep private data and forms outside it. A person in a chat of the
+   * application still gets the complete answer.
+   */
+  agentView?: Id<string>;
 
   /**
    * Client-bus events this component publishes. Documentation/typing only -
@@ -487,6 +500,18 @@ const leaveResponse = (
 // Preview
 // =============================================================================
 
+/** Render an answer, and say where its part for an agent is. */
+const renderAnswer = (
+  node: Renderable,
+  part: AgentPart | undefined,
+  init: { readonly status?: number; readonly headers?: HeadersInit } = {},
+): Response => {
+  const html = renderDocument(node, {}, undefined, keepIn(part));
+  const response = htmlResponse(html, init);
+  if (part?.html) markAgentView(response.headers, html, part.html);
+  return response;
+};
+
 const PREVIEW_BODY_BYTES = 65_536;
 const FORM_TYPE = "application/x-www-form-urlencoded";
 
@@ -502,6 +527,7 @@ const previewGate = async <Params, Plan>(
   req: Request,
   params: Params,
   report: HsxErrorReporter,
+  part: AgentPart | undefined,
 ): Promise<Gate<Plan>> => {
   // A file cannot go into the form, so a multipart body has no preview.
   if (
@@ -534,7 +560,7 @@ const previewGate = async <Params, Plan>(
     });
 
   const plan = await preview.plan(fieldsRequest(), params);
-  const html = renderHtml(preview.view(plan));
+  const html = renderDocument(preview.view(plan), {}, undefined, keepIn(part));
   const key = preview.key ?? await (processKey ??= newApprovalKey());
   const subject = JSON.stringify([req.method, action, fields]);
   const now = Date.now();
@@ -585,7 +611,7 @@ const previewGate = async <Params, Plan>(
   });
   const response = preview.page && isNavigation(req.headers)
     ? await preview.page(form)
-    : renderResponse(form);
+    : renderAnswer(form, part);
   const responseHeaders = new Headers(response.headers);
   // The approval is for one person.
   responseHeaders.set("cache-control", "no-store");
@@ -669,6 +695,7 @@ export function hsxComponent<
     describe,
     input,
     agentName,
+    agentView,
     emits,
     consumes,
     allowedOrigins = [],
@@ -712,8 +739,15 @@ export function hsxComponent<
         );
       }
 
+      const part = agentView && { id: idName(agentView) };
       const gate = preview &&
-        await previewGate(preview, req, params, reportError ?? console.error);
+        await previewGate(
+          preview,
+          req,
+          params,
+          reportError ?? console.error,
+          part,
+        );
       if (gate?.tag === "ask") return gate.response;
 
       // Call handler to get props. Without a preview, Plan is undefined.
@@ -752,7 +786,7 @@ export function hsxComponent<
           });
         }
         if (!navigation) {
-          return renderResponse(renderFn(props), {
+          return renderAnswer(renderFn(props), part, {
             status: renderStatus,
             headers,
           });
@@ -836,7 +870,13 @@ export function hsxComponent<
       const method = primaryMethod(methods);
       const name = agentName ?? slugifyToolName(method, path);
       assertAgentName(name);
-      agent = { name, description: describe, schema: input.schema, method };
+      agent = {
+        name,
+        description: describe,
+        schema: input.schema,
+        method,
+        ...(agentView === undefined ? {} : { view: agentView }),
+      };
       return agent;
     },
     events,

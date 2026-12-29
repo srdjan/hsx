@@ -267,11 +267,15 @@ tool calling, streamed to the browser via SSE + HTMX.
 Lets an AI drive the application's real `hsxComponent`s (not inert widgets). A
 component is agent-callable only when it declares both `describe` and `input` in
 its `hsxComponent` options; this produces a pure-metadata `.agent` descriptor on
-the component (`{ name, description, schema, method }`). Components without it
-are invisible to the agent (opt-in by declaration).
+the component (`{ name, description, schema, method, view? }`). Components
+without it are invisible to the agent (opt-in by declaration).
 
-- `hsx-component.ts` (in `@srdjan/hsx`) - `describe`/`input`/`agentName` options
-  and the derived `.agent` descriptor (`AgentDescriptor`, `AgentInputSchema`)
+- `hsx-component.ts` (in `@srdjan/hsx`) -
+  `describe`/`input`/`agentName`/`agentView` options and the derived `.agent`
+  descriptor (`AgentDescriptor`, `AgentInputSchema`)
+- `observation.ts` - `agentView: id("plan")` gives a model only this element, in
+  both packages. The renderer finds the element (`agent-view.ts` in
+  `@srdjan/hsx`), and the header `hsx-agent-view` says where it is
 - `registry-entry.ts` - the `@srdjan/hsx-agent/registry` entry point, which
   `hsx-mcp` uses because it runs no chat code
 - `registry.ts` - `createAgentRegistry()` compiles schemas with Ajv's JSON
@@ -300,7 +304,7 @@ path. It also mounts `/mcp` so external MCP clients drive the same components.
 `createMcpHandler({ components, invokeTool, basePath?, serverName?,
 serverVersion?, instructions?, observationCap?, observe?, toolAnnotations?,
 reportError?, authorize?, bearerToken?, allowedOrigins?, maxBodyBytes?,
-manifest? })`
+manifest?, viewStyles? })`
 returns `{ tools, handle(req) }`; `handle` returns `null` when the path does not
 match. The shared Ajv registry validates every call before the required
 application-owned `invokeTool` boundary, and `tools/call` forwards
@@ -308,7 +312,10 @@ application-owned `invokeTool` boundary, and `tools/call` forwards
 off by default (`McpToolAnnotationContext` → `McpToolAnnotations | undefined`);
 MCP clients may auto-retry or parallelize tools marked `idempotentHint` or
 `readOnlyHint`. Passing a lens manifest exposes it as MCP resource
-`hsx://manifest`.
+`hsx://manifest`. Tools with `agentView` share the MCP Apps document
+`ui://hsx/view` with optional CSS from `viewStyles`. Only the tool result
+carries the selected HTML and site origin in `_meta["hsx/view"]`. See
+`examples/room-change/`.
 
 The endpoint answers `2026-07-28` and the older revisions `2025-11-25`,
 `2025-06-18`, and `2025-03-26`. `modern.ts` has the rules of the newest one: no

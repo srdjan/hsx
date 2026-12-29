@@ -51,6 +51,7 @@ your browser does not find that address, run one example alone with
 | `todos-copilot`   | An AI copilot and an MCP server on the same components        |
 | `mcp-todos`       | Keyless loopback MCP server with `list_todos` + HTMX UI       |
 | `price-desk`      | A person approves the exact change that a copilot proposes    |
+| `room-change`     | An MCP chat shows the plan. The site keeps the private note.  |
 
 Start with `todos`.
 

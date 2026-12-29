@@ -142,7 +142,7 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
     ((cause: unknown) => console.error(cause));
   const ctx = createProtocolContext({ ...options, reportError });
 
-  async function respond(req: Request): Promise<Response> {
+  async function respond(req: Request, origin: string): Promise<Response> {
     let authorized: boolean;
     try {
       authorized = await authorize(req);
@@ -227,7 +227,7 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
         });
         if (error) return json(error, 400);
         const { id, method, params } = message;
-        const reply = await dispatch(ctx, id, method, params, req);
+        const reply = await dispatch(ctx, id, method, params, req, origin);
         if (protocolVersion.version !== MODERN_VERSION) return json(reply, 200);
         const response = modernResponse(ctx.serverInfo, method, reply);
         return json(response.body, response.status);
@@ -239,9 +239,9 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
     tools: ctx.tools,
 
     handle(req: Request): Promise<Response> | null {
-      const { pathname } = new URL(req.url);
+      const { pathname, origin } = new URL(req.url);
       if (pathname !== basePath && pathname !== `${basePath}/`) return null;
-      return respond(req);
+      return respond(req, origin);
     },
   };
 }

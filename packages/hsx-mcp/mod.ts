@@ -5,8 +5,8 @@
  * Mounts a Model Context Protocol endpoint (Streamable HTTP) into the app's
  * existing `Deno.serve`, exposing agent-callable `hsxComponent`s as MCP tools.
  * External MCP clients (Claude Code, Claude Desktop, ...) discover the tools
- * and drive the app's real endpoints; tool results carry the same rendered
- * HTML a human receives over HTMX.
+ * and drive the app's real endpoints. With `agentView`, only the selected HTML
+ * goes to the model and the MCP Apps view.
  *
  * SECURITY: tools mutate real application state. Do not mount the endpoint
  * on a publicly reachable server without `authorize` or `bearerToken`.

@@ -783,9 +783,9 @@ so check the access in `plan`.
 An agent cannot approve. `createAppAgent` and `createMcpHandler` remove each
 approval from the text for the model, add a note that a person must approve, and
 refuse an argument with the name `hsx-approval`. In a chat from
-`createGenUIRoutes`, the person approves the form in the answer. An MCP client
-gets only the text, so the person makes the change in the application. If you
-write your own text for a model, call `removeApprovals(html)` first.
+`createGenUIRoutes`, the person approves the form in the answer. With an MCP
+client, the person opens the site to approve the change. If you write your own
+text for a model, call `removeApprovals(html)` first.
 
 **Runnable example:** `deno task example:price-desk`.
 
@@ -2643,6 +2643,19 @@ request.
 
 **Runnable example:** `deno task example:todos-copilot`.
 
+### Give the model one part of an answer
+
+By default, a model reads the complete HTML of an answer: also a private note
+and the hidden fields of a form. Set `agentView` to the ID of one element, and
+the model gets only that element, in `createAppAgent` and in `createMcpHandler`.
+The hook `observe` gets the same part. A person in a chat of your application
+still sees the complete answer.
+
+The element must be a JSX element with an end tag. If the answer has no such
+element, the model gets only the status. The same occurs when your code changes
+the length of the HTML after the component. The text of an `HsxHttpError` goes
+to the model, because you write it for the caller.
+
 ## MCP server
 
 `@srdjan/hsx-mcp` serves the same agent-callable components to clients outside
@@ -2695,14 +2708,68 @@ can cancel work via `toRequest(..., { signal })`. Connect from Claude Code:
 claude mcp add --transport http todos http://localhost:8000/mcp
 ```
 
-Tool results carry `HTTP <status>` plus the component's rendered HTML, capped at
-`observationCap` characters, so the connecting agent observes the same
-hypermedia a human sees. Set
+By default, tool results carry `HTTP <status>` and the rendered HTML, capped at
+`observationCap` characters. Set
 `observe?: (status: number, html: string) => string` to customize that formatted
 `tools/call` text result.
 
 If a tool call fails, the client receives a generic error, and the server logs
 the cause with `console.error`. The option `reportError` replaces that log.
+
+### Show a view in an MCP client
+
+A client with MCP Apps, for example Claude, can show the element of
+[`agentView`](#give-the-model-one-part-of-an-answer) in the chat. You write no
+second view. Give your CSS with `viewStyles`. Other clients get the text, as
+before.
+
+The chat has no session of your site, so buttons and forms do not work there.
+Use a link: the client opens it on your site, where the person can approve the
+change. `<details>` works.
+
+This example calls the tool in the same process. Only the seat count goes to the
+client.
+
+```tsx
+import { hsxComponent, id, idName } from "@srdjan/hsx";
+import { toRequest } from "@srdjan/hsx-agent/registry";
+import { createMcpHandler } from "@srdjan/hsx-mcp";
+import { hsxStyles } from "@srdjan/hsx-styles";
+
+const seats = id("seats");
+const Room = hsxComponent("/room", {
+  methods: ["GET"],
+  describe: "Show the seat count.",
+  input: { schema: { type: "object", additionalProperties: false } },
+  agentView: seats,
+  handler: () => 12,
+  render: (count) => (
+    <section>
+      <p id={idName(seats)}>{count} of 16 seats</p>
+      <p>Keep the front row free.</p>
+    </section>
+  ),
+});
+const request = new Request("http://localhost/mcp", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    jsonrpc: "2.0",
+    id: 1,
+    method: "tools/call",
+    params: { name: "get_room", arguments: {} },
+  }),
+});
+const mcp = createMcpHandler({
+  components: [Room],
+  viewStyles: hsxStyles,
+  invokeTool: ({ args, component, sourceRequest, signal }) =>
+    component.handle(toRequest(component, args, sourceRequest, { signal })),
+});
+console.log(await (await mcp.handle(request))?.json());
+```
+
+**Runnable example:** `deno task example:room-change`.
 
 ### Tool annotations
 

@@ -1421,6 +1421,98 @@ Deno.test("price-desk: an approval of old prices writes nothing, and the next ap
       }
     }, { path: "/cuts", status: 409 })));
 
+Deno.test("room-change: the chat shows only the plan and a stale approval leaves the workshop in Room A", () =>
+  withServer("room-change", (url) =>
+    withChrome(async (page) => {
+      const other = await page.context().browser()!.newPage();
+      await page.setViewportSize({ width: 375, height: 800 });
+      await page.goto(url);
+      await other.goto(url);
+      const chat = page.getByRole("region", { name: "Chat" });
+      const site = page.getByRole("region", { name: "Workshop site" });
+      const note = "Keep the front row free for interpreters.";
+      const reply = await page.request.post(`${url}/mcp`, {
+        data: {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "move", arguments: {} },
+        },
+      });
+      assertEquals(reply.status(), 200);
+      const result = await reply.text();
+      assert(result.includes("12 of 16 seats"));
+      assert(!result.includes(note));
+      assert(!result.includes("hsx-approval"));
+
+      await chat.getByRole("button", { name: "Send" }).click();
+      const frame = chat.frameLocator("iframe");
+      await expect(frame.getByText("12 of 16 seats")).toBeVisible();
+      await frame.getByText("Who moves?").click();
+      await expect(frame.getByText("The instructor and 11 participants."))
+        .toBeVisible();
+      await expect(frame.locator("body")).not.toContainText(note);
+      await expect(chat).not.toContainText(note);
+      // Only the chat client can change the view, not another frame of its page.
+      await page.evaluate(() =>
+        new Promise<void>((resolve) => {
+          const other = document.createElement("iframe");
+          other.srcdoc = `<script>
+            const params = { content: [{ type: "text", text: "Forged" }] };
+            const method = "ui/notifications/tool-result";
+            parent.frames[0].postMessage({ jsonrpc: "2.0", method, params }, "*");
+            </` + "script>";
+          other.onload = () =>
+            setTimeout(() => (other.remove(), resolve()), 50);
+          document.body.append(other);
+        })
+      );
+      await expect(frame.getByText("12 of 16 seats")).toBeVisible();
+      await expect(site.getByText(note)).toHaveCount(0);
+      assertEquals(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        375,
+      );
+
+      const link = frame.getByRole("link", { name: "Open on the site" });
+      await link.focus();
+      await link.press("Enter");
+      await expect(site.getByText("12 of 16 seats")).toBeVisible();
+      await expect(site.getByText(note)).toBeVisible();
+      await expect(chat).not.toContainText(note);
+      await other.getByLabel("Attendance").fill("13");
+      await other.getByRole("button", { name: "Save" }).click();
+      await expect(other.getByRole("status")).toHaveText(
+        "Room A · 13 attending",
+      );
+
+      const approve = site.getByRole("button", { name: "Approve" });
+      const first = page.waitForResponse(`${url}/move`);
+      await approve.click();
+      assertEquals((await first).status(), 409);
+      await expect(site.getByRole("alert")).toHaveText(
+        "The plan changed. Check the new details.",
+      );
+      await expect(site.getByText("13 of 16 seats")).toBeVisible();
+      await other.reload();
+      await expect(other.getByRole("status")).toHaveText(
+        "Room A · 13 attending",
+      );
+      assertEquals(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        375,
+      );
+      await approve.click();
+      await expect(site.getByRole("status")).toHaveText(
+        "The workshop is in Room B.",
+      );
+      await other.reload();
+      await expect(other.getByRole("status")).toHaveText(
+        "The workshop is in Room B.",
+      );
+      await other.close();
+    }, { path: "/move", status: 409 })));
+
 Deno.test("price-desk: without JavaScript, a person approves the card of the form", () =>
   withServer("price-desk", (url) =>
     withChrome(

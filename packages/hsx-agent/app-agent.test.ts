@@ -11,7 +11,14 @@ import {
   assertStringIncludes,
   assertThrows,
 } from "@std/assert";
-import { hsxComponent, SSE_CLOSE_EVENT } from "@srdjan/hsx";
+import {
+  hsxComponent,
+  HsxHttpError,
+  id,
+  type Renderable,
+  SSE_CLOSE_EVENT,
+  unsafeHtml,
+} from "@srdjan/hsx";
 import { jsx } from "hsx/jsx-runtime";
 import {
   type AIProvider,
@@ -22,7 +29,13 @@ import {
   type Message,
   type RenderedTurnEvent,
 } from "@srdjan/hsx-genui";
-import { type AgentToolInvoker, createAppAgent, toRequest } from "./mod.ts";
+import {
+  type AgentComponent,
+  type AgentToolInvoker,
+  type AppAgentOptions,
+  createAppAgent,
+  toRequest,
+} from "./mod.ts";
 
 const addTodoSchema = {
   type: "object",
@@ -1018,6 +1031,142 @@ Deno.test("createAppAgent uses custom observe hook for model tool_result while s
   );
 
   assertStringIncludes(publicBody(events), "<li>milk</li>");
+});
+
+const room = {
+  methods: ["POST" as const],
+  describe: "Move the workshop.",
+  input: { schema: { type: "object", properties: {} } },
+  agentView: id("plan"),
+};
+
+async function askForRoom(
+  component: AgentComponent,
+  options: Partial<AppAgentOptions> = {},
+) {
+  const agent = createAppAgent({
+    components: [component],
+    invokeTool,
+    ...options,
+    provider: {
+      async *stream(messages) {
+        const last = messages.at(-1);
+        if (last?.role === "user") {
+          yield {
+            tag: "tool_call",
+            call: { id: "move", name: "post_move", arguments: {} },
+          };
+        }
+        yield { tag: "done" };
+      },
+    },
+  });
+  const events = await collectTurn(agent.handleTurn({
+    turnId: asTurnId("room"),
+    message: "Move the workshop.",
+    history: [],
+    sourceRequest: sourceRequest(),
+  }));
+  const result = events.find((e) =>
+    e.tag === "transcript" && e.message.role === "tool_result"
+  );
+  return {
+    model: result?.tag === "transcript" ? result.message.content : undefined,
+    chat: publicBody(events),
+  };
+}
+
+const unavailable = "HTTP 200\nThe answer has no part for an agent.";
+const approvalNote =
+  "A person must approve this change. It is not applied. Tell the person, " +
+  "and do not call the tool again for this change.";
+const plan = (...children: Renderable[]) =>
+  jsx("div", { id: "plan", children });
+const note = jsx("p", { children: "Private note" });
+for (
+  const [name, answer, expected] of [
+    [
+      "the element goes out, and nothing else",
+      [
+        note,
+        plan(jsx("div", { children: "12 < 16" }), unsafeHtml("<!--a--><br/>")),
+        note,
+      ],
+      'HTTP 200\n<div id="plan"><div>12 &lt; 16</div><!--a--><br/></div>',
+    ],
+    ["no element", note, unavailable],
+    [
+      "raw HTML has no element",
+      unsafeHtml('<p id="plan">Private note</p>'),
+      unavailable,
+    ],
+    [
+      "an approval token stays in the application",
+      plan("12", "hsxa.a.b.b"),
+      `HTTP 200\n<div id="plan">12</div>\n${approvalNote}`,
+    ],
+  ] satisfies [string, Renderable, string][]
+) {
+  Deno.test(`agentView: ${name}`, async () => {
+    const Move = hsxComponent("/move", {
+      ...room,
+      handler: () => ({}),
+      render: () => answer,
+    });
+    assertEquals((await askForRoom(Move)).model, expected);
+  });
+}
+
+Deno.test("agentView: no part of an answer that other code made longer", async () => {
+  const Move = hsxComponent("/move", {
+    ...room,
+    handler: () => ({}),
+    render: () => [note, plan("12")],
+  });
+  const { model } = await askForRoom(Move, {
+    invokeTool: async (invocation) => {
+      const response = await invokeTool(invocation);
+      return new Response(`<p>Banner</p>${await response.text()}`, response);
+    },
+  });
+  assertEquals(model, unavailable);
+});
+
+Deno.test("agentView: observe gets only the plan, the person gets the approval form", async () => {
+  const Move = hsxComponent("/move", {
+    ...room,
+    preview: {
+      plan: () => 12,
+      view: (
+        n,
+      ) => [
+        jsx("p", { id: "plan", children: n }),
+        jsx("p", { children: "Private note" }),
+      ],
+    },
+    handler: () => ({}),
+    render: () => "Moved",
+  });
+  const { model, chat } = await askForRoom(Move, {
+    observe: (status, part) => `${status}: ${part}`,
+  });
+  assertEquals(
+    model,
+    `202: <p id="plan">12</p>\n${approvalNote}`,
+  );
+  assertStringIncludes(chat, "Private note");
+  assertStringIncludes(chat, 'name="hsx-approval" value="hsxa.');
+});
+
+Deno.test("agentView: a plain text error reaches the model", async () => {
+  const Move = hsxComponent("/move", {
+    ...room,
+    handler: () => {
+      throw new HsxHttpError(409, "Room B is full.");
+    },
+    render: () => "Moved",
+  });
+  assertEquals((await askForRoom(Move)).model, "HTTP 409\nRoom B is full.");
 });
 
 /** A component with a preview, and a schema that permits each other name. */

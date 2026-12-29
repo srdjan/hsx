@@ -13,6 +13,7 @@ import {
   isVNode,
 } from "./jsx-runtime.ts";
 import {
+  type KeepElement,
   normalizeAnchorProps,
   normalizeButtonProps,
   normalizeFormProps,
@@ -459,7 +460,8 @@ function renderElement(
     return `<body${attrs}>${inner}${scriptTags(ctx).join("")}</body>`;
   }
 
-  return `${parts.open}${attrs}>${inner}${parts.close}`;
+  const html = `${parts.open}${attrs}>${inner}${parts.close}`;
+  return ctx.keep === undefined ? html : ctx.keep(props, html);
 }
 
 function renderPage(page: PageRenderable, ctx: RenderContext): string {
@@ -643,14 +645,18 @@ export function renderHtml(
   node: Renderable,
   options: RenderHtmlOptions = {},
 ): string {
-  return renderDocument(node, options, undefined);
+  return renderDocument(node, options, undefined, undefined);
 }
 
-/** `renderHtml()`, where a component can also arrive later. */
+/**
+ * `renderHtml()`, where a component can also arrive later, and where the caller
+ * can read the HTML of each element.
+ */
 export function renderDocument(
   node: Renderable,
   options: RenderHtmlOptions,
   late: RenderLate | undefined,
+  keep: KeepElement | undefined,
 ): string {
   const ctx: RenderContext = {
     depth: 0,
@@ -665,6 +671,7 @@ export function renderDocument(
     onElement: options.onElement,
     onText: options.onText,
     late: late,
+    keep: keep,
   };
   const html = renderNode(node, ctx);
   return options.doctype && !html.startsWith("<!DOCTYPE html>")
@@ -708,7 +715,14 @@ export function render(
   node: Renderable,
   options: RenderHtmlOptions & { status?: number; headers?: HeadersInit } = {},
 ): Response {
-  const html = renderHtml(node, options);
+  return htmlResponse(renderHtml(node, options), options);
+}
+
+/** An HTTP response with this HTML. */
+export function htmlResponse(
+  html: string,
+  options: { readonly status?: number; readonly headers?: HeadersInit },
+): Response {
   const headers = new Headers(options.headers);
   if (!headers.has("content-type")) {
     headers.set("content-type", "text/html; charset=utf-8");
