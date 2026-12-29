@@ -19,6 +19,7 @@ import {
 } from "./hsx-component.ts";
 import { route } from "./hsx-types.ts";
 import { jsx } from "./jsx-runtime.ts";
+import { render } from "./render.ts";
 
 // =============================================================================
 // URL Parameter Validation Tests
@@ -890,6 +891,26 @@ Deno.test("serveComponents() selects by path and method", async () => {
   assertEquals(await text("GET", "/todos"), "<p>list</p>");
   assertEquals(await text("POST", "/todos"), "<p>added</p>");
   assertEquals(await text("GET", "/todos/7"), "<p>todo 7</p>");
+});
+
+Deno.test("a route beside the components can answer at once, also with an error page", async () => {
+  const gone = {
+    methods: ["GET"],
+    match: (path: string) => path === "/old" ? {} : null,
+    handle: () =>
+      new Response("Gone", {
+        status: 410,
+        headers: { "content-type": "text/plain" },
+      }),
+  } as const;
+  const page = await serveComponents(
+    [...todoComponents, gone],
+    new Request("http://localhost/old", {
+      headers: { "Sec-Fetch-Mode": "navigate" },
+    }),
+    { errorPage: ({ message }) => render(jsx("h1", { children: message })) },
+  );
+  assertEquals([page?.status, await page?.text()], [410, "<h1>Gone</h1>"]);
 });
 
 Deno.test("serveComponents() returns null when no path matches", () => {

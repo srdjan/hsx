@@ -290,6 +290,16 @@ type StandardGlobalAttrs = EitherCase<{
     | "search"
     | "send";
   readonly exportParts?: string;
+  /** Arrow keys move the focus between the elements inside, in Chromium. */
+  readonly focusgroup?:
+    | "none"
+    | `${
+      | "toolbar"
+      | "tablist"
+      | "listbox"
+      | "menu"
+      | "menubar"
+      | "radiogroup"}${"" | ` ${string}`}`;
   readonly headingOffset?: number;
   readonly headingReset?: boolean;
   readonly inert?: boolean;
@@ -357,7 +367,7 @@ type FetchPriority = "high" | "low" | "auto";
 
 /** Attributes of a control that submits a form or operates another element. */
 type SubmitterAttrs = EitherCase<{
-  readonly formAction?: string;
+  readonly formAction?: Urlish;
   readonly formEncType?: string;
   readonly formMethod?: string;
   readonly formNoValidate?: boolean;
@@ -424,7 +434,7 @@ interface InputAttrs extends GlobalAttrs, SubmitterAttrs, TextEntryAttrs {
   readonly colorSpace?: "limited-srgb" | "display-p3";
   readonly colorspace?: "limited-srgb" | "display-p3";
   readonly height?: number | string;
-  readonly src?: string;
+  readonly src?: Urlish;
   readonly switch?: boolean;
   readonly width?: number | string;
   size?: number;
@@ -473,7 +483,7 @@ interface LabelAttrs extends GlobalAttrs {
 }
 
 interface ImgAttrs extends GlobalAttrs {
-  src?: string;
+  src?: Urlish;
   alt?: string;
   width?: number | string;
   height?: number | string;
@@ -508,7 +518,7 @@ interface AnchorAttrs extends GlobalAttrs {
 }
 
 interface FormAttrs extends GlobalAttrs {
-  action?: string;
+  action?: Urlish;
   method?: "get" | "post" | "dialog";
   encType?: string;
   enctype?: string;
@@ -544,7 +554,7 @@ interface MetaAttrs extends GlobalAttrs {
 }
 
 interface LinkAttrs extends GlobalAttrs {
-  href?: string;
+  href?: Urlish;
   rel?: string;
   type?: string;
   media?: string;
@@ -569,7 +579,7 @@ interface LinkAttrs extends GlobalAttrs {
 }
 
 interface ScriptAttrs extends GlobalAttrs {
-  src?: string;
+  src?: Urlish;
   type?: string;
   async?: boolean;
   defer?: boolean;
@@ -608,7 +618,7 @@ type EditAttrs = GlobalAttrs & {
 };
 
 interface IframeAttrs extends GlobalAttrs {
-  src?: string;
+  src?: Urlish;
   srcDoc?: string;
   srcdoc?: string;
   name?: string;
@@ -652,7 +662,7 @@ type SvgAttrs = GlobalAttrs & {
   x2?: number | string;
   y2?: number | string;
   points?: string;
-  href?: string;
+  href?: Urlish;
   "text-anchor"?: "start" | "middle" | "end";
   "dominant-baseline"?: string;
   "marker-end"?: string;
@@ -725,7 +735,7 @@ export namespace JSX {
       readonly shape?: "circle" | "default" | "poly" | "rect";
     };
     video: GlobalAttrs & {
-      src?: string;
+      src?: Urlish;
       readonly crossOrigin?: "anonymous" | "use-credentials";
       readonly crossorigin?: "anonymous" | "use-credentials";
       readonly loading?: "lazy" | "eager";
@@ -735,13 +745,13 @@ export namespace JSX {
       controls?: boolean;
       loop?: boolean;
       muted?: boolean;
-      poster?: string;
+      poster?: Urlish;
       preload?: "none" | "metadata" | "auto";
       playsInline?: boolean;
       playsinline?: boolean;
     };
     audio: GlobalAttrs & {
-      src?: string;
+      src?: Urlish;
       readonly crossOrigin?: "anonymous" | "use-credentials";
       readonly crossorigin?: "anonymous" | "use-credentials";
       readonly loading?: "lazy" | "eager";
@@ -752,7 +762,7 @@ export namespace JSX {
       preload?: "none" | "metadata" | "auto";
     };
     source: GlobalAttrs & {
-      src?: string;
+      src?: Urlish;
       readonly width?: number | string;
       readonly height?: number | string;
       type?: string;
@@ -762,7 +772,7 @@ export namespace JSX {
       media?: string;
     };
     track: GlobalAttrs & {
-      src?: string;
+      src?: Urlish;
       kind?: string;
       srclang?: string;
       label?: string;
@@ -774,7 +784,7 @@ export namespace JSX {
     html: GlobalAttrs;
     head: GlobalAttrs;
     title: GlobalAttrs;
-    base: GlobalAttrs & { readonly href?: string; readonly target?: string };
+    base: GlobalAttrs & { readonly href?: Urlish; readonly target?: string };
     link: LinkAttrs;
     meta: MetaAttrs;
     style: StyleAttrs;
@@ -875,7 +885,7 @@ export namespace JSX {
 
     // Embedded content
     object: GlobalAttrs & {
-      data?: string;
+      data?: Urlish;
       type?: string;
       name?: string;
       width?: number | string;
@@ -883,7 +893,7 @@ export namespace JSX {
       form?: string;
     };
     embed: GlobalAttrs & {
-      src?: string;
+      src?: Urlish;
       type?: string;
       width?: number | string;
       height?: number | string;

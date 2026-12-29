@@ -232,7 +232,7 @@ export const HSX_ATTRIBUTES: ReadonlySet<string> = new Set<string>([
   ...ALIASES.keys(),
 ]);
 
-function isBoundRoute(x: unknown): x is BoundRoute {
+export function isBoundRoute(x: unknown): x is BoundRoute {
   return (
     typeof x === "object" &&
     x !== null &&

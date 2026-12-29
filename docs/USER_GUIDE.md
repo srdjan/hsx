@@ -205,9 +205,11 @@ names and the values, so `tagret={ids.list}` is an error. For progressive
 enhancement without JavaScript, `<form post={url}>` / `<form get={url}>` fill in
 `action` and `method`, and `<a get={url}>` fills in `href` whenever `href` is
 omitted (an explicit `href` is always preserved). A submit button with `get` or
-`post` inside a form fills in `formaction` and `formmethod`. HTML has no `PUT`,
-`PATCH`, `DELETE`, or `QUERY` form, so without JavaScript these controls send
-nothing. To give them a native request, set `action` or `formaction` yourself.
+`post` inside a form fills in `formaction` and `formmethod`. Such a button does
+not use the `target`, `swap`, and `statusSwap` of its form. Repeat them on the
+button. HTML has no `PUT`, `PATCH`, `DELETE`, or `QUERY` form, so without
+JavaScript these controls send nothing. To give them a native request, set
+`action` or `formaction` yourself.
 
 ### Attribute types
 
@@ -329,7 +331,9 @@ instead, put `autoFocus` on this element, for example
 - `revealed` - When element enters viewport
 - `every Ns` - Polling interval (e.g., `every 5s`)
 
-A trigger also accepts HTMX modifiers, such as `keyup changed delay:300ms`.
+A trigger also accepts HTMX modifiers, such as `keyup changed delay:300ms`. HTMX
+runs a filter in brackets, such as `keyup[key=='Enter']`, with `new Function`. A
+Content Security Policy without `'unsafe-eval'` stops it.
 
 ### Manual `hx-*` attributes
 
@@ -610,7 +614,8 @@ console.log(response.status, response.headers.get("Location"));
 
 HTMX gets `render`. A `GET`, a request without a `Referer` header from the same
 host, and a `status` of 400 or more also get `render`, so the person sees the
-error.
+error, but without the layout of the page. For a complete page with the error,
+use a `native` function that returns `Page.render(props, { status: 422 })`.
 
 The header `Sec-Fetch-Mode` identifies a navigation. A browser omits it on plain
 HTTP outside localhost. Then the request must accept `text/html` and have no
@@ -1862,7 +1867,9 @@ Data that is ready in 20 ms goes into the page with no fallback. A visitor can
 use the page and each part before the other parts arrive.
 
 **Regions.** `place()` also works in a streamed page. The first state then
-arrives with the page. With `Page.render()`, the browser requests it.
+arrives with the page. With `Page.render()`, the browser requests it, and a
+person without JavaScript sees only the fallback. To show the first state in
+each case, give it as the fallback.
 
 **Status and headers.** They are final when the page starts. Check the access,
 and set the cookies, before you call `Page.stream()`.
@@ -1946,6 +1953,11 @@ element that can move, such as a card in a list: the morph then moves the node.
 A field with the focus keeps the text that the person typed. A field without the
 focus keeps its text while each frame has the same `value` for it. A new `value`
 replaces the text. To keep a field in each case, give it `morphSkip`.
+
+A hidden field without the focus also gets the new value. A `version` in a
+hidden field thus becomes the version of the other person, and the old text goes
+out without a conflict. Give such a form `morphSkip`, or keep the version on the
+server, as `examples/board` does.
 
 When a frame adds an element with `autoFocus` and no element has the focus, the
 new element gets it.

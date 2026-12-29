@@ -893,7 +893,7 @@ export function hsxComponent<
 export type ServableComponent = {
   readonly methods: readonly HttpMethod[];
   match(pathname: string): unknown;
-  handle(req: Request): Promise<Response>;
+  handle(req: Request): Response | Promise<Response>;
 };
 
 /** Shows an error in the layout of the application. */
@@ -977,8 +977,9 @@ export function serveComponents(
   // A component that handles GET also answers HEAD.
   const method = req.method === "HEAD" ? "GET" : req.method;
   const component = matching.find((c) => c.methods.some((m) => m === method));
-  const answer = component?.handle(req) ?? Promise.resolve(
-    methodNotAllowed([...new Set(matching.flatMap((c) => c.methods))]),
+  const answer = Promise.resolve(
+    component?.handle(req) ??
+      methodNotAllowed([...new Set(matching.flatMap((c) => c.methods))]),
   );
   return errorPage
     ? answer.then((response) => withErrorPage(req, response, errorPage))

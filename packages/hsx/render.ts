@@ -13,6 +13,7 @@ import {
   isVNode,
 } from "./jsx-runtime.ts";
 import {
+  isBoundRoute,
   type KeepElement,
   normalizeAnchorProps,
   normalizeButtonProps,
@@ -218,7 +219,8 @@ const ID_REFERENCES: readonly string[] = [
 function propsToAttrs(props: Props): string {
   let result = "";
   for (const key of Object.keys(props)) {
-    const value = props[key];
+    const prop = props[key];
+    const value = isBoundRoute(prop) ? prop.path : prop;
     if (
       key === "children" ||
       value === undefined ||

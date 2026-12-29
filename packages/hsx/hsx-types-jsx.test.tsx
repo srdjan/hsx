@@ -32,6 +32,10 @@ void assertJsxRouteTypes;
 function assertClosedAttributeTypes(): void {
   const list = id("list");
 
+  void <div focusgroup="toolbar inline">Tools</div>;
+  // @ts-expect-error a focus group starts with its kind
+  void <div focusgroup="inline">Tools</div>;
+
   // Each HTML element accepts the HSX attributes.
   void <dialog swapOob>Saved</dialog>;
   void <label get="/hint" trigger="revealed" target={list}>Name</label>;
@@ -167,4 +171,19 @@ Deno.test("parameterized hsxPage.Component renders in JSX with typed props", () 
   assertEquals(html.startsWith("<!DOCTYPE html><html>"), true);
   assertStringIncludes(html, "<title>Admin</title>");
   assertStringIncludes(html, "<main>Ready</main>");
+});
+
+Deno.test("a bound route is the address of each element", () => {
+  const item = route("/items/:id").bind({ id: 7 });
+  const html = renderHtml(
+    <>
+      <link rel="next" href={item} />
+      <form method="post" action={item}>
+        <button type="submit" formAction={item}>Save</button>
+      </form>
+      <img src={item} alt="" />
+      <iframe src={item} title="Item"></iframe>
+    </>,
+  );
+  assertEquals(html.match(/"\/items\/7"/g)?.length, 5);
 });
