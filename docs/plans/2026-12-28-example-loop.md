@@ -281,7 +281,7 @@ Hono with HTMX, and in Datastar, and measured all three.
 
 | Unit          | Model | Hard problem                                                 | HSX feature                      |
 | ------------- | ----- | ------------------------------------------------------------ | -------------------------------- |
-| `rental-shop` | Fable | After a sign-out or a save, HTMX stays on the wrong page     | In work: `leave` of a component  |
+| `rental-shop` | Fable | After a sign-out or a save, HTMX stays on the wrong page     | Done: `leave` of a component     |
 | Asset files   | Astra | Each page asks the server again for three unchanged files    | Addresses with a content version |
 | Defects       | Lead  | An "All" filter fails, and an error changes only the address | None                             |
 
@@ -318,6 +318,22 @@ after the first one:
 | ------------------------ | -----: | -----: |
 | First paint              | 236 ms | 124 ms |
 | Requests for these files |      3 |      0 |
+
+### Another page after a change
+
+The gap: with HTMX, a sign-out or a save could not open another page. The
+application had to know the header `HX-Redirect` and answer a browser form in a
+different way. A `check` also could not compare two fields.
+
+`leave` of `hsxComponent` returns a route. HTMX gets a 204 with `HX-Redirect`, a
+browser form gets a 303, and an agent gets the normal result. `HsxHttpError` has
+the same option, so one guard can send a signed-out visitor to the sign-in page.
+`headers` can use the result of the handler, for example for a session cookie.
+The second argument of a `check` has the other valid values.
+
+`rental-shop` shows this with a sign-in and a rental between two dates. Open
+limits: the cookie was tested in Chrome only. A `Secure` cookie does not work on
+plain HTTP outside `localhost`.
 
 ### Two defects
 
