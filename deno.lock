@@ -189,15 +189,15 @@
       },
       "packages/hsx-genui": {
         "dependencies": [
-          "jsr:@srdjan/hsx-widgets@0.7",
-          "jsr:@srdjan/hsx@5"
+          "jsr:@srdjan/hsx-widgets@~0.7.1",
+          "jsr:@srdjan/hsx@^5.0.1"
         ]
       },
       "packages/hsx-lens": {
         "dependencies": [
           "jsr:@b-fuze/deno-dom@0.1.49",
           "jsr:@srdjan/hsx-styles@^2.2.0",
-          "jsr:@srdjan/hsx@5"
+          "jsr:@srdjan/hsx@^5.0.1"
         ]
       },
       "packages/hsx-mcp": {
@@ -208,7 +208,7 @@
       },
       "packages/hsx-widgets": {
         "dependencies": [
-          "jsr:@srdjan/hsx@5"
+          "jsr:@srdjan/hsx@^5.0.1"
         ]
       }
     }
