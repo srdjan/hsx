@@ -23,7 +23,11 @@ import {
   share,
   watch,
 } from "@srdjan/hsx/regions";
-import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
+import {
+  HSX_STYLES_HREF,
+  HSX_STYLES_PATH,
+  hsxStyles,
+} from "@srdjan/hsx-styles";
 
 const fields = ["headline", "summary", "byline"] as const;
 const labels = { headline: "Headline", summary: "Summary", byline: "Byline" };
@@ -319,7 +323,7 @@ const Page = hsxPage((state: Editor) => (
       <meta charSet="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
       <title>Copy desk</title>
-      <link rel="stylesheet" href={HSX_STYLES_PATH} />
+      <link rel="stylesheet" href={HSX_STYLES_HREF} />
       <style>{STYLES}</style>
     </head>
     <body>

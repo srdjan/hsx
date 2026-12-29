@@ -22,7 +22,11 @@ import {
 } from "@srdjan/hsx";
 import { serveAssets } from "@srdjan/hsx/assets";
 import { fail, ok, type Result } from "@srdjan/hsx/regions";
-import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
+import {
+  HSX_STYLES_HREF,
+  HSX_STYLES_PATH,
+  hsxStyles,
+} from "@srdjan/hsx-styles";
 
 const PAYEES = ["Ana", "Ben", "Cy"] as const;
 const FAULTS = ["none", "lost", "down"] as const;
@@ -238,7 +242,7 @@ const Page = hsxPage(({ answer }: { readonly answer?: Answer }) => (
       <meta charSet="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
       <title>Payout desk</title>
-      <link rel="stylesheet" href={HSX_STYLES_PATH} />
+      <link rel="stylesheet" href={HSX_STYLES_HREF} />
       <style>{STYLES}</style>
     </head>
     <body>

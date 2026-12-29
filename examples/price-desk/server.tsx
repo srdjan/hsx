@@ -39,7 +39,11 @@ import {
   createInMemoryConversationRepository,
   GenUIConversationField,
 } from "@srdjan/hsx-genui";
-import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
+import {
+  HSX_STYLES_HREF,
+  HSX_STYLES_PATH,
+  hsxStyles,
+} from "@srdjan/hsx-styles";
 
 // The data. A price is a whole number of cents.
 
@@ -350,7 +354,7 @@ const Page = hsxPage(
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>Price desk</title>
-        <link rel="stylesheet" href={HSX_STYLES_PATH} />
+        <link rel="stylesheet" href={HSX_STYLES_HREF} />
         <style>{STYLES}</style>
       </head>
       <body>

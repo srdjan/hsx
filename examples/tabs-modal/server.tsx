@@ -1,7 +1,11 @@
 // @light-fp adapter -- example app
 import { hsxComponent, hsxPage, serveComponents } from "@srdjan/hsx";
 import { createAssetHandler } from "@srdjan/hsx/assets";
-import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
+import {
+  HSX_STYLES_HREF,
+  HSX_STYLES_PATH,
+  hsxStyles,
+} from "@srdjan/hsx-styles";
 import { ids } from "./ids.ts";
 
 type Tab = "overview" | "details" | "settings";
@@ -223,7 +227,7 @@ const Page = hsxPage(() => (
       <meta charSet="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
       <title>Tabs & Modal - HSX Example</title>
-      <link rel="stylesheet" href={HSX_STYLES_PATH} />
+      <link rel="stylesheet" href={HSX_STYLES_HREF} />
       <style>{TABS_MODAL_STYLES}</style>
     </head>
     <body>

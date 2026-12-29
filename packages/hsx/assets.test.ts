@@ -4,7 +4,7 @@ import {
   assertRejects,
   assertStringIncludes,
 } from "@std/assert";
-import { createAssetHandler, serveAssets } from "./assets.ts";
+import { assetHref, createAssetHandler, serveAssets } from "./assets.ts";
 
 const get = (path: string, init?: RequestInit) =>
   new Request(`http://localhost${path}`, init);
@@ -29,6 +29,51 @@ Deno.test("serveAssets() serves an extra stylesheet", async () => {
 
   assertEquals(res?.headers.get("content-type"), "text/css; charset=utf-8");
   assertEquals(await res?.text(), "body { margin: 0 }");
+});
+
+Deno.test("createAssetHandler() makes the current version immutable", async () => {
+  const handle = createAssetHandler({ "/a.css": "a {}" });
+  const href = await assetHref("/a.css", "a {}");
+  assertEquals(
+    href,
+    "/a.css?v=9a4487ccbedf68e5",
+  );
+  const response = await handle(get(href));
+  assertEquals(await response?.text(), "a {}");
+  assertEquals(
+    response?.headers.get("cache-control"),
+    "public, max-age=31536000, immutable",
+  );
+  const same = await handle(get(href, {
+    headers: { "if-none-match": response?.headers.get("etag") ?? "" },
+  }));
+  assertEquals(same?.status, 304);
+  assertEquals(
+    same?.headers.get("cache-control"),
+    "public, max-age=31536000, immutable",
+  );
+});
+
+Deno.test("serveAssets() revalidates an old assetHref or one with extra parameters", async () => {
+  const href = await assetHref("/a.css", "a {}");
+  const current = await serveAssets(get(href), { "/a.css": "a {}" });
+  assertEquals(
+    current?.headers.get("cache-control"),
+    "public, max-age=31536000, immutable",
+  );
+  const extra = await serveAssets(get(href + "&x=1"), { "/a.css": "a {}" });
+  assertEquals(extra?.headers.get("cache-control"), "no-cache");
+  const tag =
+    '"9a4487ccbedf68e53bfd4feff149a0fb4e7c47af7ebcdd80db1984dc5cf5abdf"';
+  assertEquals(current?.headers.get("etag"), tag);
+  assertEquals(extra?.headers.get("etag"), tag);
+  const changed = await serveAssets(get(href), { "/a.css": "b {}" });
+  assertEquals(changed?.headers.get("cache-control"), "no-cache");
+  assertEquals(await changed?.text(), "b {}");
+  assertEquals(
+    changed?.headers.get("etag"),
+    '"cf2f3b65895957890cca9e75c01fb700125e11c94019116ea4a0e69434bd0c0c"',
+  );
 });
 
 Deno.test("serveAssets() returns null for a request that is not for an asset", () => {

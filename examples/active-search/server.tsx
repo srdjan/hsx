@@ -13,7 +13,11 @@
 import { hsxComponent, hsxPage, serveComponents } from "@srdjan/hsx";
 import { id } from "@srdjan/hsx";
 import { createAssetHandler } from "@srdjan/hsx/assets";
-import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
+import {
+  HSX_STYLES_HREF,
+  HSX_STYLES_PATH,
+  hsxStyles,
+} from "@srdjan/hsx-styles";
 
 // =============================================================================
 // Sample Data
@@ -154,7 +158,7 @@ const Page = hsxPage(() => (
       <meta charSet="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
       <title>Active Search - HSX Example</title>
-      <link rel="stylesheet" href={HSX_STYLES_PATH} />
+      <link rel="stylesheet" href={HSX_STYLES_HREF} />
       <style>{ACTIVE_SEARCH_STYLES}</style>
     </head>
     <body>

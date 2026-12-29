@@ -7,7 +7,11 @@
  */
 import { hsxPage, serveComponents } from "@srdjan/hsx";
 import { createAssetHandler } from "@srdjan/hsx/assets";
-import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
+import {
+  HSX_STYLES_HREF,
+  HSX_STYLES_PATH,
+  hsxStyles,
+} from "@srdjan/hsx-styles";
 import {
   TodoApp,
   TodoClear,
@@ -27,7 +31,7 @@ const Page = hsxPage(() => (
       <meta charSet="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
       <title>Todos - HSX Example</title>
-      <link rel="stylesheet" href={HSX_STYLES_PATH} />
+      <link rel="stylesheet" href={HSX_STYLES_HREF} />
       <style>
         {`
         [data-page-todos] {

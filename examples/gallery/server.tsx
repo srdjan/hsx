@@ -8,14 +8,19 @@
  * Run: deno task examples
  */
 import { render, route } from "@srdjan/hsx";
-import { createAssetHandler } from "@srdjan/hsx/assets";
-import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
+import { assetHref, createAssetHandler } from "@srdjan/hsx/assets";
+import {
+  HSX_STYLES_HREF,
+  HSX_STYLES_PATH,
+  hsxStyles,
+} from "@srdjan/hsx-styles";
 import { type Example, groups } from "./examples.ts";
 import lighthouse from "./lighthouse.css" with { type: "text" };
 
 const SOURCE = "https://github.com/srdjan/hsx/tree/main/examples/";
 const START = "todos";
 const LIGHTHOUSE = "/static/lighthouse.css";
+const LIGHTHOUSE_HREF = await assetHref(LIGHTHOUSE, lighthouse);
 const serveAssets = createAssetHandler({
   [HSX_STYLES_PATH]: hsxStyles,
   [LIGHTHOUSE]: lighthouse,
@@ -274,8 +279,8 @@ const Gallery = (
       <meta charSet="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
       <title>{example.title} | HSX examples</title>
-      <link rel="stylesheet" href={HSX_STYLES_PATH} />
-      <link rel="stylesheet" href={LIGHTHOUSE} />
+      <link rel="stylesheet" href={HSX_STYLES_HREF} />
+      <link rel="stylesheet" href={LIGHTHOUSE_HREF} />
       <style>{STYLES}</style>
     </head>
     <body>

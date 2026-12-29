@@ -11,6 +11,7 @@
 import { assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { emitProps, event, HsxBus, Loading, renderHtml } from "./mod.ts";
 import { jsx, type Renderable } from "./jsx-runtime.ts";
+import { BUS_HREF } from "./script-hrefs.ts";
 
 function bodyPage(child: Renderable): Renderable {
   return jsx("html", { children: jsx("body", { children: child }) });
@@ -75,7 +76,7 @@ Deno.test("auto-injects the bus script when a bus attribute is used", () => {
   const html = renderHtml(bodyPage(jsx("button", { emit: "toast" })));
   assertStringIncludes(
     html,
-    '<script src="/static/hsx-bus.js"></script></body>',
+    `<script src="${BUS_HREF}"></script></body>`,
   );
 });
 
@@ -96,7 +97,7 @@ Deno.test("forces bus injection with injectBus: true", () => {
   });
   assertStringIncludes(
     html,
-    '<script src="/static/hsx-bus.js"></script></body>',
+    `<script src="${BUS_HREF}"></script></body>`,
   );
 });
 

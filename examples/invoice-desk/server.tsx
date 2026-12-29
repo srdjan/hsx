@@ -20,7 +20,11 @@ import {
 import { serveAssets } from "@srdjan/hsx/assets";
 import { toRequest } from "@srdjan/hsx-agent/registry";
 import { createMcpHandler } from "@srdjan/hsx-mcp";
-import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
+import {
+  HSX_STYLES_HREF,
+  HSX_STYLES_PATH,
+  hsxStyles,
+} from "@srdjan/hsx-styles";
 
 const max = 20;
 const invoice = formFields({
@@ -254,7 +258,7 @@ const Page = hsxPage((draft: Draft) => (
       <meta charSet="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
       <title>Invoice desk</title>
-      <link rel="stylesheet" href={HSX_STYLES_PATH} />
+      <link rel="stylesheet" href={HSX_STYLES_HREF} />
       <style>
         {`
         [data-page-desk] { --grid-min: 18rem; --gap: var(--space-5); align-items: start; overflow-wrap: anywhere; }

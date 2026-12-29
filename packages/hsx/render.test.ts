@@ -18,6 +18,7 @@ import {
   unsafeHtml,
 } from "./mod.ts";
 import { jsx, VNODE } from "./jsx-runtime.ts";
+import { BUS_HREF, HTMX_HREF } from "./script-hrefs.ts";
 
 // =============================================================================
 // HTML Escaping Tests
@@ -578,7 +579,7 @@ Deno.test("auto-injects HTMX script when HSX attributes are used", () => {
     }),
   );
   assertEquals(
-    html.includes('<script src="/static/htmx.js"></script></body>'),
+    html.includes(`<script src="${HTMX_HREF}"></script></body>`),
     true,
   );
 });
@@ -604,7 +605,7 @@ Deno.test("forces HTMX injection with injectHtmx: true", () => {
     { injectHtmx: true },
   );
   assertEquals(
-    html.includes('<script src="/static/htmx.js"></script></body>'),
+    html.includes(`<script src="${HTMX_HREF}"></script></body>`),
     true,
   );
 });
@@ -661,7 +662,7 @@ Deno.test("sseConnect injects the bus runtime, not the HTMX script", () => {
   assertEquals(
     html,
     '<body><div data-hsx-sse-connect="/events"></div>' +
-      '<script src="/static/hsx-bus.js"></script></body>',
+      `<script src="${BUS_HREF}"></script></body>`,
   );
 });
 
@@ -810,7 +811,7 @@ Deno.test("indicator alone triggers HTMX script injection", () => {
     }),
   );
   assertEquals(
-    html.includes('<script src="/static/htmx.js"></script></body>'),
+    html.includes(`<script src="${HTMX_HREF}"></script></body>`),
     true,
   );
 });

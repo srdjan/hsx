@@ -8,7 +8,11 @@
  */
 import { hsxPage, type Renderable, route } from "@srdjan/hsx";
 import { serveAssets } from "@srdjan/hsx/assets";
-import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
+import {
+  HSX_STYLES_HREF,
+  HSX_STYLES_PATH,
+  hsxStyles,
+} from "@srdjan/hsx-styles";
 
 type Recipe = { readonly name: string; readonly steps: readonly string[] };
 
@@ -43,7 +47,7 @@ const Layout = hsxPage((
       <meta charSet="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
       <title>{title}</title>
-      <link rel="stylesheet" href={HSX_STYLES_PATH} />
+      <link rel="stylesheet" href={HSX_STYLES_HREF} />
       <style>{STYLES}</style>
     </head>
     <body boostInherited>

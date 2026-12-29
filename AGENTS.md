@@ -60,8 +60,9 @@ HSX is a monorepo with seven packages:
   `unsafeHtml()`, `isUnsafeHtml()`, `renderSSE()`, object-form
   `encodeSSEFrame()`, `route()`, `id()`, `idName()`, `event()`, `emitProps()`,
   `Fragment`, `hsxComponent()`, `serveComponents()`, `hsxPage()`, `Loading`
-- `@srdjan/hsx-styles` (packages/hsx-styles/) - `hsxStyles`, `HSX_STYLES_PATH`
-  (Semantik kit, vendored from a release tag of `../semantik`, + its dark theme)
+- `@srdjan/hsx-styles` (packages/hsx-styles/) - `hsxStyles`, `HSX_STYLES_PATH`,
+  `HSX_STYLES_HREF` (Semantik kit, vendored from a release tag of
+  `../semantik`, + its dark theme)
 - `@srdjan/hsx-widgets` (packages/hsx-widgets/) - Widget protocol,
   `widgetToHsxComponent()`, `collectWidgetStyles()`, `collectLightDomStyles()`,
   `LightDomStyleable`, Declarative Shadow DOM SSR, `GenUIWidget`,
@@ -171,7 +172,11 @@ import {
   renderSSE,
   route,
 } from "@srdjan/hsx";
-import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
+import {
+  HSX_STYLES_HREF,
+  HSX_STYLES_PATH,
+  hsxStyles,
+} from "@srdjan/hsx-styles";
 import { createCatalog, type GenUIWidget } from "@srdjan/hsx-widgets";
 import {
   createGenUIHandler,
@@ -207,9 +212,11 @@ import { createMcpHandler } from "@srdjan/hsx-mcp";
   one slow part, `renderStream` (`Page.stream()` in `hsxPage`), and
   `STREAM_SCRIPT_HASH` for a Content Security Policy. A change of
   `STREAM_SCRIPT` needs a new hash
-- `@srdjan/hsx/assets` - `serveAssets`, `createAssetHandler`, the HTMX and
-  client-bus files for the browser (isolated per-handler ETag caching for fixed
-  `extra` files)
+- `@srdjan/hsx/assets` - `serveAssets`, `createAssetHandler`, and `assetHref`,
+  for the HTMX and client-bus files and for your own files. An address with the
+  current content version (`?v=`) stays in the browser for a year. A change of
+  `hsx-bus.js` needs a new version in `script-hrefs.ts`, and a change of the kit
+  needs one in `HSX_STYLES_HREF`: a test prints it
 - `@srdjan/hsx/dev` - a module for `deno run --watch --preload`, never an
   import: the open page follows each edit and shows server faults. In this
   repository, a bare name after `--preload` fails with `--watch`, so use the

@@ -24,6 +24,7 @@ import {
   type Result,
 } from "./regions.ts";
 import { renderHtml } from "./render.ts";
+import { HTMX_HREF } from "./script-hrefs.ts";
 
 type Hidden = { readonly tag: "hidden" };
 
@@ -259,7 +260,7 @@ Deno.test("a script that only a late part needs arrives one time, with that part
       documentWith(gates.map(({ load }) => defer(load, { ...views, view }))),
     ),
   );
-  const script = 'src="/static/htmx.js"';
+  const script = `src="${HTMX_HREF}"`;
   assertEquals((await reader.next()).includes(script), false);
   gates[0].open();
   assertStringIncludes(await reader.next(), script);

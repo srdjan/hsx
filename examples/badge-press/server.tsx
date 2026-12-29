@@ -13,7 +13,11 @@ import {
 } from "@srdjan/hsx";
 import { createAssetHandler } from "@srdjan/hsx/assets";
 import { fail, ok, type Result } from "@srdjan/hsx/regions";
-import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
+import {
+  HSX_STYLES_HREF,
+  HSX_STYLES_PATH,
+  hsxStyles,
+} from "@srdjan/hsx-styles";
 
 const MAX_ROWS = 300;
 const MAX_LENGTH = 24_000;
@@ -228,7 +232,7 @@ const Page = hsxPage(({ content }: { readonly content: Renderable }) => (
       <meta charSet="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
       <title>Badge Press</title>
-      <link rel="stylesheet" href={HSX_STYLES_PATH} />
+      <link rel="stylesheet" href={HSX_STYLES_HREF} />
       <style>{STYLES}</style>
     </head>
     <body>

@@ -674,10 +674,13 @@ Deno.test("live-region: an order in one window changes both windows", () =>
 Deno.test("live-region: a click before the scripts load counts, and the page becomes live", () =>
   withExample("live-region", async (page, url) => {
     const early = Promise.withResolvers<void>();
-    await page.route("**/static/htmx.js", async (route) => {
-      await early.promise;
-      await route.continue().catch(() => {});
-    });
+    await page.route(
+      (url) => url.pathname === "/static/htmx.js",
+      async (route) => {
+        await early.promise;
+        await route.continue().catch(() => {});
+      },
+    );
     await page.goto(url, { waitUntil: "commit" });
     await page.getByRole("button", { name: "Order one" }).click();
     early.resolve();
@@ -942,8 +945,7 @@ Deno.test("hsx-components: a second page load transfers no browser file", () =>
 
     assertEquals(second.length, 2);
     for (const file of second) {
-      // The headers of a 304 response are all that arrives.
-      assert(file.transferSize < 1000, JSON.stringify(file));
+      assertEquals(file.transferSize, 0, JSON.stringify(file));
     }
     // The browser runs the copy that it kept.
     await page.getByPlaceholder("What needs to be done?").fill("Water plants");

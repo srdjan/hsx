@@ -41,8 +41,8 @@ Set the JSX runtime in `deno.json`:
 }
 ```
 
-HSX injects `<script src="/static/htmx.js">` when a page needs it.
-`serveAssets()` supplies the file from the package.
+When a page needs HTMX, HSX adds a script tag with a versioned URL for
+`/static/htmx.js`. `serveAssets()` supplies the file from the package.
 
 ## Quick Start
 

@@ -2,7 +2,7 @@
  * HtmxConfig - the `<meta name="htmx-config">` tag HTMX 4 reads at startup.
  *
  * Like HsxBus, this renders ONLY a meta tag, never the script. Body injection
- * stays the single owner of `<script src="/static/htmx.js">`.
+ * adds the versioned HTMX script.
  *
  * hsxPage adds a default HtmxConfig to `<head>` when the page carries none, so
  * most pages never mention it. Mount it yourself, once in `<head>`, to change

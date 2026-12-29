@@ -26,7 +26,11 @@ import {
   type Result,
   serveRegion,
 } from "@srdjan/hsx/regions";
-import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
+import {
+  HSX_STYLES_HREF,
+  HSX_STYLES_PATH,
+  hsxStyles,
+} from "@srdjan/hsx-styles";
 
 // The data. Each visit has its own outage and session, so one visitor cannot
 // stop the wall of another one.
@@ -253,7 +257,7 @@ const Page = hsxPage(({ visit }: { readonly visit: string }) => (
       <meta charSet="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
       <title>Status wall</title>
-      <link rel="stylesheet" href={HSX_STYLES_PATH} />
+      <link rel="stylesheet" href={HSX_STYLES_HREF} />
       <style>{STYLES}</style>
     </head>
     <body>

@@ -6,7 +6,11 @@ import {
   serveComponents,
 } from "@srdjan/hsx";
 import { createAssetHandler } from "@srdjan/hsx/assets";
-import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
+import {
+  HSX_STYLES_HREF,
+  HSX_STYLES_PATH,
+  hsxStyles,
+} from "@srdjan/hsx-styles";
 import { type Check, Field, type FieldState } from "./components.tsx";
 import { ids } from "./ids.ts";
 
@@ -260,7 +264,7 @@ const Page = hsxPage<{ submission?: Submission }>(({ submission }) => (
       <meta charSet="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
       <title>Form Validation - HSX Example</title>
-      <link rel="stylesheet" href={HSX_STYLES_PATH} />
+      <link rel="stylesheet" href={HSX_STYLES_HREF} />
       <style>{FORM_VALIDATION_STYLES}</style>
     </head>
     <body>

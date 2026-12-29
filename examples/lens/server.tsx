@@ -10,7 +10,11 @@
 import { hsxComponent, hsxPage, id, serveComponents } from "@srdjan/hsx";
 import { serveAssets } from "@srdjan/hsx/assets";
 import { createHsxLens } from "@srdjan/hsx-lens";
-import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
+import {
+  HSX_STYLES_HREF,
+  HSX_STYLES_PATH,
+  hsxStyles,
+} from "@srdjan/hsx-styles";
 
 const ids = { item: id("item"), stock: id("stock") };
 
@@ -42,7 +46,7 @@ const Page = hsxPage(() => (
       <meta charSet="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
       <title>HSX Lens</title>
-      <link rel="stylesheet" href={HSX_STYLES_PATH} />
+      <link rel="stylesheet" href={HSX_STYLES_HREF} />
     </head>
     <body>
       <div class="shell">

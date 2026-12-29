@@ -93,9 +93,11 @@ Deno.serve(
 ```
 
 The files are part of the package, so they need no download and no read
-permission. `serveAssets()` returns `null` for each other request. The browser
-keeps its copy and asks on each page load if it is current, so a package upgrade
-takes effect at once.
+permission. `serveAssets()` returns `null` for each other request. HSX adds
+`?v=<hash>` to each script address. If the query matches the current file
+exactly, public caches and browsers can reuse it for one year without a request.
+For a missing version, an old version, or extra parameters, the server sends the
+current file with `no-cache` and an ETag for revalidation.
 
 Deno does not compress a response unless you set `automaticCompression`. With
 Brotli, the HTMX file then has 13 KB in place of 37 KB. A Server-Sent Events
@@ -109,17 +111,33 @@ path:
 serveAssets(req, { "/static/app.css": appCss });
 ```
 
-For extra files that stay fixed across requests, `createAssetHandler()`
-snapshots `extra` and caches each extra file's ETag per handler:
+For a fixed public file, pass the same path and text to `assetHref()` and
+`createAssetHandler()`. Use the versioned address in the page. For the
+[style kit](#styles), use `HSX_STYLES_HREF` in the link and `HSX_STYLES_PATH` as
+the server key.
 
-```ts
-import { createAssetHandler } from "@srdjan/hsx/assets";
+```tsx
+import { render } from "@srdjan/hsx";
+import { assetHref, createAssetHandler } from "@srdjan/hsx/assets";
 
-const assets = createAssetHandler({ "/static/app.css": appCss });
+const path = "/static/app.css";
+const css = "body { color: navy; }";
+const href = await assetHref(path, css);
+const assets = createAssetHandler({ [path]: css });
 
 Deno.serve(
   { automaticCompression: true },
-  (req) => assets(req) ?? Page.render(),
+  (req) =>
+    assets(req) ?? render(
+      <html lang="en">
+        <head>
+          <title>Example</title>
+          <link rel="stylesheet" href={href} />
+        </head>
+        <body>Welcome</body>
+      </html>,
+      { doctype: true },
+    ),
 );
 ```
 
@@ -1911,13 +1929,17 @@ applies the limit.
 
 ```tsx
 import { serveAssets } from "@srdjan/hsx/assets";
-import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
+import {
+  HSX_STYLES_HREF,
+  HSX_STYLES_PATH,
+  hsxStyles,
+} from "@srdjan/hsx-styles";
 
 // In the server. The path is /static/hsx.css.
 serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles });
 
 // In the page <head>
-<link rel="stylesheet" href={HSX_STYLES_PATH} />;
+<link rel="stylesheet" href={HSX_STYLES_HREF} />;
 ```
 
 The package needs no read permission, because its CSS is part of the module

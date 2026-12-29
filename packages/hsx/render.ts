@@ -23,6 +23,7 @@ import {
   type RenderLate,
 } from "./hsx-normalize.ts";
 import { isObject } from "./is-object.ts";
+import { BUS_HREF, HTMX_HREF } from "./script-hrefs.ts";
 
 const VOID_ELEMENTS = new Set([
   "area",
@@ -370,10 +371,10 @@ function renderRawText(node: unknown): string {
 export function scriptTags(ctx: RenderContext): readonly string[] {
   return [
     (ctx.injectHtmxOverride ?? ctx.usesHtmx)
-      ? `<script src="/static/htmx.js"></script>`
+      ? `<script src="${HTMX_HREF}"></script>`
       : "",
     (ctx.injectBusOverride ?? ctx.usesBus)
-      ? `<script src="/static/hsx-bus.js"></script>`
+      ? `<script src="${BUS_HREF}"></script>`
       : "",
   ];
 }
@@ -635,7 +636,7 @@ export interface RenderHtmlOptions {
  * }
  *
  * const html = renderHtml(<Page />);
- * // Returns: <html><body><h1>Hello</h1><button hx-get="/api/data">Load</button><script src="/static/htmx.js"></script></body></html>
+ * // The body ends with a script tag for the current version of HTMX.
  * ```
  */
 export function renderHtml(

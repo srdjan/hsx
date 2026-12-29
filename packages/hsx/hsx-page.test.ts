@@ -5,7 +5,14 @@
  * Run with: deno test --allow-read packages/hsx/hsx-page.test.ts
  */
 
-import { assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
+import {
+  assertEquals,
+  assertExists,
+  assertStringIncludes,
+  assertThrows,
+} from "@std/assert";
+import { assetHref, serveAssets } from "./assets.ts";
+import { BUS_HREF, HTMX_HREF } from "./script-hrefs.ts";
 import { hsxPage, TAG_POLICY } from "./hsx-page.ts";
 import { HtmxConfig } from "./htmx-config.ts";
 import { Loading } from "./loading.ts";
@@ -488,12 +495,29 @@ Deno.test("HtmxConfig omits options left at their HTMX default", () => {
   assertEquals(html.includes("transitions"), false, html);
 });
 
+for (const path of ["/static/htmx.js", "/static/hsx-bus.js"]) {
+  Deno.test(`a page loads the immutable version of ${path}`, async () => {
+    const page = hsxPage(() =>
+      validPage(jsx("button", { get: "/x", emit: "saved" }))
+    );
+    const file = await serveAssets(new Request(`http://localhost${path}`));
+    assertExists(file);
+    const href = await assetHref(path, await file.text());
+    assertStringIncludes(await page.render().text(), `<script src="${href}">`);
+    const res = await serveAssets(new Request(`http://localhost${href}`));
+    assertEquals(
+      res?.headers.get("cache-control"),
+      "public, max-age=31536000, immutable",
+    );
+  });
+}
+
 Deno.test("page options decide the scripts and the config tag on both render paths", async () => {
   const plain = jsx("p", { children: "hi" });
   const live = jsx("button", { type: "button", get: "/x", emit: "saved" });
   const tags = [
-    '<script src="/static/htmx.js">',
-    '<script src="/static/hsx-bus.js">',
+    `<script src="${HTMX_HREF}">`,
+    `<script src="${BUS_HREF}">`,
     '<meta name="htmx-config"',
   ];
   const cases = [

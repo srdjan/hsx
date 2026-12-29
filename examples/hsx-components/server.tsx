@@ -9,7 +9,11 @@
 import { hsxComponent, hsxPage, serveComponents } from "@srdjan/hsx";
 import { id } from "@srdjan/hsx";
 import { createAssetHandler } from "@srdjan/hsx/assets";
-import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
+import {
+  HSX_STYLES_HREF,
+  HSX_STYLES_PATH,
+  hsxStyles,
+} from "@srdjan/hsx-styles";
 
 // =============================================================================
 // Types & Data
@@ -114,7 +118,7 @@ const Page = hsxPage(() => (
       <meta charSet="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
       <title>HSX Components Example</title>
-      <link rel="stylesheet" href={HSX_STYLES_PATH} />
+      <link rel="stylesheet" href={HSX_STYLES_HREF} />
       <style>
         {`
         [data-page-add] input {

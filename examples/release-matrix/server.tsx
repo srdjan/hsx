@@ -25,7 +25,11 @@ import {
   serveRegion,
   watch,
 } from "@srdjan/hsx/regions";
-import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
+import {
+  HSX_STYLES_HREF,
+  HSX_STYLES_PATH,
+  hsxStyles,
+} from "@srdjan/hsx-styles";
 
 const REGIONS = ["us-east", "eu-west", "ap-south", "us-west"] as const;
 type RegionKey = typeof REGIONS[number];
@@ -334,7 +338,7 @@ const Page = hsxPage((p: MatrixProps) => (
       <meta charSet="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
       <title>Release matrix</title>
-      <link rel="stylesheet" href={HSX_STYLES_PATH} />
+      <link rel="stylesheet" href={HSX_STYLES_HREF} />
       <style>{STYLES}</style>
     </head>
     <body>

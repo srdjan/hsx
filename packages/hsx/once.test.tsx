@@ -1,6 +1,7 @@
 /** `once()`: a form that comes again has its effect one time. */
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import { formFields, hsxPage, once } from "./mod.ts";
+import { BUS_HREF } from "./script-hrefs.ts";
 
 const formOf = (...keys: readonly string[]): URLSearchParams =>
   new URLSearchParams([
@@ -123,7 +124,7 @@ Deno.test("once: a page with the field loads the client bus, and formFields igno
       `<input type="hidden" name="hsx-once" value="${field.value}">`,
     ),
   );
-  assert(html.includes('src="/static/hsx-bus.js"'), html);
+  assert(html.includes(`src="${BUS_HREF}"`), html);
 
   const fields = formFields({ amount: { required: true } });
   const parsed = fields.parse(formOf(field.value));

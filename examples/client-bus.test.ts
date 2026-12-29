@@ -34,7 +34,11 @@ import {
   serveRegion,
   watch,
 } from "@srdjan/hsx/regions";
-import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
+import {
+  HSX_STYLES_HREF,
+  HSX_STYLES_PATH,
+  hsxStyles,
+} from "@srdjan/hsx-styles";
 import { withPage } from "./test_support.ts";
 
 // =============================================================================
@@ -535,7 +539,7 @@ Deno.test("client bus: hide and show work on display:flex elements with hsx-styl
         jsx("head", {
           children: [
             jsx("title", { children: "Client bus" }),
-            jsx("link", { rel: "stylesheet", href: HSX_STYLES_PATH }),
+            jsx("link", { rel: "stylesheet", href: HSX_STYLES_HREF }),
             jsx("style", { children: "#panel { display: flex; }" }),
           ],
         }),

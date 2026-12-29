@@ -15,7 +15,11 @@ import {
 } from "@srdjan/hsx";
 import { serveAssets } from "@srdjan/hsx/assets";
 import { formRequests } from "@srdjan/hsx-lens/testing";
-import { HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
+import {
+  HSX_STYLES_HREF,
+  HSX_STYLES_PATH,
+  hsxStyles,
+} from "@srdjan/hsx-styles";
 
 const shows = ["15", "19"] as const;
 type Show = typeof shows[number];
@@ -197,7 +201,7 @@ export const boxOffice = () => {
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>Box office</title>
-        <link rel="stylesheet" href={HSX_STYLES_PATH} />
+        <link rel="stylesheet" href={HSX_STYLES_HREF} />
         <style>{styles}</style>
       </head>
       <body>

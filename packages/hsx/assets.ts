@@ -33,6 +33,13 @@ const SCRIPTS: AssetFiles = {
 
 const bundledEtags = new Map<string, Promise<string>>();
 
+/** The start of the content hash. It is short, because each page has it. */
+const versionQuery = (etag: string) => `?v=${etag.slice(1, 17)}`;
+
+/** Add the content version to an asset path without a query or fragment. */
+export const assetHref = async (path: string, text: string): Promise<string> =>
+  path + versionQuery(await entityTag(text));
+
 function cachedEntityTag(
   cache: Map<string, Promise<string>>,
   path: string,
@@ -50,16 +57,18 @@ function cachedEntityTag(
 
 async function respond(
   req: Request,
-  path: string,
+  url: URL,
   text: string,
   etagPromise: Promise<string>,
 ): Promise<Response> {
   const etag = await etagPromise;
-  // The browser keeps its copy, and asks on each page load if it is current.
-  const headers = { "cache-control": "no-cache", etag };
+  const cache = url.search === versionQuery(etag)
+    ? "public, max-age=31536000, immutable"
+    : "no-cache";
+  const headers = { "cache-control": cache, etag };
   if (holdsTag(req, etag)) return new Response(null, { status: 304, headers });
 
-  const type = path.endsWith(".css") ? "text/css" : "text/javascript";
+  const type = url.pathname.endsWith(".css") ? "text/css" : "text/javascript";
   return new Response(text, {
     headers: { ...headers, "content-type": `${type}; charset=utf-8` },
   });
@@ -79,15 +88,16 @@ export function serveAssets(
   extra: AssetFiles = {},
 ): Promise<Response> | null {
   if (req.method !== "GET" && req.method !== "HEAD") return null;
-  const path = new URL(req.url).pathname;
+  const url = new URL(req.url);
+  const path = url.pathname;
   const extraText = Object.hasOwn(extra, path) ? extra[path] : undefined;
   if (extraText !== undefined) {
-    return respond(req, path, extraText, entityTag(extraText));
+    return respond(req, url, extraText, entityTag(extraText));
   }
   const bundledText = Object.hasOwn(SCRIPTS, path) ? SCRIPTS[path] : undefined;
   return bundledText === undefined ? null : respond(
     req,
-    path,
+    url,
     bundledText,
     cachedEntityTag(bundledEtags, path, bundledText),
   );
@@ -111,14 +121,15 @@ export function createAssetHandler(
   const extraEtags = new Map<string, Promise<string>>();
   return (req: Request): Promise<Response> | null => {
     if (req.method !== "GET" && req.method !== "HEAD") return null;
-    const path = new URL(req.url).pathname;
+    const url = new URL(req.url);
+    const path = url.pathname;
     const extraText = Object.hasOwn(snapshot, path)
       ? snapshot[path]
       : undefined;
     if (extraText !== undefined) {
       return respond(
         req,
-        path,
+        url,
         extraText,
         cachedEntityTag(extraEtags, path, extraText),
       );
@@ -128,7 +139,7 @@ export function createAssetHandler(
       : undefined;
     return bundledText === undefined ? null : respond(
       req,
-      path,
+      url,
       bundledText,
       cachedEntityTag(bundledEtags, path, bundledText),
     );
