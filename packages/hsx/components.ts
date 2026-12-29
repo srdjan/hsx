@@ -47,7 +47,6 @@ export {
   type HsxComponentOptions,
   type HsxErrorReporter,
   HsxHttpError,
-  type HsxPreview,
   type HttpMethod,
   localRoute,
   pageOf,
@@ -63,6 +62,7 @@ export type {
 } from "./fields.ts";
 export type { Fail, Ok, Result } from "./result.ts";
 export { limitBody } from "./request-body.ts";
+export type { HsxPreview } from "./preview.ts";
 export { APPROVAL_FIELD, removeApprovals } from "./approval.ts";
 export { readAgentView } from "./agent-view.ts";
 export { type Once, once } from "./once.ts";

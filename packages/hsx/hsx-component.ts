@@ -12,24 +12,17 @@
  * @module hsx-component
  */
 
-import {
-  APPROVAL_FIELD,
-  approvalFor,
-  checkApproval,
-  newApprovalKey,
-} from "./approval.ts";
 import { type AgentPart, keepIn, markAgentView } from "./agent-view.ts";
-import { jsx, type Renderable } from "./jsx-runtime.ts";
+import type { Renderable } from "./jsx-runtime.ts";
+import {
+  type ApprovalForm,
+  type Gate,
+  type HsxPreview,
+  previewGate,
+} from "./preview.ts";
 import { reportFailure } from "./report-failure.ts";
 import { entityTag, holdsTag } from "./entity-tag.ts";
-import {
-  htmlResponse,
-  isNullBodyStatus,
-  renderDocument,
-  renderHtml,
-  unsafeHtml,
-} from "./render.ts";
-import { limitBody } from "./request-body.ts";
+import { htmlResponse, isNullBodyStatus, renderDocument } from "./render.ts";
 import {
   type BoundRoute,
   type EventName,
@@ -73,6 +66,13 @@ export const localRoute = (
 };
 
 const LEAVE_ERROR = "leave must be a path on this origin.";
+
+/** A route that leaves this origin is a defect of the application. */
+const pathOnOrigin = (to: BoundRoute, message: string): string => {
+  const path = localPath(to);
+  if (path === null) throw new Error(message);
+  return path;
+};
 
 /**
  * Error type for handlers that need to return an intentional HTTP response.
@@ -171,39 +171,6 @@ export type HsxErrorReporter = (
 export type EventsDescriptor = {
   readonly emits: ReadonlyArray<string>;
   readonly consumes: ReadonlyArray<string>;
-};
-
-/**
- * The parts of the `preview` option of {@link hsxComponent}.
- *
- * @typeParam Params - Path parameters extracted from the route
- * @typeParam Plan - The change that `plan` computes and `handler` applies
- */
-export type HsxPreview<Params, Plan> = {
-  /**
-   * Read the data and compute the change. Write nothing: HSX calls `plan` for
-   * each request, also for one that it does not approve.
-   */
-  readonly plan: (req: Request, params: Params) => Plan | Promise<Plan>;
-  /**
-   * Show the change, with a submit button. HSX puts this into a form. Give no
-   * control a `name`. Show the old values, so that a second approval of an
-   * applied change fails. A time or a random ID prevents each approval.
-   */
-  readonly view: (plan: Plan) => Renderable;
-  /** The note above a preview that replaces an approved one. */
-  readonly changed?: Renderable;
-  /**
-   * The page with the form, for a browser that sends the form itself. HSX sets
-   * the status and `Cache-Control: no-store`. Without `page`, that browser
-   * gets the form alone.
-   */
-  readonly page?: (form: Renderable) => Response | Promise<Response>;
-  /**
-   * An HMAC SHA-256 key with the usages `sign` and `verify`. Give all servers
-   * of one application the same key. The default is a new key for each process.
-   */
-  readonly key?: CryptoKey;
 };
 
 /**
@@ -391,7 +358,7 @@ export type HsxComponent<
 // =============================================================================
 
 /** Methods that read rather than mutate. QUERY is a read that carries a body. */
-const READ_METHODS: ReadonlySet<HttpMethod> = new Set(["GET", "QUERY"]);
+const READ_METHODS: ReadonlySet<string> = new Set(["GET", "QUERY"]);
 
 /** The method an agent invokes: the first mutation, else the first read. */
 function primaryMethod(methods: readonly HttpMethod[]): HttpMethod {
@@ -428,6 +395,9 @@ const methodNotAllowed = (methods: readonly HttpMethod[]): Response =>
     },
   });
 
+const isOnThisHost = (req: Request, page: string): boolean =>
+  URL.canParse(page) && new URL(page).host === new URL(req.url).host;
+
 /**
  * A browser states the relation in Sec-Fetch-Site, which stays correct behind a
  * TLS proxy. Older browsers and plain-HTTP hosts send only Origin. A client that
@@ -435,11 +405,10 @@ const methodNotAllowed = (methods: readonly HttpMethod[]): Response =>
  */
 const isFromOtherOrigin = (req: Request): boolean => {
   const site = req.headers.get("sec-fetch-site");
-  if (site !== null) return site !== "same-origin" && site !== "none";
   const origin = req.headers.get("origin");
-  if (origin === null) return false;
-  return !URL.canParse(origin) ||
-    new URL(origin).host !== new URL(req.url).host;
+  return site === null
+    ? origin !== null && !isOnThisHost(req, origin)
+    : site !== "same-origin" && site !== "none";
 };
 
 const isNavigation = (headers: Headers): boolean => {
@@ -454,14 +423,17 @@ const isNavigation = (headers: Headers): boolean => {
   );
 };
 
-/** Gives null for a route that leaves this origin. */
-const nativeResponse = (result: Response | BoundRoute): Response | null => {
-  if (result instanceof Response) return new Response(result.body, result);
-  const path = localPath(result);
-  return path === null
-    ? null
-    : new Response(null, { status: 303, headers: { Location: path } });
+/** The browser opens the address with GET. */
+const seeOther = (location: string, init?: HeadersInit): Response => {
+  const headers = new Headers(init);
+  headers.set("location", location);
+  return new Response(null, { status: 303, headers });
 };
+
+const nativeResponse = (result: Response | BoundRoute): Response =>
+  result instanceof Response ? new Response(result.body, result) : seeOther(
+    pathOnOrigin(result, "native must return a path on this origin."),
+  );
 
 /**
  * After this change, the browser opens a page that `prefetch` can have loaded
@@ -469,17 +441,17 @@ const nativeResponse = (result: Response | BoundRoute): Response | null => {
  */
 const opensPage = ({ method, headers }: Request, answer: Response): boolean => {
   const mode = headers.get("sec-fetch-mode");
-  return mode !== null && !READ_METHODS.has(method as HttpMethod) &&
+  return mode !== null && !READ_METHODS.has(method) &&
     (mode === "navigate" || answer.headers.has("hx-redirect"));
 };
 
-const isOnThisHost = (req: Request, page: string): boolean =>
-  URL.canParse(page) && new URL(page).host === new URL(req.url).host;
-
-/** The page that sent this form, when it is on this host. */
+/** The page of this host whose form the browser itself sent. */
 const formPage = (req: Request): string | undefined => {
   const page = req.headers.get("referer") ?? "";
-  return isOnThisHost(req, page) ? page : undefined;
+  return !READ_METHODS.has(req.method) && !req.headers.has("hx-request") &&
+      isNavigation(req.headers) && isOnThisHost(req, page)
+    ? page
+    : undefined;
 };
 
 /**
@@ -503,17 +475,12 @@ const varyForNavigation = (
   response: Response,
   extra?: HeadersInit,
 ): Response => {
-  const { headers } = response;
-  const vary = extra && new Headers(extra).get("vary");
-  if (vary) headers.append("vary", vary);
-  if (headers.get("vary")?.split(/,\s*/).includes("*")) {
-    headers.set("vary", "*");
-  } else {
-    headers.append(
-      "vary",
-      "Sec-Fetch-Mode, HX-Request, HX-Request-Type, Accept",
-    );
-  }
+  const vary = [
+    response.headers.get("vary"),
+    new Headers(extra).get("vary"),
+    "Sec-Fetch-Mode, HX-Request, HX-Request-Type, Accept",
+  ].filter(Boolean).join(", ");
+  response.headers.set("vary", vary.split(/,\s*/).includes("*") ? "*" : vary);
   return response;
 };
 
@@ -527,14 +494,11 @@ const leaveResponse = (
   path: string,
   stay: Response,
 ): Response | undefined => {
-  const { headers } = stay;
   if (req.headers.has("hx-request")) {
-    headers.set("hx-redirect", path);
+    stay.headers.set("hx-redirect", path);
     return stay;
   }
-  if (!isNavigation(req.headers)) return undefined;
-  headers.set("location", path);
-  return new Response(null, { status: 303, headers });
+  return isNavigation(req.headers) ? seeOther(path, stay.headers) : undefined;
 };
 
 const answerHttpError = (req: Request, error: HsxHttpError): Response => {
@@ -543,10 +507,6 @@ const answerHttpError = (req: Request, error: HsxHttpError): Response => {
     ? leaveResponse(req, error.leave.path, response) ?? response
     : response;
 };
-
-// =============================================================================
-// Preview
-// =============================================================================
 
 /** Render an answer, and say where its part for an agent is. */
 const renderAnswer = (
@@ -560,130 +520,33 @@ const renderAnswer = (
   return response;
 };
 
-const PREVIEW_BODY_BYTES = 65_536;
-const FORM_TYPE = "application/x-www-form-urlencoded";
-
-let processKey: Promise<CryptoKey> | undefined;
-
-type Gate<Plan> =
-  | { readonly tag: "run"; readonly req: Request; readonly plan: Plan }
-  | { readonly tag: "ask"; readonly response: Response };
-
-/** Give the approved plan, or the form that asks a person for the approval. */
-const previewGate = async <Params, Plan>(
-  preview: HsxPreview<Params, Plan>,
-  req: Request,
-  params: Params,
-  report: HsxErrorReporter,
-  part: AgentPart | undefined,
-): Promise<Gate<Plan>> => {
-  // A file cannot go into the form, so a multipart body has no preview.
-  if (
-    req.body !== null &&
-    !(req.headers.get("content-type") ?? "").toLowerCase().startsWith(FORM_TYPE)
-  ) {
-    throw new HsxHttpError(415, "Send the fields as a URL-encoded form.");
-  }
-  const sent = new URLSearchParams(
-    await limitBody(req, PREVIEW_BODY_BYTES).text(),
-  );
-  const token = sent.get(APPROVAL_FIELD);
-  sent.delete(APPROVAL_FIELD);
-  // A browser sends CRLF for a line break, and HTMX sends LF.
-  const fields = [...sent].map(([name, value]) =>
-    [name, value.replace(/\r\n?/g, "\n")] as const
-  );
-  const url = new URL(req.url);
-  const action = url.pathname + url.search;
-  const headers = new Headers(req.headers);
-  headers.set("content-type", FORM_TYPE);
-  headers.delete("content-length");
-  // The plan and the handler each read the fields, without the approval.
-  const fieldsRequest = (): Request =>
-    new Request(req.url, {
-      method: req.method,
-      headers,
-      body: sent.toString(),
-      signal: req.signal,
-    });
-
-  const plan = await preview.plan(fieldsRequest(), params);
-  const html = renderDocument(preview.view(plan), {}, undefined, keepIn(part));
-  const key = preview.key ?? await (processKey ??= newApprovalKey());
-  const subject = JSON.stringify([req.method, action, fields]);
-  const now = Date.now();
-  const approval = await checkApproval(key, subject, html, token, now);
-  if (approval === "approved") {
-    return { tag: "run", req: fieldsRequest(), plan };
-  }
-
-  const changed = approval === "changed";
-  if (
-    changed &&
-    renderHtml(preview.view(await preview.plan(fieldsRequest(), params))) !==
-      html
-  ) {
-    reportFailure(
-      report,
-      new Error(
-        `One request to ${url.pathname} gave two previews that differ. If the ` +
-          "data did not change, no approval can match: remove each time and " +
-          "random value from the preview.",
-      ),
-    );
-  }
-  const form = jsx("form", {
-    method: "post",
-    action,
-    post: action,
-    target: "this",
-    swap: "outerHTML",
-    statusSwap: { "409": "swap:outerHTML" },
-    // A person must read the new preview before the next approval.
-    ...(changed ? { tabindex: -1, autofocus: true } : {}),
-    children: [
-      ...fields.map(([name, value]) =>
-        jsx("input", { type: "hidden", name, value })
-      ),
-      jsx("input", {
-        type: "hidden",
-        name: APPROVAL_FIELD,
-        value: await approvalFor(key, subject, html, now),
-      }),
-      changed
-        ? preview.changed ??
-          jsx("p", { role: "alert", children: "The preview changed." })
-        : null,
-      unsafeHtml(html),
-    ],
-  });
-  const response = preview.page && isNavigation(req.headers)
-    ? await preview.page(form)
-    : renderAnswer(form, part);
-  const responseHeaders = new Headers(response.headers);
-  // The approval is for one person.
-  responseHeaders.set("cache-control", "no-store");
-  return {
-    tag: "ask",
-    response: new Response(response.body, {
-      status: changed ? 409 : 202,
-      headers: responseHeaders,
-    }),
-  };
-};
-
 let processId: string | undefined;
 
 /**
- * New view code can give other HTML for the same value, so a tag of an earlier
- * process never matches. A page and a fragment at one address never share a tag.
+ * Give a 304 if the browser holds the HTML for this value, or else the answer
+ * of `draw` with a tag. New view code can give other HTML for the same value, so
+ * a tag of an earlier process never matches. A page and a fragment at one
+ * address never share a tag.
  */
-const componentTag = (
-  navigation: boolean,
+const drawUnlessHeld = async (
+  req: Request,
+  page: boolean,
   value: string | number,
-): Promise<string> => {
+  headers: HeadersInit,
+  draw: () => Response,
+): Promise<Response> => {
   processId ??= crypto.randomUUID();
-  return entityTag(JSON.stringify([processId, navigation, value]));
+  const tag = await entityTag(JSON.stringify([processId, page, value]));
+  const response = holdsTag(req, tag)
+    ? new Response(null, { status: 304, headers })
+    : draw();
+  if (response.status === 200 || response.status === 304) {
+    response.headers.set("etag", `W/${tag}`);
+    if (!response.headers.has("cache-control")) {
+      response.headers.set("cache-control", "private, no-cache");
+    }
+  }
+  return response;
 };
 
 // =============================================================================
@@ -744,8 +607,8 @@ export function hsxComponent<
     input,
     agentName,
     agentView,
-    emits,
-    consumes,
+    emits = [],
+    consumes = [],
     allowedOrigins = [],
     reportError,
   } = options;
@@ -762,23 +625,77 @@ export function hsxComponent<
 
   const componentRoute = route(path);
 
+  /** Give the form that asks a person for the approval. */
+  const ask = async (
+    req: Request,
+    asked: ApprovalForm,
+    part: AgentPart | undefined,
+  ): Promise<Response> => {
+    const shown = preview?.page && isNavigation(req.headers)
+      ? await preview.page(asked.form)
+      : renderAnswer(asked.form, part);
+    const response = new Response(shown.body, {
+      status: asked.status,
+      headers: shown.headers,
+    });
+    // The approval is for one person.
+    response.headers.set("cache-control", "no-store");
+    return response;
+  };
+
+  /** Send the person to another page, or show the handler result. */
+  const show = async (
+    req: Request,
+    props: Props,
+    part: AgentPart | undefined,
+  ): Promise<Response> => {
+    const headers = typeof configuredHeaders === "function"
+      ? configuredHeaders(props)
+      : configuredHeaders;
+    const to = leave?.(props);
+    const left = to && leaveResponse(
+      req,
+      pathOnOrigin(to, LEAVE_ERROR),
+      new Response(null, { status: 204, headers }),
+    );
+    if (left) return left;
+
+    const page = native && isNavigation(req.headers) ? native : undefined;
+    const renderStatus = typeof status === "function" ? status(props) : status;
+    const draw = (): Response =>
+      page ? nativeResponse(page(props)) : renderAnswer(renderFn(props), part, {
+        status: renderStatus,
+        headers,
+      });
+    const value = req.method === "GET" && (page || renderStatus === 200)
+      ? etag?.(props)
+      : undefined;
+    const response = value === undefined ? draw() : await drawUnlessHeld(
+      req,
+      page !== undefined,
+      value,
+      page ? {} : headers,
+      draw,
+    );
+    if (native) return varyForNavigation(response, page && headers);
+
+    // A browser that sends a form stops the scripts that its page still
+    // loads. A 204 keeps this page, so the page must load again.
+    const goesBack = response.status === 204 ||
+      (nativeOption === "back" && response.status < 400);
+    const back = goesBack ? formPage(req) : undefined;
+    return back === undefined ? response : seeOther(back, headers);
+  };
+
   const respond = async (req: Request): Promise<Response> => {
     try {
-      // Enforce allowed HTTP methods
       if (!methods.includes(req.method as HttpMethod)) {
         return methodNotAllowed(methods);
       }
-
-      const url = new URL(req.url);
-      const params = componentRoute.match(url.pathname);
-
-      if (params === null) {
-        return new Response("Not Found", { status: 404 });
-      }
-
+      const params = componentRoute.match(new URL(req.url).pathname);
+      if (params === null) return new Response("Not Found", { status: 404 });
       if (
-        !READ_METHODS.has(req.method as HttpMethod) &&
-        isFromOtherOrigin(req) &&
+        !READ_METHODS.has(req.method) && isFromOtherOrigin(req) &&
         !allowedOrigins.includes(req.headers.get("origin") ?? "")
       ) {
         throw new HsxHttpError(
@@ -788,89 +705,18 @@ export function hsxComponent<
       }
 
       const part = agentView && { id: idName(agentView) };
-      const gate = preview &&
-        await previewGate(
+      // Without a preview, Plan is undefined.
+      const gate: Gate<Plan> = preview
+        ? await previewGate(
           preview,
           req,
           params,
           reportError ?? console.error,
           part,
-        );
-      if (gate?.tag === "ask") return gate.response;
-
-      // Call handler to get props. Without a preview, Plan is undefined.
-      const props = await handler(
-        gate?.req ?? req,
-        params,
-        gate?.plan as Plan,
-      );
-      const headers = typeof configuredHeaders === "function"
-        ? configuredHeaders(props)
-        : configuredHeaders;
-      const to = leave?.(props);
-      if (to) {
-        const path = localPath(to);
-        if (path === null) throw new Error(LEAVE_ERROR);
-        const stay = new Response(null, { status: 204, headers });
-        const left = leaveResponse(req, path, stay);
-        if (left) return left;
-      }
-      const navigation = native !== undefined && isNavigation(req.headers);
-      const renderStatus = typeof status === "function"
-        ? status(props)
-        : status;
-      const value = req.method === "GET" && (navigation || renderStatus === 200)
-        ? etag?.(props)
-        : undefined;
-      const tag = value === undefined
-        ? undefined
-        : await componentTag(navigation, value);
-
-      const answer = (): Response => {
-        if (tag !== undefined && holdsTag(req, tag)) {
-          return new Response(null, {
-            status: 304,
-            headers: navigation ? {} : headers,
-          });
-        }
-        if (!navigation) {
-          return renderAnswer(renderFn(props), part, {
-            status: renderStatus,
-            headers,
-          });
-        }
-        const page = nativeResponse(native(props));
-        if (!page) {
-          throw new Error("native must return a path on this origin.");
-        }
-        return page;
-      };
-      const response = answer();
-      if (
-        tag !== undefined &&
-        (response.status === 200 || response.status === 304)
-      ) {
-        response.headers.set("etag", `W/${tag}`);
-        if (!response.headers.has("cache-control")) {
-          response.headers.set("cache-control", "private, no-cache");
-        }
-      }
-      if (native) {
-        return varyForNavigation(response, navigation ? headers : undefined);
-      }
-      // A browser that sends a form stops the scripts that its page still
-      // loads. A 204 keeps this page, so the page must load again.
-      const goesBack = response.status === 204 ||
-        (nativeOption === "back" && response.status < 400);
-      const page = goesBack &&
-          !READ_METHODS.has(req.method as HttpMethod) &&
-          !req.headers.has("hx-request") && isNavigation(req.headers)
-        ? formPage(req)
-        : undefined;
-      if (page === undefined) return response;
-      const redirect = new Headers(headers);
-      redirect.set("location", page);
-      return new Response(null, { status: 303, headers: redirect });
+        )
+        : { tag: "run", req, plan: undefined as Plan };
+      if (gate.tag === "ask") return await ask(req, gate, part);
+      return await show(req, await handler(gate.req, params, gate.plan), part);
     } catch (error) {
       if (error instanceof HsxHttpError) {
         if (reportError) reportFailure(reportError, error.cause ?? error);
@@ -903,10 +749,10 @@ export function hsxComponent<
 
   // Events descriptor: pure metadata, only when emits and/or consumes are set.
   const events: EventsDescriptor | undefined =
-    (emits && emits.length > 0) || (consumes && consumes.length > 0)
+    emits.length + consumes.length > 0
       ? {
-        emits: Object.freeze((emits ?? []).map(String)),
-        consumes: Object.freeze((consumes ?? []).map(String)),
+        emits: Object.freeze(emits.map(String)),
+        consumes: Object.freeze(consumes.map(String)),
       }
       : undefined;
 
