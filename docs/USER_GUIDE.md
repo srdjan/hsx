@@ -465,8 +465,10 @@ Safari ignore the rules, and the link works as before.
 The browser keeps the page for at most 5 minutes. After a change that this
 person sends, it loads the page again. A change of another person can stay
 invisible until then, so do not use `prefetch` where each second counts. A GET
-must not change data, so never use it on a link that signs out. A boosted link
-does not use the loaded page: give it `behavior="link"`.
+must not change data, so never use it on a link that signs out. To mark a text
+as read, let the open page send a form:
+`<div post={read} trigger="load" swap="none">`. A boosted link does not use the
+loaded page: give it `behavior="link"`.
 
 ### Drag a button to send its form
 
@@ -503,7 +505,9 @@ stops a drag, and a drop on no element with `drop` sends nothing.
 
 The form goes out with the values that it had when the drag started. A live
 update can change the form during the drag: a hidden `version` field then still
-has the old value, and the handler can refuse the drop with a `409`.
+has the old value, and the handler can refuse the drop with a `409`. When the
+connection fails, nothing moves. Put `once()` in the form, and the browser sends
+the drop again.
 
 During a drag, style the page with these marks:
 
@@ -925,6 +929,10 @@ so check the access in `plan`.
 | `page`    | The response for a form that the browser sends itself, without scripts    |
 | `key`     | One HMAC SHA-256 key (`sign`, `verify`) for all servers of an application |
 
+Without `page`, a browser without scripts gets the preview without the layout.
+Give it the page:
+`page: (form) => Page.render({ title: "Check", children: form })`.
+
 An agent cannot approve. `createAppAgent` and `createMcpHandler` remove each
 approval from the text for the model, add a note that a person must approve, and
 refuse an argument with the name `hsx-approval`. In a chat from
@@ -988,9 +996,10 @@ TypeScript infers this union from `priorities`.
 On failure, `result.error.field` names the first invalid field. The `tag` is
 `missing` or `empty` for an absent or empty required field, `choice` for a value
 outside the list, `unknown` for an undeclared name, `duplicate` for a repeated
-name, or `file` for an upload. Optional text fields accept an empty string. The
-parser preserves whitespace. If your application needs trimmed text, trim it in
-the handler.
+name, or `file` for an upload. For a form that also has a file, take the file
+out first: `const file = form.get("file"); form.delete("file");`. Optional text
+fields accept an empty string. The parser preserves whitespace. If your
+application needs trimmed text, trim it in the handler.
 
 Only a component with both `describe` and `input` declares a tool. Your
 application must still authorize each call. See
@@ -2300,6 +2309,35 @@ The
 [vocabulary reference](https://github.com/srdjan/semantik/blob/v0.9.0/docs/reference.md)
 shows the markup of each part.
 
+**First visit on a slow connection:** a browser shows nothing before it has the
+stylesheet. Put the styles into the first page of a visit, and let the browser
+load the file later for the next page:
+
+```tsx
+import { HSX_STYLES_HREF, hsxStyles } from "@srdjan/hsx-styles";
+
+const isFirstPage = (req: Request): boolean =>
+  req.headers.get("sec-fetch-site") !== "same-origin";
+
+/** Use it in the <head>. */
+const Styles = ({ first }: { readonly first: boolean }) =>
+  first
+    ? (
+      <>
+        <style>{hsxStyles}</style>
+        <link rel="prefetch" as="style" href={HSX_STYLES_HREF} />
+      </>
+    )
+    : <link rel="stylesheet" href={HSX_STYLES_HREF} />;
+```
+
+For the example `newsroom` in Chrome, with a round trip of 400 ms and 400
+kbit/s, the first paint came after 712 ms in place of 1,312 ms. With 150 ms and
+1.6 Mbit/s, it came after 260 ms in place of 476 ms. The page has 11 KB more, so
+HTMX starts 50 to 240 ms later, and a person who returns from another site waits
+longer: 684 ms in place of 468 ms. Thus use it for public pages. Send
+`vary: sec-fetch-site` with such a page.
+
 **Dark mode:** the page follows the device. To set the theme, use
 `data-theme="dark"` or `data-theme="light"` on `<html>`.
 
@@ -3454,6 +3492,10 @@ markup.
   attribute, so a click does nothing. HTMX also runs a `confirm` text that
   starts with `js:`, and HSX makes it plain text. Your application owns each
   other check of an address, and the content of `srcdoc`.
+- **Back after a sign-out.** A browser can show the last page from its memory,
+  without a request. In Chrome 159, `cache-control: no-store` does not prevent
+  it. Where persons share a computer, load the page again in your own script:
+  `addEventListener("pageshow", (e) => e.persisted && location.reload())`.
 - **Route parameters.** `match()` returns strings from the URL. Validate them in
   the handler.
 - **Compression.** The size of a compressed page can expose a secret, such as a
@@ -3493,6 +3535,10 @@ first render, set `injectBus: true` on the page.
 **A part of a streamed page keeps its fallback** - Look for a policy error in
 the browser console. See [Stream a page](#stream-a-page) for the hash. If all
 parts arrive together at the end, a proxy holds the response.
+
+**Deno prints "request.signal aborts on successful responses"** - HSX stops the
+load of a region when the visitor leaves, so it reads this signal. The message
+does not show a fault.
 
 **An error response does not appear** - `hsxPage` stops HTMX from showing `4xx`
 and `5xx` responses. See [Response status](#response-status).

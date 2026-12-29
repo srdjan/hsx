@@ -1,6 +1,6 @@
 # Example loop: plan and evidence
 
-Status: in progress. Date: 2026-12-28.
+Status: complete, 10 of 10 rounds. Date: 2026-12-28.
 
 ## Goal
 
@@ -402,19 +402,230 @@ the position of the element. The time for 1,000 rows stays at 0.30 ms.
   todos copilot showed a wrong list. The guide now names `outerMorph` for this.
 - A browser form with a 204 lost its `Set-Cookie` header.
 
+## Round 8
+
+The three models did not look for new examples first. Fable did an accessibility
+audit of all examples, Astra did a load test, and Carbon measured navigation.
+Each one found defects, and each one gave one new feature.
+
+| Unit            | Model  | Hard problem                                              | HSX feature                       |
+| --------------- | ------ | --------------------------------------------------------- | --------------------------------- |
+| None            | Fable  | A screen reader is silent after a boosted link            | Done: title and focus in the page |
+| `bulk-archive`  | Astra  | A person closes the chat, and the agent continues to work | Done: stop of an agent turn       |
+| `parts-catalog` | Carbon | A native link waits for the server after the click        | Done: `prefetch` on a link        |
+| None            | Carbon | A slow answer replaces the page of a later click          | Done: the newest click wins       |
+
+### The accessibility audit
+
+Fable ran axe 276 times on the examples and pressed 134 controls with the
+keyboard. Two axe rules failed, and 16 of the 134 controls lost the focus. The
+examples now give a changed element an `id` or morph it. Two causes were in HSX:
+
+- After a boosted link, HTMX replaces `<body>`, and a screen reader does not say
+  the new title. A native page load says it.
+- `disableElt` disables the button that the person pressed, so the focus moves
+  to `<body>`. HTMX enables the button again, but does not return the focus.
+
+`/static/htmx.js` now does both, with 348 more bytes after gzip. The development
+module names a swap that loses the focus.
+
+Not measured: a test with a person who uses a screen reader. The tests read the
+accessibility tree of Chrome.
+
+### The load test
+
+Astra compared HSX with Hono on Deno 2.9.10, median of three runs. The lead did
+not repeat this test.
+
+| Measurement                       | HSX    | Hono   |
+| --------------------------------- | ------ | ------ |
+| Pages of 100 rows for each second | 29,685 | 16,887 |
+| Last of 1,000 live viewers, ms    | 19.9   | 23.1   |
+| Memory for each live viewer, kB   | 12.1   | 14.4   |
+
+The test found three defects, and all are repaired:
+
+- `once()` ran a form a second time when its store had 10,000 newer keys.
+- `work()` kept the results of old keys after their viewers left.
+- `status-wall` lost visits after 100 entries.
+
+### Stop of an agent turn
+
+The gap: after the reader left at step 2, all 8 steps ran. The chat of
+`createGenUIRoutes` now has a Stop button. No tool starts after the stop. A tool
+that already runs can complete, and the chat says so.
+
+### The newest click wins
+
+Each boosted link has its own queue in HTMX. The first answer that arrives last
+replaced the page of the later click, also after the Back button. The browser
+now drops the older page request, as it does for native links.
+
+### A page before the click
+
+`prefetch` on `<a>` loads a page when the pointer rests on the link, or with
+`"tap"` when the press starts. HSX writes one constant script with speculation
+rules. Carbon measured the time from the click to the new page: 180 ms for a
+plain link, 96 ms with `"tap"`, and 16 ms with hover.
+
+A loaded page can be old after a change. After each change that HTMX sends, the
+page drops the loaded pages. After a form of the browser, and after `leave`, the
+answer has the header `Clear-Site-Data: "prefetchCache"`. Firefox and Safari
+ignore the rules.
+
+## Round 9
+
+Fable built a week calendar as an outside developer. Astra reviewed the safety
+of applications. Carbon measured the first visit on a slow connection.
+
+| Unit           | Model | Hard problem                                                        | HSX feature                       |
+| -------------- | ----- | ------------------------------------------------------------------- | --------------------------------- |
+| `week-planner` | Fable | Another person moves the booking that you hold                      | Done: `drag` and `drop`           |
+| `message-wall` | Astra | Text of a person runs as code, or its form sends data to a stranger | Done: `pagePolicy()`              |
+| None           | Lead  | An address `javascript:` and a question `js:` ran as code           | Done: HSX makes them harmless     |
+| None           | Lead  | A route was a type error in `src`, `action`, and `poster`           | Done: a route is a normal address |
+
+### A drag that sends a form
+
+`drag` makes a submit button a handle, and `drop={{ day: "2027-03-26" }}` gives
+form values to an element. A drop sends the form of the handle, as a click does.
+Thus the version check, the status rules, and the live region work without new
+code. The same form has buttons for the keyboard and for a page without
+JavaScript.
+
+The hard case: a live update changes the form during the drag. The form goes out
+with the values of the start, so the server sees the old version and answers
+409. Fable needed 68 lines of browser script for this by hand, and the example
+now has none. The script has 1,258 bytes after gzip, and only a page with a
+handle or a target gets it.
+
+The review found two faults. A second finger moved the booking of the first one.
+And the left corner of the box selected the day, so a box over Wednesday went to
+Tuesday. Now the pointer selects the day, and the top edge selects the time.
+
+Limits: the page does not scroll by itself during a drag. Safari and Firefox are
+not tested.
+
+### A strict policy for each page
+
+`hsxPage(view, { policy: pagePolicy() })` sends a Content Security Policy that
+starts with `default-src 'none'`. It permits the files of the same origin and
+the two fixed inline scripts of HSX by hash. It needs no nonce, so a page can
+stay in a cache. 41 of 42 gallery pages load under it without a change. The
+exception is `room-change`, which plays the host of a chat with its own script.
+
+A policy stops scripts, but not HTMX attributes in the text of a person. The
+guide says to put `ignore` around such text, and `message-wall` shows both.
+
+Astra did not do the attack part of its review. The lead tested the origin
+check, the return address, asset paths, route values, form names, and error
+texts: all hold. Not checked: a shared region with data of one person.
+
+### Text that ran as code
+
+HSX wrote `href="javascript:..."` as it came, and HTMX also ran `js:` in an
+`hx-confirm` question and in a request address. An address with such a scheme
+now gets the prefix `unsafe:`, and the question is text. The time for 1,000 rows
+stays at 0.31 ms.
+
+### The first visit on a slow connection
+
+Carbon measured `newsroom` in Chrome with a round trip of 400 ms, 400 kbit/s,
+and a slow processor. The stylesheet is the largest part of the first paint.
+`defer`, `fetchpriority`, `modulepreload`, and `content-visibility` save almost
+nothing.
+
+| First page           | First paint, ms | Next page, ms | HTMX ready, ms |
+| -------------------- | --------------- | ------------- | -------------- |
+| Stylesheet as a file | 1,312           | 472           | 1,357          |
+| Styles in the page   | 712             | 460           | 1,601          |
+
+This needs six lines in an application, so the guide shows it, and HSX has no
+new code for it. It costs 11 KB in the first page.
+
+Carbon also found that a boosted link shows nothing when its connection breaks.
+Now the browser asks for the page itself, and shows its own error page when
+there is no connection.
+
+## Round 10
+
+Fable built a help desk of 1,014 lines as an outside developer. Astra compared
+HSX with Astro and SvelteKit.
+
+| Unit          | Model | Hard problem                                                        | HSX feature                         |
+| ------------- | ----- | ------------------------------------------------------------------- | ----------------------------------- |
+| None          | Fable | A window keeps private text after a sign-out in another window      | Done: a live region ends at once    |
+| `rental-shop` | Fable | A person signs in and has lost the page, the search, and the filter | Done: `pageOf()` and `localRoute()` |
+| None          | Lead  | A boosted link is silent when its connection breaks                 | Done: the browser loads the page    |
+
+### A live region after a sign-out
+
+Two defects kept private text on the screen:
+
+- A guard that threw in the route of a live region gave a 500. The browser read
+  this as an outage, kept the text, and asked again without end. Now
+  `serveComponents` turns the `HsxHttpError` into the answer.
+- After `until` ended a stream, the browser waited 3.3 seconds before it asked
+  again. Now the server tells it to ask at once: 24 ms.
+
+### Return after a sign-in
+
+By hand, Fable needed about 25 lines, and its version failed with a 500 for the
+address `/?q=10:30`. `pageOf(req)` gives the page that the person sees, also for
+a fragment, a form, or a live region. `localRoute(text)` refuses an address of
+another site. `rental-shop` needs 16 more lines for it.
+
+### HSX, Astro, and SvelteKit
+
+Astra built the same application three times: 100 parts with a search, a detail
+page, a form with two errors, a change of two values, and a live total. Five
+production runs, median, on an Apple M5 Max with 18 cores and 64 GB. HSX with
+Deno 2.9.10, Astro 7.5.4 and SvelteKit 3.7.0 with Node 24.21.0. Bytes are after
+gzip, from an HTTP replay and not from a browser. The lead did not repeat this
+test.
+
+| Measurement                | HSX    | Astro  | SvelteKit |
+| -------------------------- | ------ | ------ | --------- |
+| Lines of the application   | 89     | 108    | 103       |
+| Requests for each second   | 30,815 | 16,146 | 8,928     |
+| Memory after the load, MiB | 92     | 647    | 339       |
+| Build, ms                  | none   | 430    | 738       |
+| Requests for one save      | 1      | 2      | 2         |
+| Bytes for one save         | 245    | 416    | 239       |
+| Bytes of a detail page     | 489    | 413    | 1,756     |
+| Bytes of the first load    | 22,744 | 868    | 39,066    |
+
+HSX loses on the first load against Astro. HTMX has 13,972 bytes and the client
+bus 7,877 bytes, and Astro sent 141 bytes of script. Later pages keep both files
+for a year.
+
+Rejected: `LiveText`, a live value without HTMX and the bus. It reduces the
+first load of this application to 1,103 bytes, but it is a second way to do what
+a region does, and only a page without another HTMX attribute gains.
+
+### What the loop did not check
+
+- A person with a screen reader. The tests read the accessibility tree of
+  Chrome.
+- Safari and Firefox, for each unit.
+- The attack part of the safety review: data of one person in a shared region,
+  and an input that makes HSX slow.
+- The Back button after a sign-out shows the last page from the memory of the
+  browser. The guide gives a line that prevents it.
+
 ## Candidates
 
-- **`steps`.** A form of several steps that keeps its values without a session.
-  Fable needed 93 lines for it by hand.
+- **`keys`.** `keys="Alt+ArrowDown"` on a button. 159 bytes in the client bus,
+  which has 153 bytes free.
+- **`steps`.** A form of several steps. In round 10, it worked at the first run
+  with the present parts, so a recipe in the guide is probably enough.
 - **A dialog that opens when its content arrives.** Now it opens first, and it
   is empty after an error.
 - **Asset files with the best compression.** Brotli with the highest quality
-  saves 11 percent, and gzip 29 percent. The first design needed 51 lines.
-- **Stop of an agent turn.** After the reader left at step 2, all 8 steps ran.
-- **`prefetch`.** A page or a fragment loads on hover or tap. Speculation rules
-  work today by hand: 390 ms without them, 79 ms with them.
-- **The newest click wins.** With boosted links, a slow answer replaces the page
-  of a later click. `sync` on the body repairs it, but stops other requests too.
+  gives the first paint 92 ms earlier on the slow connection, and gzip 340 ms.
+- **A sign of progress for a slow boosted link.** A request of 20 seconds shows
+  nothing on the page.
+- **Typed attributes for WebMCP** (`toolname`, `tooldescription` on a form).
 
 Rejected: a cache of public pages, which saves 12 microseconds for each request
 and can show a private page to another person.
