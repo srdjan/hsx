@@ -36,3 +36,4 @@
 // Re-export everything from core and components
 export * from "./core.ts";
 export * from "./components.ts";
+export { SplitStats } from "./split-stats.ts";

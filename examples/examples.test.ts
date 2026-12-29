@@ -1583,6 +1583,24 @@ Deno.test("votes: a vote arrives in each window with that question", () =>
     await page.getByRole("button", { name: "Tea" }).click();
     await expect(counts(page)).toHaveText(["1", "0"]);
     await expect(counts(same)).toHaveText(["1", "0"]);
+    const checkPart = async (window: Page, label: string, count: string) => {
+      const part = window.locator(
+        '#results > dl.stats[data-variant="split"] > div',
+      )
+        .filter({ has: window.getByText(label, { exact: true }) });
+      const data = part.locator("dd > data");
+      await expect(part).toHaveCSS("--share", count);
+      await expect(data).toHaveAttribute("value", count);
+      await expect(data).toHaveText(count, { useInnerText: true });
+    };
+    await checkPart(page, "Tea", "1");
+    await checkPart(page, "Coffee", "0");
+    await checkPart(same, "Tea", "1");
+    await checkPart(same, "Coffee", "0");
+    await expect(counts(other)).toHaveText(["0", "0", "0"]);
+    await checkPart(other, "Spring", "0");
+    await checkPart(other, "Autumn", "0");
+    await checkPart(other, "Winter", "0");
 
     await other.getByRole("button", { name: "Winter" }).click();
     await expect(counts(other)).toHaveText(["0", "0", "1"]);

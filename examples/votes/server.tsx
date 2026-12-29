@@ -13,6 +13,7 @@ import {
   id,
   route,
   serveComponents,
+  SplitStats,
 } from "@srdjan/hsx";
 import { serveAssets } from "@srdjan/hsx/assets";
 import {
@@ -56,7 +57,7 @@ const questionOf = (key: string): Question => {
 
 // The region. Its argument is the key that the windows share.
 
-const TONES = ["accent", "success", "info"];
+const TONES = ["accent", "success", "info"] as const;
 const resultsRoute = route("/questions/:key/results");
 
 const results = share((
@@ -70,16 +71,13 @@ const results = share((
       minIntervalMs: 250,
     }),
     view: (rows) => (
-      <dl class="stats" data-variant="split">
-        {rows.map(([answer, count], index) => (
-          <div data-tone={TONES[index]} style={{ "--share": count }}>
-            <dt>{answer}</dt>
-            <dd>
-              <data value={String(count)}>{count}</data>
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <SplitStats
+        parts={rows.map(([label, value], index) => ({
+          label,
+          value,
+          tone: TONES[index],
+        }))}
+      />
     ),
     failed: () => <p role="alert">The results are not available.</p>,
   };
