@@ -89,7 +89,7 @@ const Page = hsxPage(() => (
                   placeholder="New todo..."
                   autocomplete="off"
                 />
-                <button type="submit" data-variant="primary">Add</button>
+                <button type="submit" variant="primary">Add</button>
               </form>
             </section>
             <CopilotPanel />
@@ -136,7 +136,7 @@ function CopilotPanel(): Renderable {
           placeholder="Ask the copilot..."
           autocomplete="off"
         />
-        <button type="submit" data-variant="primary">Send</button>
+        <button type="submit" variant="primary">Send</button>
       </form>
     </section>
   );

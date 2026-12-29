@@ -153,7 +153,7 @@ const Page = hsxPage(() => (
           </div>
 
           <template id="toast-tpl">
-            <div class="callout" data-tone="success" data-hsx-ttl="3500">
+            <div class="callout" tone="success" data-hsx-ttl="3500">
               <span data-hsx-slot="message"></span>
             </div>
           </template>

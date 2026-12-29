@@ -84,7 +84,7 @@ const Board = ({ race, finished, updates }: Standings) => {
   const rank = rows.findIndex(({ bib }) => bib === 17) + 1;
   return (
     <div class="stack" data-page-results>
-      <dl class="stats">
+      <dl stats>
         <div>
           <dt>Finishes</dt>
           <dd id="finishes">

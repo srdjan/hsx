@@ -53,7 +53,7 @@ export function TodoListView(): Renderable {
           <li class="cluster" data-done={t.done ? "true" : undefined}>
             <button
               type="button"
-              data-size="sm"
+              size="sm"
               post={ToggleTodo.bind({ id: t.id })}
               swap="none"
             >

@@ -176,7 +176,7 @@ const Home = hsxComponent("/", {
 const Body = (article: Article) => (
   <article class="stack">
     <p>{article.text}</p>
-    <div class="cluster" data-page-actions>
+    <div class="cluster">
       <FavoriteForm {...article} />
       <form
         method="post"

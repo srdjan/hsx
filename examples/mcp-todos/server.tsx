@@ -88,7 +88,7 @@ const Page = hsxPage(() => (
                 placeholder="New todo..."
                 autocomplete="off"
               />
-              <button type="submit" data-variant="primary">Add</button>
+              <button type="submit" variant="primary">Add</button>
             </form>
           </section>
         </main>
