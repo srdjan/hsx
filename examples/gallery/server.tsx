@@ -37,18 +37,14 @@ const STYLES = `
   --drawer-width: 18.125rem;
   --control-height: 2.75rem;
   --control-radius: .5rem;
-}
-@layer alloy.tokens {
-  :root {
-    --color-bg-base: #fffcf5;
-    --color-text-primary: #112c4e;
-    --color-text-inverse: #fffdf7;
-    --color-text-muted: #5c7188;
-    --color-border-subtle: #bcc4c7;
-    --color-border-strong: #9ba6b0;
-    --color-primary-dark-1: #1647b3;
-    --color-primary-light-1: #e4ecff;
-  }
+  --brand: light-dark(#1647b3, #9db9ff);
+  --brand-primary-light-1: #e4ecff;
+  --color-bg-base: light-dark(#fffcf5, oklch(26.15% .0055 286deg));
+  --color-text-primary: light-dark(#112c4e, oklch(96.74% .0013 286.4deg));
+  --color-text-inverse: light-dark(#fffdf7, oklch(21% .0039 286.1deg));
+  --color-text-muted: light-dark(#5c7188, oklch(74.3% .0085 286.1deg));
+  --color-border-subtle: light-dark(#bcc4c7, oklch(42.6% .0098 285.9deg));
+  --color-border-strong: light-dark(#9ba6b0, oklch(63.5% .0074 286.2deg));
 }
 [data-page-mast] {
   position: relative;

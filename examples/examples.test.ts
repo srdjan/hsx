@@ -962,8 +962,11 @@ Deno.test("todos: text stays readable in each color scheme", () =>
         theme,
       );
 
-    await page.emulateMedia({ colorScheme: "dark" });
+    // Without data-theme, the page follows the device.
+    await page.emulateMedia({ colorScheme: "light" });
     await page.goto(url);
+    await expectScheme("light");
+    await page.emulateMedia({ colorScheme: "dark" });
     await expectScheme("dark");
     await chooseTheme("light");
     await expectScheme("light");

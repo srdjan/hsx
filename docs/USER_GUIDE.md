@@ -2307,9 +2307,12 @@ Elements have a style without a class. The kit adds these names:
 - Buttons: `data-variant="primary|secondary|ghost|danger"` and
   `data-size="sm|lg"`
 - Status: `data-tone="accent|info|success|danger|neutral"`
+- Numbers: a table cell that holds only a `<data>` element lines up at the end.
+  On `<dl class="stats">`, `data-variant="split"` shows the parts of a total,
+  and `data-variant="timeline"` shows intervals
 
 The
-[vocabulary reference](https://github.com/srdjan/semantik/blob/v0.9.0/docs/reference.md)
+[vocabulary reference](https://github.com/srdjan/semantik/blob/v0.13.0/docs/reference.md)
 shows the markup of each part.
 
 **First visit on a slow connection:** a browser shows nothing before it has the
@@ -2342,16 +2345,32 @@ longer: 684 ms in place of 468 ms. Thus use it for public pages. Send
 `vary: sec-fetch-site` with such a page.
 
 **Dark mode:** the page follows the device. To set the theme, use
-`data-theme="dark"` or `data-theme="light"` on `<html>`.
+`data-theme="dark"` or `data-theme="light"` on `<html>`. The same attribute on
+another element shows only that part of the page in the theme.
 
 **Customization:** set the kit tokens in your page. Your CSS wins, because the
 kit is in cascade layers:
 
 ```tsx
 <style>
-  {`:root { --brand-primary-1: #0f766e; --control-radius: 8px; }`}
+  {`
+  :root {
+    --brand: #0f766e;
+    --control-radius: 8px;
+    --color-bg-base: light-dark(#fffcf5, #1c1917);
+  }
+  [data-tone="warning"] { --tone: #b45309; }
+`}
 </style>;
 ```
+
+The kit makes the fills, links, tints, and focus ring of both themes from
+`--brand`, with readable text. `--tone` makes a new tone in the same way. For a
+dark brand, give a lighter second value: `light-dark(#1e1b4b, #a5b4fc)`.
+
+A different color token with one value has that value in both themes, so use
+`light-dark()`. This also applies to a token in `@layer alloy.tokens`: before
+version 2.2, the dark theme replaced it.
 
 **Migration from version 1:** version 2 replaces the Auras kit, so a page needs
 new markup and new token names.
@@ -2370,7 +2389,7 @@ new markup and new token names.
 | `data-nav="inline"`                     | `class="cluster"`                               |
 | `data-visually-hidden`                  | `class="visually-hidden"`                       |
 | `data-contrast`, `data-motion`          | No equivalent. Motion follows the device        |
-| `--primary`                             | `--brand-primary-1` to set it                   |
+| `--primary`                             | `--brand` to set it                             |
 | `--bg`, `--surface`, `--surface-raised` | `--color-bg-base`, `-raised`, `-sunken`         |
 | `--text`, `--border-strong`             | `--color-text-primary`, `--color-border-strong` |
 | `--radius-md`, `--text-sm`              | `--radius-8`, `--font-size-body-2`              |

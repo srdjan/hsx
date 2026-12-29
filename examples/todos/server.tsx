@@ -42,31 +42,24 @@ const Page = hsxPage(() => (
           min-block-size: 100dvb;
           padding: min(3vi, 1rem) clamp(8px, 3vi, 24px);
           font-family: "Helvetica Neue", Arial, sans-serif;
-          background-image: radial-gradient(var(--tint-border-primary-light-1) .9px, transparent .95px);
+          background-image: radial-gradient(light-dark(#c7d5e8, var(--color-border-subtle)) .9px, transparent .95px);
           background-size: 16px 16px;
           background-position: center;
         }
-        @layer alloy.tokens {
-          :root {
-            --tint-border-primary-light-1: #c7d5e8;
-            --color-primary-1: #204fc2;
-            --color-primary-2: #1844af;
-            --color-primary-3: #103991;
-            --color-bg-base: #eff4fb;
-            --color-bg-raised: #fffefa;
-            --color-text-primary: #112c4e;
-            --color-text-secondary: #45596d;
-            --color-text-muted: #627183;
-            --color-border-subtle: #bac4ce;
-            --color-border-default: #dce1e5;
-            --color-border-strong: #8796a5;
-            --color-focus-ring: var(--color-primary-1);
-            --field-bg: white;
-            --tint-primary-light-1: #e6edff;
-            --ink-primary-dark-1: #184cb4;
-            --tint-primary-light-2: #dce7ff;
-            --tint-primary-light-3: #cfdeff;
-          }
+        :root {
+          --brand: light-dark(#204fc2, #9db9ff);
+          --brand-primary-light-1: #e6edff;
+          --brand-primary-light-2: #dce7ff;
+          --brand-primary-light-3: #cfdeff;
+          --color-bg-base: light-dark(#eff4fb, oklch(26.15% .0055 286deg));
+          --color-bg-raised: light-dark(#fffefa, oklch(37.33% .0085 286deg));
+          --color-text-primary: light-dark(#112c4e, oklch(96.74% .0013 286.4deg));
+          --color-text-secondary: light-dark(#45596d, oklch(85.04% .0096 286.2deg));
+          --color-text-muted: light-dark(#627183, oklch(74.3% .0085 286.1deg));
+          --color-border-subtle: light-dark(#bac4ce, oklch(42.6% .0098 285.9deg));
+          --color-border-default: light-dark(#dce1e5, var(--color-border-subtle));
+          --color-border-strong: light-dark(#8796a5, oklch(63.5% .0074 286.2deg));
+          --field-bg: light-dark(white, var(--color-bg-base));
         }
         [data-page-todos] [aria-pressed=true] {
           --color-primary-1: var(--tint-primary-light-1);

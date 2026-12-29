@@ -16,10 +16,10 @@
  * // In JSX <head>
  * <link rel="stylesheet" href={HSX_STYLES_HREF} />
  *
- * // Optional: set the brand color
- * <style>{`:root { --brand-primary-1: #0f766e; }`}</style>
+ * // Optional: set the brand color of both themes
+ * <style>{`:root { --brand: #0f766e; }`}</style>
  *
- * // Optional: force dark mode for a page
+ * // Optional: force dark mode for a page, or for a part of it
  * <html data-theme="dark">
  * ```
  *
@@ -34,17 +34,15 @@ import packageTokens from "./package-tokens.css" with { type: "text" };
 export const HSX_STYLES_PATH: string = "/static/hsx.css";
 
 /** Use this versioned address in the stylesheet link. */
-export const HSX_STYLES_HREF: string = `${HSX_STYLES_PATH}?v=536d3ed39d95fcd6`;
-
-/** The kit theme applies to each page. Limit it to the given root selector. */
-const darkThemeFor = (root: string): string =>
-  darkTheme.replaceAll(":root", root);
+export const HSX_STYLES_HREF: string = `${HSX_STYLES_PATH}?v=0485035cb103c2a8`;
 
 /** Bundled default stylesheet: Semantik, its dark theme, and package tokens */
 export const hsxStyles: string = [
   kit,
-  darkThemeFor(':root[data-theme="dark"]'),
-  `@media (prefers-color-scheme: dark) {
-${darkThemeFor(":root:not([data-theme])")}}`,
+  // The kit makes a page without `data-theme` dark. HSX lets it follow the device.
+  darkTheme.replaceAll(
+    "[data-theme=auto]",
+    ":is([data-theme=auto],:root:not([data-theme]))",
+  ),
   packageTokens,
 ].join("\n");
