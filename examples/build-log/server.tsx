@@ -46,7 +46,12 @@ async function* build(signal: AbortSignal) {
     yield <li>{line}</li>;
   }
   yield (
-    <output id="build-status" class="badge" data-tone="success" swapOob="true">
+    <output
+      id="build-status"
+      class="badge"
+      data-tone="success"
+      swapOob="outerMorph"
+    >
       Passed
     </output>
   );

@@ -404,7 +404,7 @@ const Page = hsxPage((
               Errors only
             </label>
           </form>
-          <div id="newer-live" role="status">
+          <div id="newer-live">
             {place(newerRegion(newestSeq, f), null, true)}
           </div>
           <p id="trace-count" role="status" data-page-count>

@@ -176,7 +176,7 @@ const Page = hsxPage(() => (
     <body data-page-todos>
       <main class="card">
         <h1>todos</h1>
-        <TodoApp items={todos} filter="all" />
+        <TodoApp items={todos} filter="all" typing />
       </main>
     </body>
   </html>

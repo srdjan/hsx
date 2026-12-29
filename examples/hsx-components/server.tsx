@@ -48,10 +48,10 @@ const TodoList = hsxComponent("/todos", {
         todos.push({ id: nextId++, text, done: false });
       }
     }
-    return { todos: [...todos] };
+    return { todos: [...todos], removed: false };
   },
 
-  render({ todos }) {
+  render({ todos, removed }) {
     const remaining = todos.filter((t) => !t.done).length;
     return (
       <div id="todo-list" class="stack">
@@ -61,6 +61,7 @@ const TodoList = hsxComponent("/todos", {
               <label>
                 <input
                   type="checkbox"
+                  id={`todo-${t.id}`}
                   checked={t.done}
                   post={TodoToggle.bind({ id: t.id })}
                   target={ids.list}
@@ -70,6 +71,7 @@ const TodoList = hsxComponent("/todos", {
               </label>
               <button
                 type="button"
+                id={`delete-${t.id}`}
                 data-variant="ghost"
                 delete={TodoDelete.bind({ id: t.id })}
                 target={ids.list}
@@ -80,7 +82,7 @@ const TodoList = hsxComponent("/todos", {
             </li>
           ))}
         </ul>
-        <p>
+        <p tabIndex={-1} autoFocus={removed}>
           {remaining} item{remaining !== 1 ? "s" : ""} left
         </p>
       </div>
@@ -93,7 +95,7 @@ const TodoToggle = hsxComponent("/todos/:id/toggle", {
   handler(_req, params) {
     const todo = todos.find((t) => t.id === Number(params.id));
     if (todo) todo.done = !todo.done;
-    return { todos: [...todos] };
+    return { todos: [...todos], removed: false };
   },
   render: TodoList.Component,
 });
@@ -103,7 +105,7 @@ const TodoDelete = hsxComponent("/todos/:id", {
   handler(_req, params) {
     const idx = todos.findIndex((t) => t.id === Number(params.id));
     if (idx !== -1) todos.splice(idx, 1);
-    return { todos: [...todos] };
+    return { todos: [...todos], removed: true };
   },
   render: TodoList.Component,
 });
@@ -156,7 +158,7 @@ const Page = hsxPage(() => (
               />
               <button type="submit" data-variant="primary">Add</button>
             </form>
-            <TodoList.Component todos={todos} />
+            <TodoList.Component todos={todos} removed={false} />
           </div>
         </main>
       </div>

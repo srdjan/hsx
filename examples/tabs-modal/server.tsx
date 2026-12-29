@@ -26,6 +26,7 @@ function TabLink(props: { tab: Tab; current: Tab; label: string }) {
   } as const;
   return (
     <a
+      id={`tab-${props.tab}`}
       href={routeMap[props.tab].bind()}
       get={routeMap[props.tab].bind()}
       target={ids.tabs}

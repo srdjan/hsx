@@ -122,7 +122,7 @@ const FavoriteForm = ({ slug, title, favorites }: Article) => (
     <button
       type="submit"
       id={`favorite-${slug}`}
-      aria-label={`Favorite ${title}: ${favorites}`}
+      aria-label={`Favorite ${favorites}: ${title}`}
     >
       Favorite {favorites}
     </button>

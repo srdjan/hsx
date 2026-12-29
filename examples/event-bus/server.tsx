@@ -32,7 +32,7 @@ h1 { font-size: 1.4rem; }
 .pills[data-active="done"] [data-pill="done"] { background: #4f46e5; color: #fff; border-color: #4f46e5; }
 ul { list-style: none; padding: 0; display: grid; gap: 0.4rem; }
 li { padding: 0.4rem 0.6rem; border: 1px solid #e5e7eb; border-radius: 0.4rem; background: #fff; }
-li[data-done="true"] { text-decoration: line-through; color: #9ca3af; }
+li[data-done="true"] { text-decoration: line-through; color: #6b7280; }
 /* Client-side filtering - CSS reacts to the list's data-filter */
 #todo-list[data-filter="active"] li[data-done="true"] { display: none; }
 #todo-list[data-filter="done"] li:not([data-done="true"]) { display: none; }

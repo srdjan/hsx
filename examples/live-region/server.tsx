@@ -80,7 +80,7 @@ const Page = hsxPage(() => (
         <main class="center stack" data-width="narrow">
           <h1>Live Region</h1>
           <div class="card stack">
-            {place(stock(), <p>Loading...</p>, true)}
+            {place(stock(), <p>Loading...</p>, "morph")}
             <div class="cluster">
               <form post={Order.bind()}>
                 <button type="submit" data-variant="primary">Order one</button>

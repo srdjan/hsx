@@ -303,7 +303,9 @@ the answer of a second request that this element sent before.
 Add `show:top` to scroll to the start of the target, for example
 `swap="outerHTML show:top"` on a page link below a long list. HTMX returns the
 focus to the element with the same `id` after a swap, so give each button of the
-new content an `id`.
+new content an `id`. Without it, a person with a keyboard loses the place. If
+the button is gone after the swap, put `autoFocus` on an element of the answer,
+for example `<p tabIndex={-1} autoFocus>`.
 
 **Common trigger values:**
 
@@ -724,7 +726,9 @@ const RemoveEmpty = hsxComponent("/items/remove-empty", {
       stock.get(name) === 0 && stock.delete(name)
     ),
   }),
-  render: ({ removed }) => <p role="status">Removed: {removed.join(", ")}</p>,
+  render: ({ removed }) => (
+    <p role="status" tabIndex={-1} autoFocus>Removed: {removed.join(", ")}</p>
+  ),
 });
 
 // A browser sends the form of the answer. This function does the same.

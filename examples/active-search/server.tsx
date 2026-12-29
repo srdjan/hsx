@@ -78,7 +78,7 @@ const ACTIVE_SEARCH_STYLES = `
   [data-page-indicator] {
     visibility: hidden;
   }
-  .htmx-request + [data-page-indicator] {
+  .htmx-request ~ [data-page-indicator] {
     visibility: visible;
   }
 `;
@@ -138,6 +138,9 @@ function searchContacts(query: string): Contact[] {
   );
 }
 
+const countLabel = ({ length }: Contact[]) =>
+  length === 1 ? "1 contact" : `${length} contacts`;
+
 const Search = hsxComponent("/search", {
   methods: ["GET"],
   async handler(req) {
@@ -148,7 +151,10 @@ const Search = hsxComponent("/search", {
     return { contacts: searchContacts(q), query: q };
   },
   render: ({ contacts, query }) => (
-    <SearchResults contacts={contacts} query={query} />
+    <>
+      <SearchResults contacts={contacts} query={query} />
+      <span id="search-count" swapOob="innerHTML">{countLabel(contacts)}</span>
+    </>
   ),
 });
 
@@ -178,6 +184,9 @@ const Page = hsxPage(() => (
                 swap="innerHTML"
                 autofocus
               />
+              <small id="search-count" role="status">
+                {countLabel(contacts)}
+              </small>{" "}
               <small data-page-indicator>Searching...</small>
             </div>
             <div

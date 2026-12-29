@@ -14,7 +14,12 @@ import { id } from "@srdjan/hsx";
 
 export type Todo = { id: number; text: string; done: boolean };
 export type Filter = "all" | "active" | "completed";
-export type ViewState = { items: Todo[]; filter: Filter };
+export type ViewState = {
+  items: Todo[];
+  filter: Filter;
+  /** The focus goes to the field for a new todo. */
+  typing: boolean;
+};
 
 export const ids = {
   app: id("todo-app"),
@@ -47,8 +52,8 @@ async function postedFilter(req: Request): Promise<Filter> {
   return parseFilter((await req.formData()).get("filter"));
 }
 
-function view(filter: Filter): ViewState {
-  return { items: [...todos], filter };
+function view(filter: Filter, typing: boolean): ViewState {
+  return { items: [...todos], filter, typing };
 }
 
 // =============================================================================
@@ -89,7 +94,7 @@ function TodoItem(props: { todo: Todo; filter: Filter; key?: number }) {
   );
 }
 
-function TodoListView(props: ViewState) {
+function TodoListView(props: { items: Todo[]; filter: Filter }) {
   const { items, filter } = props;
 
   const filtered = items.filter((t) => {
@@ -98,6 +103,7 @@ function TodoListView(props: ViewState) {
     return true;
   });
 
+  if (filtered.length === 0) return <p id="todo-list">No todos.</p>;
   return (
     <ul id="todo-list" class="stack" role="list">
       {filtered.map((t) => <TodoItem key={t.id} todo={t} filter={filter} />)}
@@ -128,6 +134,7 @@ function TodoFilters(props: { current: Filter }) {
       {filters.map((f) => (
         <button
           type="button"
+          id={`filter-${f}`}
           data-variant={f === current ? "primary" : "ghost"}
           get={TodoList.bind()}
           target={ids.app}
@@ -161,7 +168,7 @@ function ClearCompleted(props: { items: Todo[]; filter: Filter }) {
 }
 
 export function TodoApp(props: ViewState) {
-  const { items, filter } = props;
+  const { items, filter, typing } = props;
   return (
     <section
       id="todo-app"
@@ -182,7 +189,7 @@ export function TodoApp(props: ViewState) {
           aria-label="New todo"
           placeholder="What needs to be done?"
           required
-          autofocus
+          autofocus={typing}
         />
         <button type="submit" data-variant="primary">Add</button>
       </form>
@@ -215,7 +222,7 @@ export const TodoList = hsxComponent("/todos", {
       todos.push({ id: nextId++, text, done: false });
     }
 
-    return view(parseFilter(input.get("filter")));
+    return view(parseFilter(input.get("filter")), req.method === "POST");
   },
   render: TodoApp,
 });
@@ -227,7 +234,8 @@ export const TodoToggle = hsxComponent("/todos/:id/toggle", {
     const id = Number(params.id);
     const todo = todos.find((t) => t.id === id);
     if (todo) todo.done = !todo.done;
-    return view(filter);
+    // A filtered list can lose this todo, and its checkbox with it.
+    return view(filter, filter !== "all");
   },
   render: TodoApp,
 });
@@ -239,7 +247,7 @@ export const TodoDelete = hsxComponent("/todos/:id/delete", {
     const id = Number(params.id);
     const idx = todos.findIndex((t) => t.id === id);
     if (idx !== -1) todos.splice(idx, 1);
-    return view(filter);
+    return view(filter, true);
   },
   render: TodoApp,
 });
@@ -251,7 +259,7 @@ export const TodoClear = hsxComponent("/todos/clear-completed", {
     const active = todos.filter((t) => !t.done);
     todos.length = 0;
     todos.push(...active);
-    return view(filter);
+    return view(filter, true);
   },
   render: TodoApp,
 });

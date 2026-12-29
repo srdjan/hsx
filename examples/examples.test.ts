@@ -73,6 +73,7 @@ Deno.test("active-search: typing filters the contacts", () =>
       "carol@example.com",
       "Acme Corp",
     ]);
+    await expect(page.getByRole("status")).toHaveText("2 contacts");
   }));
 
 Deno.test("lazy-loading: deferred content appears", () =>
@@ -826,6 +827,48 @@ Deno.test("tabs-modal: one tab is selected and the modal closes", () =>
     await expect(dialog).toBeHidden();
     await expect(page.getByText("✓ Action confirmed!")).toBeVisible();
   }));
+
+Deno.test("hsx-components, tabs-modal, todos: a key press on a control keeps the focus in place", async () => {
+  await withExample("hsx-components", async (page, url) => {
+    await page.goto(url);
+    const second = page.getByRole("checkbox", { name: "Build something" });
+    await second.press("Space");
+    await expect(second).toBeChecked();
+    await expect(page.getByText("1 item left")).toBeVisible();
+    await expect(second).toBeFocused();
+    await page.getByRole("button", { name: "Delete" }).last().press("Enter");
+    await expect(page.getByText("0 items left")).toBeFocused();
+  });
+  await withExample("tabs-modal", async (page, url) => {
+    await page.goto(url);
+    const details = page.getByRole("link", { name: "Details" });
+    await details.press("Enter");
+    await expect(details).toHaveAttribute("aria-current", "page");
+    await expect(details).toBeFocused();
+  });
+  await withExample("todos", async (page, url) => {
+    await page.goto(url);
+    const field = page.getByPlaceholder("What needs to be done?");
+    await expect(field).toBeFocused();
+    await field.fill("Write the tests");
+    await field.press("Enter");
+    await expect(page.getByRole("listitem")).toHaveCount(4);
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue("");
+    const active = page.getByRole("button", { name: "Active" });
+    await active.press("Enter");
+    await expect(active).toHaveAttribute("aria-pressed", "true");
+    await expect(active).toBeFocused();
+    const all = page.getByRole("button", { name: "All" });
+    await all.press("Enter");
+    await expect(all).toHaveAttribute("aria-pressed", "true");
+    const second = page.getByRole("checkbox", { name: "Build something" });
+    await second.press("Space");
+    await expect(second).toBeChecked();
+    await expect(page.getByText("2 items left")).toBeVisible();
+    await expect(second).toBeFocused();
+  });
+});
 
 Deno.test("todos: changes keep the Active filter and one todo list", () =>
   withExample("todos", async (page, url) => {
@@ -2394,7 +2437,9 @@ Deno.test("newsroom: an article that another window deleted shows as an error pa
       await page.goto(`${url}/?tag=htmx`);
       await other.goto(`${url}/articles/report-2`);
 
-      const favorite = page.getByRole("button", { name: "Favorite Report 6" });
+      const favorite = page.getByRole("button", {
+        name: /^Favorite \d+: Report 6/,
+      });
       await favorite.click();
       await expect(favorite).toHaveText("Favorite 3");
       await expect(favorite).toBeFocused();
@@ -2429,8 +2474,11 @@ Deno.test("newsroom: without JavaScript, Favorite keeps the tag and the page of 
     withChrome(
       async (page) => {
         await page.goto(`${url}/?tag=htmx&page=2`);
-        await page.getByRole("button", { name: "Favorite Report 18" }).click();
-        await expect(page.getByRole("button", { name: "Favorite Report 18" }))
+        await page.getByRole("button", { name: /^Favorite \d+: Report 18/ })
+          .click();
+        await expect(
+          page.getByRole("button", { name: /^Favorite \d+: Report 18/ }),
+        )
           .toHaveText("Favorite 3");
         await expect(page.getByRole("status")).toHaveText("25 favorites");
         await expect(page.getByText("Page 2 of 2")).toBeVisible();
