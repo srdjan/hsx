@@ -8,7 +8,12 @@ import { id, render, ServerTabs } from "@srdjan/hsx";
 import { jsx } from "hsx/jsx-runtime";
 import type { FrameLocator, Locator, Page } from "playwright";
 import { expect } from "playwright/test";
-import { withChrome, withPage, withServer } from "./test_support.ts";
+import {
+  readability,
+  withChrome,
+  withPage,
+  withServer,
+} from "./test_support.ts";
 import { handler as partsCatalog } from "./parts-catalog/server.tsx";
 
 // =============================================================================
@@ -955,35 +960,6 @@ Deno.test("todos: changes keep the Active filter and one todo list", () =>
 
 Deno.test("todos: text stays readable in each color scheme", () =>
   withExample("todos", async (page, url) => {
-    /** Text contrast on the nearest painted background, and which is lighter. */
-    const readability = (text: Locator) =>
-      text.evaluate((element) => {
-        const luminance = (cssColor: string): number => {
-          const context = document.createElement("canvas").getContext("2d")!;
-          context.fillStyle = cssColor;
-          context.fillRect(0, 0, 1, 1);
-          const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data]
-            .map((value) => value / 255)
-            .map((v) =>
-              v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
-            );
-          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        };
-        const paintedBehind = (node: Element | null): string => {
-          if (!node) return "white";
-          const color = getComputedStyle(node).backgroundColor;
-          return color === "rgba(0, 0, 0, 0)"
-            ? paintedBehind(node.parentElement)
-            : color;
-        };
-        const front = luminance(getComputedStyle(element).color);
-        const back = luminance(paintedBehind(element));
-        return {
-          contrast: (Math.max(front, back) + 0.05) /
-            (Math.min(front, back) + 0.05),
-          lightOnDark: front > back,
-        };
-      });
     // The colors can have a transition, so repeat the check until it holds.
     const expectScheme = (scheme: "light" | "dark") =>
       expect(async () => {

@@ -99,12 +99,12 @@ export function GenUIConversationField(
 }
 
 const CHAT_STYLES = `
-.genui-chat { display:flex; flex-direction:column; height:100%; max-width:48rem; margin:0 auto; font-family:system-ui,-apple-system,sans-serif; }
+.genui-chat { display:flex; flex-direction:column; height:100%; max-width:48rem; margin:0 auto; font-family:var(--font-family-base,system-ui,sans-serif); }
 .genui-messages { flex:1; overflow-y:auto; padding:1rem; display:flex; flex-direction:column; gap:.75rem; }
 .genui-input-form { display:flex; gap:.5rem; padding:1rem; border-top:1px solid var(--border,#e5e7eb); }
 .genui-input { flex:1; padding:.625rem .875rem; border:1px solid var(--border,#e5e7eb); border-radius:.5rem; }
-.genui-submit { padding:.625rem 1.25rem; border:0; border-radius:.5rem; background:var(--primary,#4f46e5); color:#fff; }
-.genui-user-message { align-self:flex-end; background:var(--primary,#4f46e5); color:#fff; padding:.5rem .875rem; border-radius:1rem 1rem .25rem 1rem; max-width:80%; }
+.genui-submit { padding:.625rem 1.25rem; border:0; border-radius:.5rem; background:var(--primary,#4f46e5); color:var(--color-on-primary,#fff); }
+.genui-user-message { align-self:flex-end; background:var(--primary,#4f46e5); color:var(--color-on-primary,#fff); padding:.5rem .875rem; border-radius:1rem 1rem .25rem 1rem; max-width:80%; }
 .genui-notice { color:var(--text-muted,#6b7280); text-align:center; }
 .genui-error { color:var(--color-error,#dc2626); }
 `;

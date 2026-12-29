@@ -4,7 +4,7 @@
  */
 import { assert, assertEquals } from "@std/assert";
 import { serveAssets } from "@srdjan/hsx/assets";
-import { chromium, type Page } from "playwright";
+import { chromium, type Locator, type Page } from "playwright";
 
 type ServerAccess = {
   readonly flags?: readonly string[];
@@ -104,6 +104,34 @@ export async function withChrome(
     await browser.close();
   }
 }
+
+/** Text contrast on the nearest painted background, and which is lighter. */
+export const readability = (text: Locator) =>
+  text.evaluate((element) => {
+    const luminance = (cssColor: string): number => {
+      const context = document.createElement("canvas").getContext("2d")!;
+      context.fillStyle = cssColor;
+      context.fillRect(0, 0, 1, 1);
+      const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data]
+        .map((value) => value / 255)
+        .map((v) => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const paintedBehind = (node: Element | null): string => {
+      if (!node) return "white";
+      const color = getComputedStyle(node).backgroundColor;
+      return color === "rgba(0, 0, 0, 0)"
+        ? paintedBehind(node.parentElement)
+        : color;
+    };
+    const front = luminance(getComputedStyle(element).color);
+    const back = luminance(paintedBehind(element));
+    return {
+      contrast: (Math.max(front, back) + 0.05) /
+        (Math.min(front, back) + 0.05),
+      lightOnDark: front > back,
+    };
+  });
 
 /**
  * Serves the browser scripts and the given responses, and opens `/` in Chrome.
