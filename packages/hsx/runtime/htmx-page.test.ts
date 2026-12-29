@@ -1,6 +1,6 @@
 // @light-fp adapter -- tests a browser script with doubles of the browser
 /**
- * Runs `htmx-focus.js` against a document from deno-dom, for an order of events
+ * Runs `htmx-page.js` against a document from deno-dom, for an order of events
  * that Chrome does not give on request. `examples/examples.test.ts` tests the
  * title and the focus in Chrome.
  */
@@ -35,7 +35,7 @@ Deno.test("with two requests, only the button that the person used last gets the
   }
   const send = (type: string, ctx: object): boolean =>
     page.dispatchEvent(new CustomEvent(`htmx:${type}`, { detail: { ctx } }));
-  await import("./htmx-focus.js");
+  await import("./htmx-page.js");
 
   for (const button of [first, second]) {
     setActive(button);

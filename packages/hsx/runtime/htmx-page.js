@@ -1,9 +1,10 @@
 // @light-fp adapter -- browser runtime
 // @ts-nocheck: This authored browser runtime is validated through browser tests.
 /**
- * What a native page gives and an HTMX swap does not: a screen reader hears
- * the title of a new page, and a button that a request disabled gets the focus
- * back. `assets.ts` appends this file to HTMX, so it starts one time.
+ * What a native page gives and an HTMX swap does not: the newest click wins, a
+ * screen reader hears the title of a new page, and a button that a request
+ * disabled gets the focus back. `assets.ts` appends this file to HTMX, so it
+ * starts one time.
  */
 (() => {
   // This element is outside <body>, so a new page does not remove it. In a
@@ -20,6 +21,20 @@
       "htmx:" + type,
       ({ detail: { ctx } }) => run(ctx),
     );
+
+  // Each boosted link has its own queue in HTMX, so a slow page would replace
+  // the page of a later click or of the Back button. A change is never dropped.
+  let page;
+  on("before:request", (ctx) => {
+    if (ctx.target !== document.body) return;
+    if (page) {
+      // HTMX swaps only an answer that is "issuing". The request of the Back
+      // button has no abort().
+      page.status = "replaced";
+      page.request.abort?.();
+    }
+    page = ctx.request.method === "GET" ? ctx : undefined;
+  });
 
   // HTMX sets `document.title` after this event. A screen reader reads an
   // element that takes the focus, and it must not hear the title also.

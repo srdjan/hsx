@@ -1285,6 +1285,50 @@ Deno.test("boosted-pages: a screen reader hears the title after a link, Back, an
     await expect.poll(() => heard(page)).toBe("Recipes");
   }));
 
+Deno.test("boosted-pages: the newest click wins over a slow answer, before and after Back", () =>
+  withExample("boosted-pages", async (page, url) => {
+    let slowPath = "/recipes/flatbread";
+    const answers: (() => void)[] = [];
+    await page.route("**/*", async (route) => {
+      if (new URL(route.request().url()).pathname === slowPath) {
+        await new Promise<void>((answer) => answers.push(answer));
+      }
+      await route.continue();
+    });
+    const aborted: string[] = [];
+    page.on("requestfailed", (request) => aborted.push(request.url()));
+    const open = (name: string) => page.getByRole("link", { name }).click();
+    /** The older answer arrives now, and the page of the newest click stays. */
+    const staysAt = async (heading: string, path: string) => {
+      const shown = page.getByRole("heading", { name: heading });
+      await expect(shown).toBeVisible();
+      answers.pop()?.();
+      await page.waitForTimeout(300);
+      await expect(shown).toBeVisible();
+      assertEquals(new URL(page.url()).pathname, path);
+    };
+    await page.goto(url);
+    await open("Flatbread");
+    await expect.poll(() => answers.length).toBe(1);
+    await open("Lentil soup");
+    await staysAt("Lentil soup", "/recipes/lentil-soup");
+    assertEquals(aborted, [`${url}/recipes/flatbread`]);
+
+    await open("Flatbread");
+    await expect.poll(() => answers.length).toBe(1);
+    await page.goBack();
+    await staysAt("Recipes", "/");
+
+    await open("Lentil soup");
+    await expect(page.getByRole("heading", { name: "Lentil soup" }))
+      .toBeVisible();
+    slowPath = "/";
+    await page.goBack();
+    await expect.poll(() => answers.length).toBe(1);
+    await open("Flatbread");
+    await staysAt("Flatbread", "/recipes/flatbread");
+  }));
+
 Deno.test("newsroom: a change in the page says no title, and leaves the focus where the person put it", () =>
   withExample("newsroom", async (page, url) => {
     await page.goto(url);

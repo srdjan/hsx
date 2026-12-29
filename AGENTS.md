@@ -226,10 +226,11 @@ import { createMcpHandler } from "@srdjan/hsx-mcp";
   for the HTMX and client-bus files and for your own files. An address with the
   current content version (`?v=`) stays in the browser for a year. A change of
   `hsx-bus.js` needs a new version in `script-hrefs.ts`, and a change of the kit
-  needs one in `HSX_STYLES_HREF`: a test prints it. `runtime/htmx-focus.js` is a
-  part of `/static/htmx.js`: after a swap of `<body>`, a screen reader hears the
-  title, and a button that `disableElt` disabled gets the focus back. A change
-  of it needs a new version of `HTMX_HREF`
+  needs one in `HSX_STYLES_HREF`: a test prints it. `runtime/htmx-page.js` is a
+  part of `/static/htmx.js`: a new page request drops an older page that still
+  loads, after a swap of `<body>` a screen reader hears the title, and a button
+  that `disableElt` disabled gets the focus back. A change of it needs a new
+  version of `HTMX_HREF`
 - `@srdjan/hsx/dev` - a module for `deno run --watch --preload`, never an
   import: the open page follows each edit and shows server faults. In this
   repository, a bare name after `--preload` fails with `--watch`, so use the

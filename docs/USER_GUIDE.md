@@ -282,6 +282,10 @@ string `"true"`, not as a bare attribute, because HTMX treats a valueless
 `pushUrl={false}` on the link stops it, and `pushUrlInherited={false}` on a
 container stops it for all links inside.
 
+With boosted links, the newest click wins. When a person opens another page,
+sends a boosted form, or presses Back, the browser drops a page that still
+loads. It does not drop a change or a fragment.
+
 Use `swapOob="outerMorph"` for an element that can also send requests, such as a
 list with buttons. `swapOob={true}` replaces the element, and HTMX then ignores
 the answer of a second request that this element sent before.

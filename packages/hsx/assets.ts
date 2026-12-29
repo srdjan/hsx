@@ -16,7 +16,7 @@
  */
 
 import busScript from "./runtime/hsx-bus.js" with { type: "text" };
-import focusScript from "./runtime/htmx-focus.js" with { type: "text" };
+import pageScript from "./runtime/htmx-page.js" with { type: "text" };
 import htmxScript from "./vendor/htmx.min.js" with { type: "text" };
 import { entityTag, holdsTag } from "./entity-tag.ts";
 
@@ -33,7 +33,7 @@ const compact = (script: string): string =>
 const SCRIPTS: AssetFiles = {
   // HTMX runs the scripts of a swapped body again. A second HTMX in the page
   // sends each request of the Back button again.
-  "/static/htmx.js": `if(!window.htmx){${htmxScript}\n${compact(focusScript)}}`,
+  "/static/htmx.js": `if(!window.htmx){${htmxScript}\n${compact(pageScript)}}`,
   "/static/hsx-bus.js": compact(busScript),
 };
 
