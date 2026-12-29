@@ -239,7 +239,7 @@ keeps it below 8,000 bytes.
 | Unit          | Model  | Hard problem                                     | HSX feature                  |
 | ------------- | ------ | ------------------------------------------------ | ---------------------------- |
 | `final-eight` | Astra  | Fifty changes in two seconds cause fifty updates | `minIntervalMs` of `watch()` |
-| Task `dev`    | Carbon | After an edit, the browser keeps the old page    | In work: `@srdjan/hsx/dev`   |
+| Task `dev`    | Carbon | After an edit, the browser keeps the old page    | `@srdjan/hsx/dev`            |
 
 ### `minIntervalMs`
 
@@ -257,16 +257,92 @@ intervals of 40 ms. Each value is the median of five runs.
 | Bytes of all updates                 |  11.8 MB |      2.3 MB |
 | All viewers have the last vote after | 1,970 ms |    2,159 ms |
 
+### The development module
+
+The gap: `deno run --watch` starts the server again after an edit, but the
+browser keeps the old page. A person had to load it again, and lost the typed
+texts and the open dialog. A click that caused a server fault showed nothing.
+
+`deno run --watch --preload=jsr:@srdjan/hsx/dev` loads a module that wraps
+`Deno.serve`. The application does not import it, so it cannot run in production
+by accident. After a start of the server, the page gets its HTML again and
+changes in place with the morph of HTMX. In Chrome, an edit was visible 279 ms
+after the save, and Deno needed 247 ms of this to start again. Each value is the
+median of seven edits.
+
+The lead replaced the first version: from 464 to 235 lines. Its Chrome test
+never ran, because its server used functions that HSX does not have.
+
+## Round 6
+
+Two agents used a new method. Fable built a rental shop from the guide alone and
+wrote down each problem. Astra built one parts-ordering application in HSX, in
+Hono with HTMX, and in Datastar, and measured all three.
+
+| Unit          | Model | Hard problem                                                 | HSX feature                      |
+| ------------- | ----- | ------------------------------------------------------------ | -------------------------------- |
+| `rental-shop` | Fable | After a sign-out or a save, HTMX stays on the wrong page     | In work: `leave` of a component  |
+| Asset files   | Astra | Each page asks the server again for three unchanged files    | Addresses with a content version |
+| Defects       | Lead  | An "All" filter fails, and an error changes only the address | None                             |
+
+### The comparison of Astra
+
+Each value is the median of five runs. The numbers are from before the change of
+the asset files.
+
+| Measurement                             |    HSX | Hono and HTMX | Datastar |
+| --------------------------------------- | -----: | ------------: | -------: |
+| Lines of the application                |    149 |           168 |      154 |
+| First load, all bytes                   | 23,302 |        14,972 |   15,753 |
+| Requests of the first load              |      4 |             3 |        3 |
+| One change, all bytes                   |    685 |           669 |      640 |
+| Server time for a page, without network |  13 us |          4 us |     4 us |
+| Works without JavaScript                |    yes |           yes |      yes |
+
+HSX has the fewest lines and the largest first load. The client bus is 7.8 kB of
+it. The bus has the recovery of live regions, the repeat of a lost form, and the
+upload progress, which the other two applications do not have.
+
+### Addresses with a content version
+
+The gap: the browser asked for HTMX, the bus, and the style kit again on each
+page. A stylesheet stops the first paint, so each page waited for the network.
+
+The address of each file now has the start of its content hash, and the browser
+keeps the file for a year. `assetHref()` does this for the files of an
+application. The server compares the version with the present file, so an old
+address never gets a wrong promise. In Chrome with 100 ms latency, for the page
+after the first one:
+
+| Measurement              | Before |    Now |
+| ------------------------ | -----: | -----: |
+| First paint              | 236 ms | 124 ms |
+| Requests for these files |      3 |      0 |
+
+### Two defects
+
+A `<select>` with an "All" option sends an empty value, and `parse()` refused
+it, so each filter of the page failed. After a 4xx or 5xx answer, `pushUrl`
+changed the address, but the page stayed.
+
 ## Candidates
 
-- **A development reload.** In work, see round 5.
 - **`watchSwaps`.** In development, the page says why nothing changed, for
   example a 4xx answer without a status rule.
+- **`steps`.** A form of several steps that keeps its values without a session.
+  Fable needed 93 lines for it by hand.
+- **A dialog that opens when its content arrives.** Now it opens first, and it
+  is empty after an error.
+- **Asset files with the best compression.** Brotli with the highest quality
+  saves 11 percent, and gzip 29 percent. The first design needed 51 lines.
 - **Stop of an agent turn.** After the reader left at step 2, all 8 steps ran.
 - **`prefetch`.** A page or a fragment loads on hover or tap. Speculation rules
   work today by hand: 390 ms without them, 79 ms with them.
 - **The newest click wins.** With boosted links, a slow answer replaces the page
   of a later click. `sync` on the body repairs it, but stops other requests too.
+
+Rejected: a cache of public pages, which saves 12 microseconds for each request
+and can show a private page to another person.
 
 Rejected: `memoView()`, which keeps the HTML of an unchanged row. A table of
 1,000 rows renders in 1.01 ms, so the cost is higher than the gain.
