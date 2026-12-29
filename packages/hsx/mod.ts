@@ -37,3 +37,4 @@
 export * from "./core.ts";
 export * from "./components.ts";
 export { SplitStats } from "./split-stats.ts";
+export { ServerTabs } from "./server-tabs.ts";

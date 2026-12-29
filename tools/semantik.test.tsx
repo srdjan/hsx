@@ -11,6 +11,7 @@ import {
 import { defer, ok, type Result, serveRegion } from "@srdjan/hsx/regions";
 import { createHsxManifest } from "@srdjan/hsx-lens";
 import { jsx } from "hsx/jsx-runtime";
+import { handler as tabs } from "../examples/tabs-modal/server.tsx";
 import { handler as votes } from "../examples/votes/server.tsx";
 import { checkHtml } from "../vendor/semantik/bin/check.mjs";
 
@@ -60,6 +61,17 @@ Deno.test("Semantik accepts shortcuts on a page and in its replacement fragment"
   assertEquals(
     fragment,
     '<button type="button" data-variant="danger" data-size="lg">Confirm</button>',
+  );
+});
+
+Deno.test("Semantik accepts the tabs page and its replacement", async () => {
+  const page = await tabs(new Request("http://localhost/"));
+  const details = await tabs(new Request("http://localhost/tabs/details"));
+  const html = await page.text();
+  assertEquals(checkHtml(html), []);
+  assertEquals(
+    checkHtml(await details.text(), { page: html, target: "tabs" }),
+    [],
   );
 });
 

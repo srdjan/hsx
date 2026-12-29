@@ -13,6 +13,7 @@ import {
   id,
   route,
   serveComponents,
+  ServerTabs,
   SplitStats,
 } from "@srdjan/hsx";
 import { serveAssets } from "@srdjan/hsx/assets";
@@ -104,8 +105,27 @@ const STYLES = `
   }
 `;
 
+const tabs = [...questions].map(([key, { text, votes }]) => ({
+  key,
+  label: text,
+  url: `/?question=${key}`,
+  render: () => (
+    <>
+      <h1>{text}</h1>
+      <form class="cluster" post={Vote.bind({ key })}>
+        {[...votes.keys()].map((answer) => (
+          <button type="submit" name="answer" value={answer}>
+            {answer}
+          </button>
+        ))}
+      </form>
+      {place(results(key), <p>Loading...</p>, true)}
+    </>
+  ),
+}));
+
 const Page = hsxPage(({ selected }: { readonly selected: string }) => {
-  const { text, votes } = questionOf(selected);
+  const { text } = questionOf(selected);
   return (
     <html lang="en">
       <head>
@@ -118,29 +138,16 @@ const Page = hsxPage(({ selected }: { readonly selected: string }) => {
       <body>
         <div class="shell">
           <main class="center stack" data-width="narrow">
-            <div class="tabs">
-              <nav aria-label="Questions">
-                {[...questions].map(([key, { text }]) => (
-                  <a
-                    href={`/?question=${key}`}
-                    aria-current={key === selected ? "page" : undefined}
-                  >
-                    {text}
-                  </a>
-                ))}
-              </nav>
-              <section class="stack" aria-label="Question" data-page-panel>
-                <h1>{text}</h1>
-                <form class="cluster" post={Vote.bind({ key: selected })}>
-                  {[...votes.keys()].map((answer) => (
-                    <button type="submit" name="answer" value={answer}>
-                      {answer}
-                    </button>
-                  ))}
-                </form>
-                {place(results(selected), <p>Loading...</p>, true)}
-              </section>
-            </div>
+            <ServerTabs
+              label="Questions"
+              current={selected}
+              panel={{
+                class: "stack",
+                "aria-label": "Question",
+                "data-page-panel": true,
+              }}
+              items={tabs}
+            />
           </main>
         </div>
       </body>

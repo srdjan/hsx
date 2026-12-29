@@ -4,9 +4,11 @@
  */
 import { Buffer } from "node:buffer";
 import { assert, assertEquals, assertNotEquals } from "@std/assert";
+import { id, render, ServerTabs } from "@srdjan/hsx";
+import { jsx } from "hsx/jsx-runtime";
 import type { FrameLocator, Locator, Page } from "playwright";
 import { expect } from "playwright/test";
-import { withChrome, withServer } from "./test_support.ts";
+import { withChrome, withPage, withServer } from "./test_support.ts";
 import { handler as partsCatalog } from "./parts-catalog/server.tsx";
 
 // =============================================================================
@@ -819,9 +821,12 @@ Deno.test("tabs-modal: one tab is selected and the modal closes", () =>
     const overview = page.getByRole("link", { name: "Overview" });
     const details = page.getByRole("link", { name: "Details" });
     const settings = page.getByRole("link", { name: "Settings" });
-    await details.click();
+    const before = await page.evaluate(() => history.length);
+    await details.press("Enter");
     await expect(page.getByRole("heading", { name: "Details" })).toBeVisible();
     await expect(details).toHaveAttribute("aria-current", "page");
+    await expect(details).toBeFocused();
+    assertEquals(await page.evaluate(() => history.length) - before, 0);
     await expect(overview).not.toHaveAttribute("aria-current");
     await expect(settings).not.toHaveAttribute("aria-current");
     await overview.click();
@@ -842,7 +847,35 @@ Deno.test("tabs-modal: one tab is selected and the modal closes", () =>
     await expect(page.getByText("✓ Action confirmed!")).toBeVisible();
   }));
 
-Deno.test("hsx-components, tabs-modal, todos: a key press on a control keeps the focus in place", async () => {
+Deno.test("tabs-modal: generated link IDs restore focus after replacement", () => {
+  const tabs = (current: "overview" | "details") =>
+    ServerTabs({
+      current,
+      label: "Dashboard",
+      replace: id("tabs"),
+      items: [
+        { key: "overview", label: "Overview", url: "/", render: () => 1 },
+        { key: "details", label: "Details", url: "/details", render: () => 2 },
+      ],
+    });
+  const routes: Record<string, () => Response> = {
+    "/": () =>
+      render(jsx("body", { children: tabs("overview") }), { doctype: true }),
+    "/details": () => render(tabs("details")),
+  };
+  return withPage(
+    (req) => routes[new URL(req.url).pathname](),
+    async (page) => {
+      await page.getByRole("link", { name: "Details" }).press("Enter");
+      await expect(page.locator('nav a[aria-current="page"]')).toHaveText([
+        "Details",
+      ]);
+      await expect(page.locator("#tabs-details")).toBeFocused();
+    },
+  );
+});
+
+Deno.test("hsx-components, todos: a key press on a control keeps the focus in place", async () => {
   await withExample("hsx-components", async (page, url) => {
     await page.goto(url);
     const second = page.getByRole("checkbox", { name: "Build something" });
@@ -852,13 +885,6 @@ Deno.test("hsx-components, tabs-modal, todos: a key press on a control keeps the
     await expect(second).toBeFocused();
     await page.getByRole("button", { name: "Delete" }).last().press("Enter");
     await expect(page.getByText("0 items left")).toBeFocused();
-  });
-  await withExample("tabs-modal", async (page, url) => {
-    await page.goto(url);
-    const details = page.getByRole("link", { name: "Details" });
-    await details.press("Enter");
-    await expect(details).toHaveAttribute("aria-current", "page");
-    await expect(details).toBeFocused();
   });
   await withExample("todos", async (page, url) => {
     await page.goto(url);
@@ -1563,6 +1589,28 @@ Deno.test("file-upload: without JavaScript, a file arrives, and the server refus
           .toBeVisible({ timeout: 20_000 });
       },
       { path: "/files", status: 413 },
+      false,
+    )));
+
+Deno.test("votes: questions work without JavaScript", () =>
+  withServer("votes", (url) =>
+    withChrome(
+      async (page) => {
+        await page.goto(`${url}/?question=unknown`);
+        const current = page.getByRole("navigation", { name: "Questions" })
+          .locator('a[aria-current="page"]');
+        await expect(current).toHaveText(["Tea or coffee?"]);
+        await page.getByRole("link", { name: "Which season?" }).click();
+        assertEquals(
+          await page.evaluate(() => location.pathname + location.search),
+          "/?question=season",
+        );
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+          "Which season?",
+        );
+        await expect(current).toHaveText(["Which season?"]);
+      },
+      undefined,
       false,
     )));
 

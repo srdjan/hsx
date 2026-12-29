@@ -1,5 +1,10 @@
 // @light-fp adapter -- example app
-import { hsxComponent, hsxPage, serveComponents } from "@srdjan/hsx";
+import {
+  hsxComponent,
+  hsxPage,
+  serveComponents,
+  ServerTabs,
+} from "@srdjan/hsx";
 import { createAssetHandler } from "@srdjan/hsx/assets";
 import {
   HSX_STYLES_HREF,
@@ -8,7 +13,6 @@ import {
 } from "@srdjan/hsx-styles";
 import { ids } from "./ids.ts";
 
-type Tab = "overview" | "details" | "settings";
 type VoidProps = Record<string, never>;
 
 const TABS_MODAL_STYLES = `
@@ -16,48 +20,6 @@ const TABS_MODAL_STYLES = `
     padding: var(--space-5);
   }
 `;
-
-function TabLink(props: { tab: Tab; current: Tab; label: string }) {
-  const isActive = props.tab === props.current;
-  const routeMap = {
-    overview: TabOverview,
-    details: TabDetails,
-    settings: TabSettings,
-  } as const;
-  return (
-    <a
-      id={`tab-${props.tab}`}
-      href={routeMap[props.tab].bind()}
-      get={routeMap[props.tab].bind()}
-      target={ids.tabs}
-      swap="outerHTML"
-      aria-current={isActive ? "page" : undefined}
-    >
-      {props.label}
-    </a>
-  );
-}
-
-function Tabs(props: { current: Tab }) {
-  const contentMap = {
-    overview: OverviewContent,
-    details: DetailsContent,
-    settings: SettingsContent,
-  } as const;
-  const Content = contentMap[props.current];
-  return (
-    <div id="tabs" class="tabs">
-      <nav aria-label="Dashboard">
-        <TabLink tab="overview" current={props.current} label="Overview" />
-        <TabLink tab="details" current={props.current} label="Details" />
-        <TabLink tab="settings" current={props.current} label="Settings" />
-      </nav>
-      <section class="stack" data-page-panel>
-        <Content />
-      </section>
-    </div>
-  );
-}
 
 function OverviewContent() {
   return (
@@ -205,6 +167,44 @@ const TabSettings = hsxComponent("/tabs/settings", {
   handler: () => ({} as VoidProps),
   render: () => <Tabs current="settings" />,
 });
+
+const tabItems = [
+  {
+    key: "overview",
+    id: "tab-overview",
+    label: "Overview",
+    url: TabOverview.bind(),
+    render: OverviewContent,
+  },
+  {
+    key: "details",
+    id: "tab-details",
+    label: "Details",
+    url: TabDetails.bind(),
+    render: DetailsContent,
+  },
+  {
+    key: "settings",
+    id: "tab-settings",
+    label: "Settings",
+    url: TabSettings.bind(),
+    render: SettingsContent,
+  },
+] as const;
+
+type Tab = typeof tabItems[number]["key"];
+
+function Tabs(props: { current: Tab }) {
+  return (
+    <ServerTabs
+      label="Dashboard"
+      current={props.current}
+      replace={ids.tabs}
+      panel={{ class: "stack", "data-page-panel": true }}
+      items={tabItems}
+    />
+  );
+}
 
 const ModalOpen = hsxComponent("/modal/open", {
   methods: ["GET"],
