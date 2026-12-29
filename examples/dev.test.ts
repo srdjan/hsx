@@ -79,7 +79,7 @@ const Cut = hsxComponent("/cuts", {
     view: (from) => (
       <div>
         <p>Cut from {from} to {from - 10}</p>
-        <button type="submit">Approve</button>
+        <button type="submit" autofocus>Approve</button>
       </div>
     ),
   },
@@ -87,7 +87,7 @@ const Cut = hsxComponent("/cuts", {
     price = from - 10;
     return { price };
   },
-  render: ({ price }) => <p>Price {price}</p>,
+  render: ({ price }) => <p tabindex={-1} autofocus>Price {price}</p>,
 });
 const AboutPage = hsxPage(() => (
   <html lang="en">

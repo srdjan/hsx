@@ -151,8 +151,22 @@
       .find((id) => id && (seen.has(id) || !seen.add(id)));
   };
 
+  // The element with the focus before each swap that must not remove it.
+  const focused = new WeakMap();
+  const nameOf = (el) => {
+    const text = el.textContent.trim().slice(0, 20);
+    return tagOf(el) + (text ? ` "${text}"` : "");
+  };
+
   document.addEventListener("htmx:before:swap", ({ detail }) => {
     const { ctx, tasks } = detail;
+    const active = document.activeElement;
+    // A new page starts without a focus, and a person asks for a delete.
+    const isWanted = ctx.target === document.body ||
+      tasks.some(({ target, swapSpec }) =>
+        swapSpec.style === "delete" && target.contains?.(active)
+      );
+    if (!isWanted) focused.set(ctx, active);
     if (isIgnored(ctx, tasks)) {
       show(
         `${
@@ -172,9 +186,22 @@
       );
     }
   });
-  document.addEventListener("htmx:after:swap", () => {
+  document.addEventListener("htmx:after:swap", ({ detail }) => {
     const id = duplicateId();
     if (id) show(`Two elements have the ID "${id}".`);
+    const lost = focused.get(detail?.ctx);
+    if (
+      lost && !document.contains(lost) &&
+      document.activeElement === document.body
+    ) {
+      const { request } = detail.ctx;
+      show(
+        `${request ? stepOf(request) : "A swap"} removed ${nameOf(lost)}, ` +
+          "and it had the focus. No element has the focus now. Give the " +
+          "element an id that the answer keeps, use a morph swap, or put " +
+          "autoFocus on an element of the answer.",
+      );
+    }
   });
   connect();
 })();

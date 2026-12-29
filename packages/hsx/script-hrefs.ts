@@ -3,5 +3,5 @@
  * of the content hash. The renderer must not import the script texts, so a test
  * in `hsx-page.test.ts` compares the versions and prints the correct ones.
  */
-export const HTMX_HREF = "/static/htmx.js?v=a3a95416dd22a1d0";
+export const HTMX_HREF = "/static/htmx.js?v=f8c812ca41e30812";
 export const BUS_HREF = "/static/hsx-bus.js?v=024eab3b92960092";

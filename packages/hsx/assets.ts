@@ -16,21 +16,25 @@
  */
 
 import busScript from "./runtime/hsx-bus.js" with { type: "text" };
+import focusScript from "./runtime/htmx-focus.js" with { type: "text" };
 import htmxScript from "./vendor/htmx.min.js" with { type: "text" };
 import { entityTag, holdsTag } from "./entity-tag.ts";
 
 /** The text of each file, by its URL path. */
 export type AssetFiles = Readonly<Record<string, string>>;
 
+// The browser does not need the full-line comments, the indentation, and a
+// line break after a character that always continues.
+const compact = (script: string): string =>
+  script
+    .replace(/^(?:\s|\/\/.*|\/\*[\s\S]*?\*\/)+/gm, "")
+    .replace(/(?<=[;,{([])\n/g, "");
+
 const SCRIPTS: AssetFiles = {
   // HTMX runs the scripts of a swapped body again. A second HTMX in the page
   // sends each request of the Back button again.
-  "/static/htmx.js": `if(!window.htmx){${htmxScript}}`,
-  // The browser does not need the full-line comments, the indentation, and a
-  // line break after a character that always continues.
-  "/static/hsx-bus.js": busScript
-    .replace(/^(?:\s|\/\/.*|\/\*[\s\S]*?\*\/)+/gm, "")
-    .replace(/(?<=[;,{([])\n/g, ""),
+  "/static/htmx.js": `if(!window.htmx){${htmxScript}\n${compact(focusScript)}}`,
+  "/static/hsx-bus.js": compact(busScript),
 };
 
 const bundledEtags = new Map<string, Promise<string>>();

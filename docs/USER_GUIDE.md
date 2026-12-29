@@ -305,7 +305,16 @@ Add `show:top` to scroll to the start of the target, for example
 focus to the element with the same `id` after a swap, so give each button of the
 new content an `id`. Without it, a person with a keyboard loses the place. If
 the button is gone after the swap, put `autoFocus` on an element of the answer,
-for example `<p tabIndex={-1} autoFocus>`.
+for example `<p tabIndex={-1} autoFocus>`. In development, `@srdjan/hsx/dev`
+names each element that a swap removed with the focus.
+
+A button that `disableElt` disables gets the focus back after the answer, unless
+the person moved to another control.
+
+After a boosted link, Back, or Forward, a screen reader hears the title of the
+new page, so give each page its own `<title>`. To make it read an element
+instead, put `autoFocus` on this element, for example
+`<h1 tabIndex={-1} autoFocus>`.
 
 **Common trigger values:**
 
@@ -717,7 +726,7 @@ const RemoveEmpty = hsxComponent("/items/remove-empty", {
     view: (names) => (
       <>
         <p>Remove {names.join(", ")}?</p>
-        <button type="submit">Remove</button>
+        <button type="submit" autoFocus>Remove</button>
       </>
     ),
   },

@@ -1,0 +1,48 @@
+// @light-fp adapter -- browser runtime
+// @ts-nocheck: This authored browser runtime is validated through browser tests.
+/**
+ * What a native page gives and an HTMX swap does not: a screen reader hears
+ * the title of a new page, and a button that a request disabled gets the focus
+ * back. `assets.ts` appends this file to HTMX, so it starts one time.
+ */
+(() => {
+  // This element is outside <body>, so a new page does not remove it. In a
+  // closed shadow root, the title is not a second match for a browser test.
+  const live = document.createElement("div");
+  const say = live.attachShadow({ mode: "closed" });
+  live.ariaLive = "assertive";
+  live.style.cssText =
+    "position:fixed;top:0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap";
+  document.documentElement.append(live);
+
+  const on = (type, run) =>
+    document.addEventListener(
+      "htmx:" + type,
+      ({ detail: { ctx } }) => run(ctx),
+    );
+
+  // HTMX sets `document.title` after this event. A screen reader reads an
+  // element that takes the focus, and it must not hear the title also.
+  on("after:swap", (ctx) => {
+    if (
+      ctx.target === document.body &&
+      !document.activeElement?.matches("[autofocus]")
+    ) say.textContent = ctx.title || document.title;
+  });
+
+  // `hx-disable` moves the focus from a disabled element to <body>. The last
+  // element that a person used gets it back, also with two requests.
+  let last;
+  on("config:request", () => {
+    if (document.activeElement !== document.body) last = document.activeElement;
+  });
+  // HTMX enables the element after this event. A removed element and a
+  // disabled element do not take the focus.
+  on("finally:request", ({ disabledElements }) =>
+    queueMicrotask(() => {
+      if (
+        document.activeElement === document.body &&
+        disabledElements?.includes(last)
+      ) last.focus({ preventScroll: true });
+    }));
+})();

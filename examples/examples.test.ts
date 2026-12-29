@@ -1222,6 +1222,98 @@ Deno.test("boosted-pages: Back after several links asks for one page", () =>
     assertEquals(asked, [`${url}/recipes/lentil-soup`]);
   }));
 
+/** The text of the live element that Chrome gives to a screen reader. */
+const heard = async (page: Page): Promise<unknown> => {
+  const session = await page.context().newCDPSession(page);
+  const { nodes } = await session.send("Accessibility.getFullAXTree");
+  const live = nodes.find(({ properties }) =>
+    properties?.some(({ name, value }) =>
+      name === "live" && value.value === "assertive"
+    )
+  );
+  return live && nodes.find(({ parentId }) => parentId === live.nodeId)?.name
+    ?.value;
+};
+
+Deno.test("boosted-pages: a screen reader hears the title after a link, Back, and Forward", () =>
+  withExample("boosted-pages", async (page, url) => {
+    const open = async (name: string, heading = name) => {
+      await page.getByRole("link", { name }).focus();
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    };
+    // The page has the size that it has without scripts.
+    const viewport = { width: 375, height: 300 };
+    const size = (of: Page) =>
+      of.evaluate(() => {
+        const { scrollWidth, scrollHeight } = document.documentElement;
+        return [scrollWidth, scrollHeight];
+      });
+    const plain = await page.context().browser()!
+      .newPage({ javaScriptEnabled: false, viewport });
+    await plain.goto(url);
+    await page.setViewportSize(viewport);
+    await page.goto(url);
+    assertEquals(await size(page), await size(plain));
+    assertEquals(await heard(page), undefined);
+
+    await open("Flatbread");
+    await expect.poll(() => heard(page)).toBe("Flatbread");
+    // A test of the page finds the link and the heading, and no hidden text.
+    await expect(page.getByText("Flatbread", { exact: true })).toHaveCount(2);
+    await page.goBack();
+    await expect(page.getByRole("heading", { name: "Recipes" })).toBeVisible();
+    await expect.poll(() => heard(page)).toBe("Recipes");
+    assertEquals(await size(page), await size(plain));
+    await page.goForward();
+    await expect(page.getByRole("heading", { name: "Flatbread" }))
+      .toBeVisible();
+    await expect.poll(() => heard(page)).toBe("Flatbread");
+
+    // The screen reader reads the element that takes the focus.
+    await page.route("**/recipes/lentil-soup", async (route) => {
+      const answer = await route.fetch();
+      const body = (await answer.text())
+        .replace("<h1>", '<h1 tabindex="-1" autofocus>');
+      await route.fulfill({ response: answer, body });
+    });
+    await open("Lentil soup");
+    await expect(page.getByRole("heading", { name: "Lentil soup" }))
+      .toBeFocused();
+    assertEquals(await heard(page), "Flatbread");
+    await open("All", "Recipes");
+    await expect.poll(() => heard(page)).toBe("Recipes");
+  }));
+
+Deno.test("newsroom: a change in the page says no title, and leaves the focus where the person put it", () =>
+  withExample("newsroom", async (page, url) => {
+    await page.goto(url);
+    const answer = Promise.withResolvers<void>();
+    await page.route("**/favorite", async (route) => {
+      await answer.promise;
+      await route.continue();
+    });
+    const favorite = page.getByRole("button", { name: /^Favorite/ }).first();
+    const before = await favorite.textContent();
+    await favorite.press("Enter");
+    // A click on a text takes the focus from the button.
+    await page.getByRole("heading").first().click();
+    const ended = page.evaluate(() =>
+      new Promise<void>((done) =>
+        document.addEventListener(
+          "htmx:finally:request",
+          () => setTimeout(done),
+          { once: true },
+        )
+      )
+    );
+    answer.resolve();
+    await ended;
+    await expect(favorite).not.toHaveText(before ?? "");
+    await expect(page.locator(":focus")).toHaveCount(0);
+    assertEquals(await heard(page), undefined);
+  }));
+
 Deno.test("inline-edit: a contact is edited, deleted, and restored", () =>
   withExample("inline-edit", async (page, url) => {
     await page.goto(url);
@@ -1314,6 +1406,32 @@ Deno.test("file-upload: the bar rises before the answer, and Stop keeps the file
       "video.bin 3,072 kB",
     ]);
     await expect(page.getByRole("progressbar")).toBeHidden();
+  }));
+
+Deno.test("file-upload: the focus returns to Upload after the answer, but not from another control", () =>
+  withExample("file-upload", async (page, url) => {
+    await page.goto(url);
+    const input = page.getByLabel("Files, 8 MB in total");
+    const upload = page.getByRole("button", { name: "Upload" });
+    await input.setInputFiles({
+      name: "notes.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.alloc(2048),
+    });
+    await upload.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("listitem")).toHaveText(["notes.txt 2 kB"]);
+    await expect(upload).toBeFocused();
+
+    // The person goes to another control during the upload.
+    await input.setInputFiles(megabytes(3, "video.bin"));
+    await upload.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("progressbar")).toBeVisible();
+    await input.focus();
+    await expect(page.getByRole("listitem")).toHaveCount(2);
+    await expect(upload).toBeEnabled();
+    await expect(input).toBeFocused();
   }));
 
 Deno.test("file-upload: without JavaScript, a file arrives, and the server refuses a large one", () =>

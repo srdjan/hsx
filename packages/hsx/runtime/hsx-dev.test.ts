@@ -135,3 +135,61 @@ Deno.test("dev: the panel says why a swap did not change the page", async () => 
     'Two elements have the ID "total".',
   );
 });
+
+Deno.test("dev: the panel names the element that a swap removed with the focus", async () => {
+  const { page } = openPage(
+    '<ul><li id="row"><button>Rename</button></li></ul>' +
+      '<input id="title">',
+  );
+  await import("./hsx-dev.js?focus");
+  const row = page.querySelector("#row")!;
+  const button = row.querySelector("button")!;
+  const input = page.querySelector("input")!;
+  const html = row.outerHTML;
+  const lost = (tag: string) =>
+    `POST /rows/1 removed ${tag}, and it had the focus. No element has the ` +
+    "focus now. Give the element an id that the answer keeps, use a morph " +
+    "swap, or put autoFocus on an element of the answer.";
+
+  for (
+    const [focused, target, style, removes, next, message] of [
+      [button, row, "outerHTML", true, page.body, lost('<button> "Rename"')],
+      [input, input, "outerHTML", true, page.body, lost('<input id="title">')],
+      // The answer has an element with autoFocus.
+      [button, row, "outerHTML", true, input, ""],
+      // The element stays in the page.
+      [button, row, "outerMorph", false, button, ""],
+      [button, row, "outerMorph", false, page.body, ""],
+      // The person asked for the removal.
+      [button, row, "delete", true, page.body, ""],
+      // A new page starts without a focus, as after a native link.
+      [button, page.body, "outerHTML", true, page.body, ""],
+    ] as const
+  ) {
+    const ctx = {
+      request: { method: "POST", action: "/rows/1" },
+      response: { status: 200 },
+      sourceElement: focused,
+      target,
+      text: "",
+    };
+    const tasks = [{ target, swapSpec: { style } }];
+    const focus = (element: unknown) =>
+      Object.defineProperty(page, "activeElement", {
+        value: element,
+        configurable: true,
+      });
+    focus(focused);
+    page.dispatchEvent(
+      new CustomEvent("htmx:before:swap", { detail: { ctx, tasks } }),
+    );
+    const parent = focused.parentElement!;
+    if (removes) focused.remove();
+    focus(next);
+    page.dispatchEvent(new CustomEvent("htmx:after:swap", { detail: { ctx } }));
+    assertEquals(page.querySelector("pre")?.textContent ?? "", message);
+    page.querySelector("aside")?.remove();
+    if (removes) parent.append(focused);
+  }
+  assertEquals(row.outerHTML, html);
+});
