@@ -142,6 +142,12 @@ an agent gets `render`. `headers` can be a function of the handler result.
 `HsxHttpError` has the same `leave` option for a guard. The second argument of a
 `check` of `review()` has the values that pass the field rules.
 
+**Return after a sign-in:** `pageOf(req)` gives the page that a person sees, for
+a visit, a fragment, a form, or a live region. `localRoute(text)` makes a route
+from untrusted text, or gives `undefined` for another site. `serveComponents`
+turns an `HsxHttpError` of a plain route object into its answer, so a region
+route can call the same guard. See `examples/rental-shop/`.
+
 **Approval of a change:** The `preview` option of `hsxComponent` answers a POST
 with 202 and a form that shows the change. `handler` runs only with the plan
 that the person saw: other data gives a 409 with the new preview. `hsx-agent`
@@ -242,10 +248,11 @@ import { createMcpHandler } from "@srdjan/hsx-mcp";
   current content version (`?v=`) stays in the browser for a year. A change of
   `hsx-bus.js` needs a new version in `script-hrefs.ts`, and a change of the kit
   needs one in `HSX_STYLES_HREF`: a test prints it. `runtime/htmx-page.js` is a
-  part of `/static/htmx.js`: a new page request drops an older page that still
-  loads, after a swap of `<body>` a screen reader hears the title, and a button
-  that `disableElt` disabled gets the focus back. A change of it needs a new
-  version of `HTMX_HREF`
+  part of `/static/htmx.js`: a page request that loses its connection goes to
+  the browser, a new page request drops an older page that still loads, after a
+  swap of `<body>` a screen reader hears the title, and a button that
+  `disableElt` disabled gets the focus back. A change of it needs a new version
+  of `HTMX_HREF`
 - `@srdjan/hsx/dev` - a module for `deno run --watch --preload`, never an
   import: the open page follows each edit and shows server faults. In this
   repository, a bare name after `--preload` fails with `--watch`, so use the

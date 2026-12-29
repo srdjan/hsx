@@ -59,6 +59,19 @@ const localPath = ({ path }: { readonly path: string }): string | null =>
     ? null
     : path;
 
+/**
+ * A route for a path from untrusted text, such as `next` in the address of a
+ * sign-in page. It is undefined when the text is not a path on this origin.
+ */
+export const localRoute = (
+  text: string | null | undefined,
+): BoundRoute | undefined => {
+  const path = localPath({ path: text ?? "" });
+  return path === null
+    ? undefined
+    : { tag: "bound-route", template: path, path };
+};
+
 const LEAVE_ERROR = "leave must be a path on this origin.";
 
 /**
@@ -460,12 +473,30 @@ const opensPage = ({ method, headers }: Request, answer: Response): boolean => {
     (mode === "navigate" || answer.headers.has("hx-redirect"));
 };
 
+const isOnThisHost = (req: Request, page: string): boolean =>
+  URL.canParse(page) && new URL(page).host === new URL(req.url).host;
+
 /** The page that sent this form, when it is on this host. */
 const formPage = (req: Request): string | undefined => {
   const page = req.headers.get("referer") ?? "";
-  return URL.canParse(page) && new URL(page).host === new URL(req.url).host
-    ? page
-    : undefined;
+  return isOnThisHost(req, page) ? page : undefined;
+};
+
+/**
+ * The page that a person sees, or opens with this request. For a fragment, a
+ * form, or a live region, it is the page that sent the request. It is `/` when
+ * the request does not name a page of this host.
+ */
+export const pageOf = (req: Request): BoundRoute => {
+  const { headers, method, url } = req;
+  const page = method === "GET" && isNavigation(headers)
+    ? url
+    : headers.get("hx-current-url") ?? headers.get("referer") ?? "";
+  const { pathname, search } = new URL(
+    isOnThisHost(req, page) ? page : "/",
+    url,
+  );
+  return localRoute(pathname + search) ?? route("/").bind();
 };
 
 const varyForNavigation = (

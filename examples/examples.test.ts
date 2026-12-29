@@ -2544,10 +2544,13 @@ Deno.test("payout-desk: without JavaScript, a second click sends no second payme
 // Another page after a change
 // =============================================================================
 
-const signIn = async (page: Page | FrameLocator): Promise<void> => {
+const signIn = async (
+  page: Page | FrameLocator,
+  opens = "Items",
+): Promise<void> => {
   await page.getByLabel("Name").fill("Mira");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Items" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: opens })).toBeVisible();
 };
 
 /** A last day before the first day, the correction, and the marked rental. */
@@ -2592,7 +2595,7 @@ Deno.test("rental-shop: the filters stay in the address, and a rental opens the 
       await rentKayak(page);
     }, RENT_ERROR)));
 
-Deno.test("rental-shop: after a sign-out in one window, a click in the other opens the sign-in page", () =>
+Deno.test("rental-shop: after a sign-out in one window, a click in the other opens the sign-in page, and then the same search", () =>
   withServer("rental-shop", (url) =>
     withChrome(async (page) => {
       // Two windows of one browser profile share the cookie.
@@ -2600,8 +2603,8 @@ Deno.test("rental-shop: after a sign-out in one window, a click in the other ope
       const [first, other] = [await context.newPage(), await context.newPage()];
       await first.goto(url);
       await signIn(first);
-      await other.goto(url);
-      await expect(other.getByRole("heading", { name: "Items" })).toBeVisible();
+      await other.goto(`${url}/?q=b`);
+      await expect(other.getByRole("status")).toHaveText("6 of 12 items");
 
       await first.getByRole("button", { name: "Sign out" }).click();
       await expect(first.getByRole("heading", { name: "Sign in" }))
@@ -2610,15 +2613,23 @@ Deno.test("rental-shop: after a sign-out in one window, a click in the other ope
       await expect(other.getByRole("heading", { name: "Sign in" }))
         .toBeVisible();
       assertEquals(new URL(other.url()).pathname, "/session");
-      await expect(other.getByLabel("Name")).toBeVisible();
-    })));
+
+      // An error of the form does not lose the page.
+      await other.getByLabel("Name").fill(" ");
+      await other.getByRole("button", { name: "Sign in" }).click();
+      await expect(other.getByRole("alert")).toBeVisible();
+      await signIn(other);
+      await expect(other.getByRole("status")).toHaveText("6 of 12 items");
+      await expect(other.getByLabel("Search")).toHaveValue("b");
+    }, { path: "/session", status: 422 })));
 
 Deno.test("rental-shop: without JavaScript, the same sign-in, error, rental, and sign-out work", () =>
   withServer("rental-shop", (url) =>
     withChrome(
       async (page) => {
         await page.goto(`${url}/rentals`);
-        await signIn(page);
+        await signIn(page, "Rentals");
+        await page.getByRole("link", { name: "Items" }).click();
         await page.getByLabel("Kind").selectOption("Kayak");
         await page.getByRole("button", { name: "Search" }).click();
         await expect(page.getByRole("status")).toHaveText("4 of 12 items");

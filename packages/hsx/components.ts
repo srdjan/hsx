@@ -49,6 +49,8 @@ export {
   HsxHttpError,
   type HsxPreview,
   type HttpMethod,
+  localRoute,
+  pageOf,
   type ServableComponent,
   serveComponents,
 } from "./hsx-component.ts";

@@ -9,6 +9,7 @@ import {
   assert,
   assertEquals,
   assertNotEquals,
+  assertRejects,
   assertThrows,
 } from "@std/assert";
 import { formFields } from "./components.ts";
@@ -932,6 +933,20 @@ Deno.test("a route beside the components can refuse a person with an HsxHttpErro
     303,
     "/sign-in",
   ]);
+
+  // A defect stays a defect of the server.
+  const broken = {
+    ...live,
+    handle: (): Response => {
+      throw new Error("defect");
+    },
+  };
+  await assertRejects(
+    async () =>
+      await serveComponents([broken], new Request("http://localhost/live")),
+    Error,
+    "defect",
+  );
 });
 
 Deno.test("serveComponents() returns null when no path matches", () => {

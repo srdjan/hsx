@@ -769,6 +769,32 @@ A function that all handlers call can refuse a person with the `leave` option of
 navigation gets a 303, and another client gets the status and the text. The
 address of `leave` must be a path on this origin.
 
+**Return after a sign-in.** `pageOf(req)` gives the page that the person sees or
+opens: the address of a visit, or the page that sent a fragment, a form, or a
+live region. Give it to the sign-in page. `localRoute(text)` makes a route from
+the text that comes back, and gives `undefined` for an address of another site.
+
+```ts
+import {
+  formFields,
+  HsxHttpError,
+  localRoute,
+  pageOf,
+  route,
+} from "@srdjan/hsx";
+
+const SignIn = route("/session");
+const signInLink = formFields({ next: {} });
+const refuse = (req: Request): never => {
+  throw new HsxHttpError(401, "Sign in first.", {
+    leave: signInLink.link(SignIn.bind(), { next: pageOf(req).path }),
+  });
+};
+// The sign-in form keeps `next` in a hidden field. After the sign-in:
+const leave = (next: string | undefined) =>
+  localRoute(next) ?? route("/").bind();
+```
+
 **Runnable example:** `deno task example:rental-shop`.
 
 ### Answer 304 without rendering

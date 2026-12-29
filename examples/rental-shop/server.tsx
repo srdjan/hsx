@@ -12,6 +12,8 @@ import {
   hsxPage,
   id,
   idName,
+  localRoute,
+  pageOf,
   type Renderable,
   serveComponents,
 } from "@srdjan/hsx";
@@ -57,11 +59,18 @@ const COOKIE = "Path=/; HttpOnly; SameSite=None; Secure; Partitioned";
 const sessionOf = (req: Request) =>
   /(?:^|; )sid=([^;]+)/.exec(req.headers.get("cookie") ?? "")?.[1] ?? "";
 
-/** Each handler calls this. Without a session, the person gets the sign-in page. */
+const signInLink = formFields({ next: {} });
+
+/**
+ * Each handler calls this. Without a session, the person gets the sign-in page,
+ * and then the page that they see now.
+ */
 const userOf = (req: Request): string => {
   const user = sessions.get(sessionOf(req));
   if (user !== undefined) return user;
-  throw new HsxHttpError(401, "Sign in first.", { leave: SignIn.bind() });
+  throw new HsxHttpError(401, "Sign in first.", {
+    leave: signInLink.link(SignIn.bind(), { next: pageOf(req).path }),
+  });
 };
 
 // The page
@@ -139,11 +148,14 @@ const FORM = {
 
 // Sign in and sign out. `leave` opens the next page, and `headers` sets the
 // cookie, for HTMX and for a browser without JavaScript.
-const person = formFields({ name: { required: true } });
+const person = formFields({ name: { required: true }, next: {} });
 const LONG = "Enter a name of at most 40 characters.";
-type Entry = { readonly session?: string; readonly name?: FieldFeedback };
-const EntryForm = ({ name }: Entry) => (
+type Entry = Readonly<
+  { session?: string; name?: FieldFeedback; next?: string | null }
+>;
+const EntryForm = ({ name, next }: Entry) => (
   <form {...FORM} post={SignIn.bind()}>
+    <input type="hidden" {...person.attrs.next} value={next ?? ""} />
     <Field label="Name" {...person.attrs.name} sent={name} />
     <button type="submit" data-variant="primary">Sign in</button>
   </form>
@@ -152,21 +164,27 @@ const EntryForm = ({ name }: Entry) => (
 const SignIn = hsxComponent("/session", {
   methods: ["GET", "POST"],
   async handler(req): Promise<Entry> {
-    if (req.method === "GET") return {};
+    if (req.method === "GET") {
+      return { next: new URL(req.url).searchParams.get("next") };
+    }
     const sent = person.review(await req.formData(), {
-      keep: ["name"],
+      keep: ["name", "next"],
       check: {
         name: (name) => /\S/.test(name) && name.length <= 40 ? undefined : LONG,
       },
     });
-    if (!sent.ok) return { name: sent.error.fields.name };
+    if (!sent.ok) {
+      const { name, next } = sent.error.fields;
+      return { name, next: next?.value };
+    }
     const session = crypto.randomUUID();
     // The oldest session ends when the shop has 200 sessions.
     if (sessions.size >= 200) sessions.delete([...sessions.keys()][0]);
     sessions.set(session, sent.value.name);
-    return { session };
+    return { session, next: sent.value.next };
   },
-  leave: ({ session }) => session ? Items.bind() : undefined,
+  leave: ({ session, next }) =>
+    session ? localRoute(next) ?? Items.bind() : undefined,
   headers: ({ session }): HeadersInit =>
     session ? { "set-cookie": `sid=${session}; ${COOKIE}` } : {},
   status: ({ name }) => name ? 422 : 200,
