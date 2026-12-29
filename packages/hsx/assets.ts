@@ -20,6 +20,7 @@ import dragScript from "./runtime/hsx-drag.js" with { type: "text" };
 import pageScript from "./runtime/htmx-page.js" with { type: "text" };
 import htmxScript from "./vendor/htmx.min.js" with { type: "text" };
 import { entityTag, holdsTag } from "./entity-tag.ts";
+import { SCRIPT_BROTLI } from "./script-brotli.ts";
 
 /** The text of each file, by its URL path. */
 export type AssetFiles = Readonly<Record<string, string>>;
@@ -63,6 +64,11 @@ function cachedEntityTag(
   return pending;
 }
 
+const acceptsBrotli = (req: Request): boolean =>
+  (req.headers.get("accept-encoding") ?? "").split(",").some((entry) =>
+    /^\s*br\s*(?:;\s*q=(?!0(?:\.0*)?\s*$).*)?$/i.test(entry)
+  );
+
 async function respond(
   req: Request,
   url: URL,
@@ -70,16 +76,32 @@ async function respond(
   etagPromise: Promise<string>,
 ): Promise<Response> {
   const etag = await etagPromise;
-  const cache = url.search === versionQuery(etag)
-    ? "public, max-age=31536000, immutable"
-    : "no-cache";
-  const headers = { "cache-control": cache, etag };
+  const current = url.search === versionQuery(etag);
+  // The version in the address names the content of the compressed script.
+  const brotli = current && acceptsBrotli(req)
+    ? SCRIPT_BROTLI[url.pathname + url.search]
+    : undefined;
+  const headers = {
+    "cache-control": current
+      ? "public, max-age=31536000, immutable"
+      : "no-cache",
+    // Two encodings of one content share a weak tag.
+    etag: brotli ? `W/${etag}` : etag,
+    vary: "accept-encoding",
+  };
   if (holdsTag(req, etag)) return new Response(null, { status: 304, headers });
 
   const type = url.pathname.endsWith(".css") ? "text/css" : "text/javascript";
-  return new Response(text, {
-    headers: { ...headers, "content-type": `${type}; charset=utf-8` },
-  });
+  return new Response(
+    brotli ? Uint8Array.from(atob(brotli), (c) => c.charCodeAt(0)) : text,
+    {
+      headers: {
+        ...headers,
+        "content-type": `${type}; charset=utf-8`,
+        ...(brotli && { "content-encoding": "br" }),
+      },
+    },
+  );
 }
 
 /**

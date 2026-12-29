@@ -621,8 +621,6 @@ a region does, and only a page without another HTMX attribute gains.
   with the present parts, so a recipe in the guide is probably enough.
 - **A dialog that opens when its content arrives.** Now it opens first, and it
   is empty after an error.
-- **Asset files with the best compression.** Brotli with the highest quality
-  gives the first paint 92 ms earlier on the slow connection, and gzip 340 ms.
 - **A sign of progress for a slow boosted link.** A request of 20 seconds shows
   nothing on the page.
 - **Typed attributes for WebMCP** (`toolname`, `tooldescription` on a form).

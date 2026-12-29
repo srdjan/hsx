@@ -65,6 +65,7 @@
     "test:styles:no-read": "deno test --deny-read packages/hsx-styles/mod.test.ts",
     "check": "deno check packages/hsx/mod.ts packages/hsx/regions.ts packages/hsx/routes.ts packages/hsx/assets.ts packages/hsx/dev.ts packages/hsx-styles/mod.ts packages/hsx-widgets/mod.ts packages/hsx-genui/mod.ts packages/hsx-agent/mod.ts packages/hsx-lens/mod.ts packages/hsx-lens/testing.ts packages/hsx-mcp/mod.ts && deno task check:examples",
     "check:examples": "deno check examples/*/server.tsx",
+    "brotli": "deno run --allow-read --allow-write=packages/hsx/script-brotli.ts tools/brotli.ts && deno fmt packages/hsx/script-brotli.ts",
     "coverage": "deno run --allow-read --allow-write --allow-run tools/coverage.ts",
     "quality": "deno task fmt && deno task lint && deno task check && deno task test && deno task test:examples && deno task test:styles:no-read && deno task coverage && deno audit --frozen-lockfile",
     "release:check": "deno task quality && deno run --allow-read --allow-net --allow-run --allow-env=HSX_RELEASE_TAG tools/release_check.ts && deno publish --dry-run --allow-dirty",

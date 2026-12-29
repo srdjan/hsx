@@ -5,6 +5,7 @@ import {
   assertStringIncludes,
 } from "@std/assert";
 import { assetHref, createAssetHandler, serveAssets } from "./assets.ts";
+import { BUS_HREF, DRAG_HREF, HTMX_HREF } from "./script-hrefs.ts";
 
 const get = (path: string, init?: RequestInit) =>
   new Request(`http://localhost${path}`, init);
@@ -74,6 +75,49 @@ Deno.test("serveAssets() revalidates an old assetHref or one with extra paramete
     changed?.headers.get("etag"),
     '"cf2f3b65895957890cca9e75c01fb700125e11c94019116ea4a0e69434bd0c0c"',
   );
+});
+
+Deno.test("a browser that accepts Brotli gets each script compressed, with the same text", async () => {
+  for (const href of [HTMX_HREF, BUS_HREF, DRAG_HREF]) {
+    const script = await (await serveAssets(get(href)))?.text() ?? "";
+    for (const accept of ["gzip, deflate, br, zstd", "br;q=0.5", "BR"]) {
+      const headers = { "accept-encoding": accept };
+      const res = await serveAssets(get(href, { headers }));
+      assertEquals(
+        res?.headers.get("content-encoding"),
+        "br",
+        `${href} has no compressed file. Run \`deno task brotli\`.`,
+      );
+      assertEquals(res?.headers.get("vary"), "accept-encoding");
+      const plain = res?.body?.pipeThrough(new DecompressionStream("brotli"));
+      assertEquals(await new Response(plain).text(), script);
+
+      // The bytes differ from the plain file, so the tag must be weak.
+      const etag = res?.headers.get("etag") ?? "";
+      assertEquals(etag.startsWith('W/"'), true);
+      const same = await serveAssets(
+        get(href, { headers: { ...headers, "if-none-match": etag } }),
+      );
+      assertEquals([same?.status, same?.headers.get("etag")], [304, etag]);
+    }
+    for (const accept of ["", "gzip", "br;q=0", "gzip, br; q=0.000", "brx"]) {
+      const res = await serveAssets(
+        get(href, { headers: { "accept-encoding": accept } }),
+      );
+      assertEquals(res?.headers.get("content-encoding"), null, accept);
+      assertEquals(res?.headers.get("vary"), "accept-encoding");
+      assertEquals(await res?.text(), script);
+    }
+  }
+});
+
+Deno.test("a file of the application at the address of a script keeps its own text", async () => {
+  const request = get(HTMX_HREF, { headers: { "accept-encoding": "br" } });
+  const files = { "/static/htmx.js": "own()" };
+  for (const serve of [createAssetHandler(files), serveAssets]) {
+    const res = await serve(request, files);
+    assertEquals(await res?.text(), "own()");
+  }
 });
 
 Deno.test("serveAssets() returns null for a request that is not for an asset", () => {

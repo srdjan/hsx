@@ -100,10 +100,13 @@ exactly, public caches and browsers can reuse it for one year without a request.
 For a missing version, an old version, or extra parameters, the server sends the
 current file with `no-cache` and an ETag for revalidation.
 
-Deno does not compress a response unless you set `automaticCompression`. With
-Brotli, the HTMX file then has 13 KB in place of 37 KB. A Server-Sent Events
-stream stays uncompressed. Read [Security](#security) before you compress a page
-that contains a secret.
+The package contains these scripts compressed with Brotli at the best quality. A
+browser that accepts Brotli gets them at the current address. The HTMX file then
+has 12.5 KB in place of 39 KB.
+
+Deno does not compress another response, such as a page or a stylesheet, unless
+you set `automaticCompression`. A Server-Sent Events stream stays uncompressed.
+Read [Security](#security) before you compress a page that contains a secret.
 
 To serve your own stylesheets and scripts in the same way, pass their text by
 path:
