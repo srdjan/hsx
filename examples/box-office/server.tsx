@@ -70,7 +70,7 @@ const results = (checks?: readonly Trial[]) =>
     <article class="stack" data-page-ticket>
       <h3>{index === 0 ? "With JavaScript" : "Without JavaScript"}</h3>
       <div class="cluster">
-        <strong class="badge" data-tone={result.passed ? "success" : "danger"}>
+        <strong class="badge" tone={result.passed ? "success" : "danger"}>
           {result.passed ? "Passed" : "Failed"}
         </strong>
         HTTP {result.status}
@@ -162,7 +162,7 @@ export const boxOffice = () => {
           <option value="2">2 seats</option>
         </select>
       </div>
-      <button id={`book-${show}`} type="submit" data-variant="primary">
+      <button id={`book-${show}`} type="submit" variant="primary">
         Book
       </button>
     </form>

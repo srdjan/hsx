@@ -82,7 +82,7 @@ const Page = hsxPage(() => (
               />
             </div>
             <div>
-              <button type="submit" data-variant="primary">Send</button>
+              <button type="submit" variant="primary">Send</button>
             </div>
           </form>
         </main>

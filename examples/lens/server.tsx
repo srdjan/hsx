@@ -66,7 +66,7 @@ const Page = hsxPage(() => (
             <button type="button" get={Stock.bind()} target={ids.stock}>
               Show stock
             </button>
-            <a href="/__hsx" data-variant="primary">Open the Lens</a>
+            <a href="/__hsx" variant="primary">Open the Lens</a>
           </div>
           <div id="item" aria-live="polite"></div>
         </main>

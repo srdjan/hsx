@@ -161,7 +161,7 @@ const list = (filter: string, limit: number): Region<List, never> => ({
               {name}
             </a>
             <span>Bin {bin}</span>
-            <span class="badge" data-tone={stock ? "success" : "danger"}>
+            <span class="badge" tone={stock ? "success" : "danger"}>
               {stock} in stock
             </span>
           </li>
@@ -172,7 +172,7 @@ const list = (filter: string, limit: number): Region<List, never> => ({
         ? (
           <a
             id="more"
-            data-variant="secondary"
+            variant="secondary"
             href={listPath(filter, limit + STEP)}
             get={listPath(filter, limit + STEP)}
             target={listId}

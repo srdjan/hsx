@@ -91,7 +91,7 @@ const Page = hsxPage(() => (
                 placeholder="Add a task"
                 required
               />
-              <button type="submit" data-variant="primary">Add</button>
+              <button type="submit" variant="primary">Add</button>
             </form>
             <TodoList.Component todos={todos} />
           </section>

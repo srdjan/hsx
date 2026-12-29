@@ -26,7 +26,7 @@ function OverviewContent() {
     <>
       <h2>Overview</h2>
       <p>Quick summary of your account.</p>
-      <dl class="stats">
+      <dl stats>
         <div>
           <dt>Projects</dt>
           <dd>
@@ -55,7 +55,7 @@ function OverviewContent() {
       <div class="cluster">
         <button
           type="button"
-          data-variant="primary"
+          variant="primary"
           aria-haspopup="dialog"
           commandfor="modal"
           command="show-modal"
@@ -100,7 +100,7 @@ function SettingsContent() {
         <input type="checkbox" role="switch" checked /> Notifications
       </label>
       <div class="cluster">
-        <button type="button" data-variant="primary">Save</button>
+        <button type="button" variant="primary">Save</button>
       </div>
     </>
   );
@@ -118,7 +118,7 @@ function ModalContent() {
       <footer>
         <button
           type="button"
-          data-variant="ghost"
+          variant="ghost"
           commandfor="modal"
           command="close"
         >
@@ -126,7 +126,7 @@ function ModalContent() {
         </button>
         <button
           type="button"
-          data-variant="primary"
+          variant="primary"
           post={ModalConfirm.bind()}
           target={ids.confirmResult}
           swap="innerHTML"
@@ -142,7 +142,7 @@ function ModalContent() {
 
 function Notification(props: { message: string }) {
   return (
-    <div class="callout" data-tone="success">
+    <div class="callout" tone="success">
       <p>{props.message}</p>
     </div>
   );

@@ -30,7 +30,7 @@ const State = ({ index, swapOob }: Part & { readonly index: number }) => (
   <span
     id={`state-${index}`}
     class="badge"
-    data-tone={index < archived ? "success" : undefined}
+    tone={index < archived ? "success" : undefined}
     swapOob={swapOob}
   >
     {index < archived ? "Archived" : "Open"}
@@ -117,7 +117,7 @@ const Page = hsxPage(() => (
                 value="Archive the old orders"
                 required
               />
-              <button type="submit" data-variant="primary">Send</button>
+              <button type="submit" variant="primary">Send</button>
             </form>
           </section>
           <h2>Old orders</h2>

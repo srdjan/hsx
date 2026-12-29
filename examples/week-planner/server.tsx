@@ -220,7 +220,7 @@ const Notice = (o: Outcome) =>
         }).map(([name, value]) => (
           <input type="hidden" name={name} value={value} />
         ))}
-        <button type="submit" data-variant="primary" autoFocus>
+        <button type="submit" variant="primary" autoFocus>
           Apply my change
         </button>
       </form>
@@ -271,7 +271,7 @@ const BookingView = (
             id={`${step}-${key}`}
             name="step"
             value={step}
-            data-size="sm"
+            size="sm"
             autoFocus={used === `${step}-${key}`}
           >
             {STEPS[step].label}

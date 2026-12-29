@@ -72,7 +72,7 @@ const TodoList = hsxComponent("/todos", {
               <button
                 type="button"
                 id={`delete-${t.id}`}
-                data-variant="ghost"
+                variant="ghost"
                 delete={TodoDelete.bind({ id: t.id })}
                 target={ids.list}
                 swap="outerHTML"
@@ -155,7 +155,7 @@ const Page = hsxPage(() => (
                 placeholder="What needs to be done?"
                 required
               />
-              <button type="submit" data-variant="primary">Add</button>
+              <button type="submit" variant="primary">Add</button>
             </form>
             <TodoList.Component todos={todos} removed={false} />
           </div>

@@ -134,7 +134,7 @@ const wall = (visit: string): Region<Wall, never> => ({
         {services.map(({ name, ms }) => (
           <li id={`service-${name}`} class="cluster">
             <span>{name}</span>
-            <span class="badge" data-tone={ms > 400 ? "danger" : "success"}>
+            <span class="badge" tone={ms > 400 ? "danger" : "success"}>
               {ms > 400 ? "Slow" : "OK"}
             </span>
             <span>{ms} ms</span>
@@ -173,7 +173,7 @@ const SignInForm = ({ visit }: { readonly visit: string }) => (
       swap="outerHTML"
     >
       <p role="alert">Your session ended.</p>
-      <button type="submit" data-variant="primary" autoFocus>Sign in</button>
+      <button type="submit" variant="primary" autoFocus>Sign in</button>
     </form>
     <LinkState oob />
   </>

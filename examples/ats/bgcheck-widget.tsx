@@ -175,7 +175,7 @@ export const bgcheckWidget: Widget<BgCheckProps> = {
           </p>
           <button
             type="button"
-            data-variant="primary"
+            variant="primary"
             post={`/bgcheck/${candidateId}/initiate`}
             target="closest hsx-bgcheck"
             swap="outerHTML"
@@ -192,7 +192,7 @@ export const bgcheckWidget: Widget<BgCheckProps> = {
         <div class="cluster">
           <span
             class="badge"
-            data-tone={status === "pending" ? "neutral" : "info"}
+            tone={status === "pending" ? "neutral" : "info"}
           >
             {statusLabel}
           </span>
@@ -211,7 +211,7 @@ export const bgcheckWidget: Widget<BgCheckProps> = {
       <div class="cluster">
         <span
           class="badge"
-          data-tone={status === "passed" ? "success" : "danger"}
+          tone={status === "passed" ? "success" : "danger"}
         >
           {statusLabel}
         </span>

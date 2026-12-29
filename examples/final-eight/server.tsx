@@ -189,7 +189,7 @@ const Page = hsxPage(({ rate }: { readonly rate: Rate }) => (
           <header class="cluster">
             <h1>Final eight</h1>
             <form post={Start.bind()}>
-              <button type="submit" data-variant="primary">Start race</button>
+              <button type="submit" variant="primary">Start race</button>
             </form>
           </header>
           <nav class="cluster" aria-label="Update rate">

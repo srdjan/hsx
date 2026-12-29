@@ -68,7 +68,7 @@ const Page = hsxPage(() => (
         <main class="center stack" data-width="narrow">
           <h1>Coffee cup</h1>
           <form class="cluster" post={Order.bind()} target={orderCount}>
-            <button type="submit" data-variant="primary">Order one</button>
+            <button type="submit" variant="primary">Order one</button>
             <output id="order-count">0 ordered</output>
           </form>
           <section class="card stack" aria-labelledby="delivery">

@@ -116,7 +116,7 @@ const ContactView = (
                 autoFocus
               />
               {state.error
-                ? <p id={`error-${key}`} data-tone="danger">{state.error}</p>
+                ? <p id={`error-${key}`} tone="danger">{state.error}</p>
                 : null}
             </div>
             <div>
@@ -129,7 +129,7 @@ const ContactView = (
               />
             </div>
             <div class="cluster">
-              <button type="submit" data-variant="primary">Save</button>
+              <button type="submit" variant="primary">Save</button>
               <button
                 type="button"
                 get={url}

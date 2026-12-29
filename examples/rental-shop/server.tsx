@@ -105,7 +105,7 @@ const Page = hsxPage(({ title, user, children }: Shell) => (
               <a href={Rentals.bind().path}>Rentals</a>
               <form class="cluster" method="post" post={SignOut.bind()}>
                 <span>{user}</span>
-                <button type="submit" data-variant="ghost">Sign out</button>
+                <button type="submit" variant="ghost">Sign out</button>
               </form>
             </nav>
           )}
@@ -156,7 +156,7 @@ const EntryForm = ({ name, next }: Entry) => (
   <form {...FORM} post={SignIn.bind()}>
     <input type="hidden" {...person.attrs.next} value={next ?? ""} />
     <Field label="Name" {...person.attrs.name} sent={name} />
-    <button type="submit" data-variant="primary">Sign in</button>
+    <button type="submit" variant="primary">Sign in</button>
   </form>
 );
 
@@ -286,7 +286,7 @@ const RentForm = ({ item, sent: { from, to } = {} }: Draft) => (
     <p>{money(item.cents)} a day</p>
     <Field label="First day" type="date" {...dates.attrs.from} sent={from} />
     <Field label="Last day" type="date" {...dates.attrs.to} sent={to} />
-    <button type="submit" data-variant="primary">Rent</button>
+    <button type="submit" variant="primary">Rent</button>
   </form>
 );
 

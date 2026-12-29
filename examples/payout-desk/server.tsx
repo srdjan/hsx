@@ -209,7 +209,7 @@ const Desk = ({ answer }: { readonly answer?: Answer }) => {
             <Options names={FAULT_NAMES} chosen={refusal?.sent.fault} />
           </select>
         </div>
-        <button type="submit" data-variant="primary">Send payment</button>
+        <button type="submit" variant="primary">Send payment</button>
       </form>
       <section class="card stack" aria-labelledby="account">
         <h2 id="account">Account</h2>

@@ -151,7 +151,7 @@ const CutCard = ({ category, percent, rows }: Cut): Renderable => (
       </tbody>
     </table>
     <div>
-      <button type="submit" data-variant="primary">Approve</button>
+      <button type="submit" variant="primary">Approve</button>
     </div>
   </div>
 );
@@ -163,7 +163,7 @@ const Note = (
   <p
     role={done ? "status" : "alert"}
     class="callout"
-    data-tone={done ? "success" : "danger"}
+    tone={done ? "success" : "danger"}
     tabindex={-1}
     autofocus={done}
   >
@@ -225,7 +225,7 @@ const PriceForm = ({ item: { key, name } }: { readonly item: Item }) => (
       autocomplete="off"
       required
     />
-    <button id={`save-${key}`} type="submit" data-size="sm">Save</button>
+    <button id={`save-${key}`} type="submit" size="sm">Save</button>
   </form>
 );
 
@@ -428,7 +428,7 @@ const Page = hsxPage(
                     />
                   </div>
                   <div>
-                    <button type="submit" data-variant="primary">Send</button>
+                    <button type="submit" variant="primary">Send</button>
                   </div>
                 </form>
               </section>

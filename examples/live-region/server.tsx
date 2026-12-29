@@ -83,7 +83,7 @@ const Page = hsxPage(() => (
             {place(stock(), <p>Loading...</p>, "morph")}
             <div class="cluster">
               <form post={Order.bind()}>
-                <button type="submit" data-variant="primary">Order one</button>
+                <button type="submit" variant="primary">Order one</button>
               </form>
               <form post={Delivery.bind()}>
                 <button type="submit">Deliver ten</button>

@@ -183,7 +183,7 @@ const Body = (article: Article) => (
         post={Remove.bind({ slug: article.slug })}
         statusSwap={GONE}
       >
-        <button type="submit" data-variant="danger">Delete</button>
+        <button type="submit" variant="danger">Delete</button>
       </form>
     </div>
   </article>

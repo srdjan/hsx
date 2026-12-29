@@ -120,14 +120,14 @@ const STATUS_LABELS: Record<CandidateStatus, string> = {
   rejected: "Rejected",
 };
 
-const STATUS_TONES: Record<CandidateStatus, string> = {
+const STATUS_TONES = {
   applied: "info",
   screening: "neutral",
   interview: "accent",
   offer: "success",
   hired: "success",
   rejected: "danger",
-};
+} as const satisfies Record<CandidateStatus, string>;
 
 const PIPELINE_STEPS: CandidateStatus[] = [
   "applied",
@@ -143,7 +143,7 @@ const PIPELINE_STEPS: CandidateStatus[] = [
 
 function StatusBadge({ status }: { status: CandidateStatus }) {
   return (
-    <span class="badge" data-tone={STATUS_TONES[status]}>
+    <span class="badge" tone={STATUS_TONES[status]}>
       {STATUS_LABELS[status]}
     </span>
   );
@@ -207,7 +207,7 @@ const CandidateList = hsxComponent("/candidates", {
         <li>
           <button
             type="button"
-            data-variant="ghost"
+            variant="ghost"
             data-page-candidate
             get={`/candidates/${c.id}`}
             target={ids.candidateDetail}
@@ -254,8 +254,8 @@ const CandidateDetail = hsxComponent("/candidates/:id", {
           {PIPELINE_STEPS.map((step) => (
             <button
               type="button"
-              data-size="sm"
-              data-variant={step === candidate.status ? "primary" : "secondary"}
+              size="sm"
+              variant={step === candidate.status ? "primary" : "secondary"}
               aria-pressed={step === candidate.status ? "true" : "false"}
               post={`/candidates/${candidate.id}/status`}
               vals={{ status: step }}
@@ -267,10 +267,8 @@ const CandidateDetail = hsxComponent("/candidates/:id", {
           ))}
           <button
             type="button"
-            data-size="sm"
-            data-variant={candidate.status === "rejected"
-              ? "danger"
-              : "secondary"}
+            size="sm"
+            variant={candidate.status === "rejected" ? "danger" : "secondary"}
             aria-pressed={candidate.status === "rejected" ? "true" : "false"}
             post={`/candidates/${candidate.id}/status`}
             vals={{ status: "rejected" }}

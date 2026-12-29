@@ -28,7 +28,7 @@ const FORM_VALIDATION_STYLES = `
   }
 `;
 
-const STRENGTH_TONES = ["danger", "danger", "info", "success"];
+const STRENGTH_TONES = ["danger", "danger", "info", "success"] as const;
 
 function PasswordStrength(props: { level: number }) {
   return (
@@ -37,7 +37,7 @@ function PasswordStrength(props: { level: number }) {
       max={3}
       value={props.level}
       aria-label="Strength"
-      data-tone={STRENGTH_TONES[props.level]}
+      tone={STRENGTH_TONES[props.level]}
       data-page-strength
     />
   );
@@ -45,7 +45,7 @@ function PasswordStrength(props: { level: number }) {
 
 function FormResult(props: { success: boolean; message: string }) {
   return (
-    <div class="callout" data-tone={props.success ? "success" : "danger"}>
+    <div class="callout" tone={props.success ? "success" : "danger"}>
       <p>{props.message}</p>
     </div>
   );
@@ -219,7 +219,7 @@ function registration(submission?: Submission) {
       <UsernameField feedback={feedback?.fields.username} />
       <EmailField feedback={feedback?.fields.email} />
       <PasswordField feedback={feedback?.fields.password} />
-      <button type="submit" data-variant="primary">Create Account</button>
+      <button type="submit" variant="primary">Create Account</button>
       <div id="form-result" role="status">
         {feedback && (
           <FormResult

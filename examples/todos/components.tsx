@@ -81,7 +81,7 @@ function TodoItem(props: { todo: Todo; filter: Filter; key?: number }) {
       </label>
       <button
         type="button"
-        data-variant="ghost"
+        variant="ghost"
         post={TodoDelete.bind({ id: todo.id })}
         vals={{ filter }}
         target={ids.app}
@@ -135,7 +135,7 @@ function TodoFilters(props: { current: Filter }) {
         <button
           type="button"
           id={`filter-${f}`}
-          data-variant={f === current ? "primary" : "ghost"}
+          variant={f === current ? "primary" : "ghost"}
           get={TodoList.bind()}
           target={ids.app}
           swap="outerHTML"
@@ -155,7 +155,7 @@ function ClearCompleted(props: { items: Todo[]; filter: Filter }) {
     <button
       type="button"
       id="clear-completed"
-      data-variant="ghost"
+      variant="ghost"
       post={TodoClear.bind()}
       vals={{ filter: props.filter }}
       target={ids.app}
@@ -191,7 +191,7 @@ export function TodoApp(props: ViewState) {
           required
           autofocus={typing}
         />
-        <button type="submit" data-variant="primary">Add</button>
+        <button type="submit" variant="primary">Add</button>
       </form>
 
       <TodoListView items={items} filter={filter} />

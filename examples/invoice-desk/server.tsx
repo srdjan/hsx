@@ -186,7 +186,7 @@ function desk(draft: Draft): Renderable {
             : feedback?.autoFocus}
         />
         {show && issue && (
-          <small id={idName(message)} data-tone="danger">
+          <small id={idName(message)} tone="danger">
             {issue.tag === "invalid" ? issue.message : "Enter a value."}
           </small>
         )}
@@ -204,7 +204,7 @@ function desk(draft: Draft): Renderable {
       >
         <header class="cluster" data-page-heading>
           <h1>Invoice desk</h1>
-          <button type="submit" data-variant="primary">Send invoice</button>
+          <button type="submit" variant="primary">Send invoice</button>
         </header>
         {draft.error && <p role="alert">{draft.error}</p>}
         {draft.message && <p role="status">{draft.message}</p>}

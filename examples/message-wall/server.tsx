@@ -219,7 +219,7 @@ const show = (wall: Wall, off: boolean, url: URL, error?: string) => {
             >
               <label for="message">Message</label>
               {editor("")}
-              <button type="submit" data-variant="primary">Send</button>
+              <button type="submit" variant="primary">Send</button>
             </form>
             <div class="grid">
               <section class="card">

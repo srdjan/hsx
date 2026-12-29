@@ -35,7 +35,7 @@ const LAZY_LOADING_STYLES = `
 
 function StatsContent() {
   return (
-    <dl class="stats">
+    <dl stats>
       <div>
         <dt>Users</dt>
         <dd>
@@ -190,7 +190,7 @@ const Page = hsxPage(() => (
             swap="innerHTML"
           >
             <h2 id="stats-title">Statistics</h2>
-            <dl class="stats" aria-busy="true" inert>
+            <dl stats aria-busy="true" inert>
               {["Users", "Active", "Retention"].map((label) => (
                 <div>
                   <dt>{label}</dt>

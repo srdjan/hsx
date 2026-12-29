@@ -49,7 +49,7 @@ async function* build(signal: AbortSignal) {
     <output
       id="build-status"
       class="badge"
-      data-tone="success"
+      tone="success"
       swapOob="outerMorph"
     >
       Passed
@@ -63,7 +63,7 @@ const Build = hsxComponent("/build", {
   render: () => (
     <>
       <p>
-        <output id="build-status" class="badge" data-tone="info">
+        <output id="build-status" class="badge" tone="info">
           Running
         </output>
       </p>
@@ -85,7 +85,7 @@ const Page = hsxPage(() => (
         <main class="center stack" data-width="narrow">
           <h1>Build log</h1>
           <form post={Build.bind()} target={ids.build}>
-            <button type="submit" data-variant="primary">Start a build</button>
+            <button type="submit" variant="primary">Start a build</button>
           </form>
           <section id="build" class="stack" aria-label="Build"></section>
         </main>

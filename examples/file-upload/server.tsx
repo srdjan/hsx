@@ -109,7 +109,7 @@ const Files = hsxComponent("/files", {
   render: () => (
     <>
       <FileItems />
-      <p id="upload-error" role="alert" data-tone="danger" swapOob="true"></p>
+      <p id="upload-error" role="alert" tone="danger" swapOob="true"></p>
     </>
   ),
 });
@@ -162,9 +162,9 @@ const Page = hsxPage(() => (
                 }}
               />
             </div>
-            <p id="upload-error" role="alert" data-tone="danger"></p>
+            <p id="upload-error" role="alert" tone="danger"></p>
             <div class="cluster" data-page-actions>
-              <button type="submit" data-variant="primary">Upload</button>
+              <button type="submit" variant="primary">Upload</button>
               {/* Each new upload removes the text of an earlier Stop. */}
               <progress
                 max={100}

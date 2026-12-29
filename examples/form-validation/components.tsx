@@ -58,7 +58,7 @@ export function Field(
       />
       <p
         id={idName(messageId)}
-        data-tone={message && (check?.valid ? "success" : "danger")}
+        tone={message ? (check?.valid ? "success" : "danger") : undefined}
       >
         {message}
       </p>

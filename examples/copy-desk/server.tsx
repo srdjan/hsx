@@ -241,7 +241,7 @@ const editor = ({ base, draft, message, review }: Editor) => (
     <p
       id="feedback"
       role={review ? "alert" : "status"}
-      data-tone={review ? "danger" : undefined}
+      tone={review ? "danger" : undefined}
       data-page-feedback
     >
       {message}
@@ -276,7 +276,7 @@ const editor = ({ base, draft, message, review }: Editor) => (
         </div>
       );
     })}
-    <button type="submit" data-variant="primary">Save</button>
+    <button type="submit" variant="primary">Save</button>
   </form>
 );
 
@@ -295,7 +295,7 @@ const Save = hsxComponent("/save", {
   render: (result) =>
     result.ok
       ? editor(result.value)
-      : <span data-tone="danger">{result.error.message}</span>,
+      : <span tone="danger">{result.error.message}</span>,
   native: (result) =>
     Page.render(result.ok ? result.value : result.error, {
       status: saveStatus(result),

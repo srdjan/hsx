@@ -139,7 +139,7 @@ const desk = share((): Region<WorkState<Progress>, never> => ({
           id="status"
           role="status"
           class="callout"
-          data-tone={status === "failed" ? "danger" : "info"}
+          tone={status === "failed" ? "danger" : "info"}
         >
           {text}
         </p>
@@ -163,7 +163,7 @@ const desk = share((): Region<WorkState<Progress>, never> => ({
           <button
             id="action"
             type="submit"
-            data-variant="primary"
+            variant="primary"
             aria-disabled={status === "stopping" ? "true" : undefined}
           >
             {label}

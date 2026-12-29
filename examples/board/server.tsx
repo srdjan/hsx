@@ -237,10 +237,8 @@ const AddForm = ({ who, error }: Viewer & { readonly error?: string }) => (
       aria-invalid={error ? "true" : undefined}
       aria-describedby={error ? "add-error" : undefined}
     />
-    <button id="add-button" type="submit" data-variant="primary">Add</button>
-    {error
-      ? <p id="add-error" role="alert" data-tone="danger">{error}</p>
-      : null}
+    <button id="add-button" type="submit" variant="primary">Add</button>
+    {error ? <p id="add-error" role="alert" tone="danger">{error}</p> : null}
   </form>
 );
 
@@ -256,7 +254,7 @@ const CardView = ({ who, card }: Viewer & { readonly card: Card }) => {
   const move = (by: -1 | 1, label: string, sign: string) => (
     <button
       type="button"
-      data-size="sm"
+      size="sm"
       post={MoveCard.bind(params)}
       vals={{ by }}
       aria-label={`Move ${title} ${label}`}
@@ -268,7 +266,7 @@ const CardView = ({ who, card }: Viewer & { readonly card: Card }) => {
   return (
     <li id={`card-${key}`} class="card stack" data-page-card>
       {editors.map((person) => (
-        <small class="badge" data-tone="info">{person} is editing</small>
+        <small class="badge" tone="info">{person} is editing</small>
       ))}
       {draft?.mine !== undefined
         ? (
@@ -290,7 +288,7 @@ const CardView = ({ who, card }: Viewer & { readonly card: Card }) => {
                 type="button"
                 put={CardItem.bind(params)}
                 vals={{ title: draft.mine }}
-                data-variant="primary"
+                variant="primary"
                 autoFocus={focus(`mine-${key}`)}
               >
                 Keep mine
@@ -316,7 +314,7 @@ const CardView = ({ who, card }: Viewer & { readonly card: Card }) => {
               autoFocus={focus(`title-${key}`)}
             />
             <div class="cluster">
-              <button type="submit" data-variant="primary">Save</button>
+              <button type="submit" variant="primary">Save</button>
               <button type="button" delete={CardDraft.bind(params)}>
                 Cancel
               </button>
@@ -332,7 +330,7 @@ const CardView = ({ who, card }: Viewer & { readonly card: Card }) => {
               <button
                 id={`rename-${key}`}
                 type="button"
-                data-size="sm"
+                size="sm"
                 post={CardDraft.bind(params)}
                 aria-label={`Rename ${title}`}
                 autoFocus={focus(`rename-${key}`)}

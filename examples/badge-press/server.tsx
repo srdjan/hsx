@@ -117,7 +117,7 @@ const editor = ({ roster, error }: Draft): Renderable => (
       or Sponsor).
     </p>
     {error && (
-      <p role="alert" id="error" class="callout" data-tone="danger">{error}</p>
+      <p role="alert" id="error" class="callout" tone="danger">{error}</p>
     )}
     <textarea
       {...fields.attrs.roster}
@@ -132,7 +132,7 @@ const editor = ({ roster, error }: Draft): Renderable => (
       {roster.startsWith("\n") ? "\n" : ""}
       {roster}
     </textarea>
-    <button type="submit" data-variant="primary">Prepare badges</button>
+    <button type="submit" variant="primary">Prepare badges</button>
   </form>
 );
 
@@ -177,7 +177,7 @@ const sheets = (job: Job) => (
               <article class="card stack" data-page-badge>
                 <header>
                   <code>{badge.code}</code>
-                  <span class="badge" data-tone="accent">{badge.role}</span>
+                  <span class="badge" tone="accent">{badge.role}</span>
                 </header>
                 <strong>{badge.name}</strong>
               </article>
@@ -272,7 +272,7 @@ const Prepare = hsxComponent("/jobs", {
           <a
             href={Completed.bind({ id: result.value.id })}
             autoFocus
-            data-variant="primary"
+            variant="primary"
           >
             Open job
           </a>

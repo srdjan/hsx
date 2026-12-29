@@ -171,7 +171,7 @@ const newerRegion = (since: number, f: Filter) => ({
   }),
   view: (n: number) =>
     n === 0 ? null : (
-      <div class="callout" data-tone="info" data-page-head>
+      <div class="callout" tone="info" data-page-head>
         <p>{n} newer {n === 1 ? "trace" : "traces"}</p>
         <button
           type="button"
@@ -237,7 +237,7 @@ const renderRow = (t: Trace, f: Filter) => (
     <td>{t.time}</td>
     <td>{t.service}</td>
     <td data-page-mono>{t.route}</td>
-    <td data-tone={toneFor(t.status)}>{t.status}</td>
+    <td tone={toneFor(t.status)}>{t.status}</td>
     <td>
       <data value={String(t.ms)}>{t.ms} ms</data>
     </td>

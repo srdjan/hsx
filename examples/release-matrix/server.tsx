@@ -174,7 +174,7 @@ const logRow = ([seq, region, status, bytes, ms]: LogEntry) => (
   <tr key={seq}>
     <td>{LABELS[region]}</td>
     <td>
-      <span class="badge" data-tone={status === 304 ? "info" : "success"}>
+      <span class="badge" tone={status === 304 ? "info" : "success"}>
         {status}
       </span>
     </td>
@@ -229,7 +229,7 @@ const serviceRow = ([code, name, ver, hash, count, updated]: ServiceRow) => (
       <data value={String(count)}>{count} / {count}</data>
     </td>
     <td>
-      <span class="badge" data-tone={updated ? "accent" : "success"}>
+      <span class="badge" tone={updated ? "accent" : "success"}>
         {updated ? "Updated" : "Healthy"}
       </span>
     </td>
@@ -292,14 +292,14 @@ const MatrixPanel = ({ visitor, state, error }: MatrixProps) => {
             <button
               id="deploy-button"
               type="submit"
-              data-variant="primary"
-              data-size="sm"
+              variant="primary"
+              size="sm"
             >
               Deploy
             </button>
           </form>
         </div>
-        <p id="deploy-error" role="alert" data-tone="danger" data-page-error>
+        <p id="deploy-error" role="alert" tone="danger" data-page-error>
           {error}
         </p>
         <div

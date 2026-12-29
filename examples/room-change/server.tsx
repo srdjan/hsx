@@ -48,7 +48,7 @@ const Plan = ({ attendance }: Workshop) => (
 );
 
 const Moved = () => (
-  <p role="status" class="callout" data-tone="success" tabindex={-1} autofocus>
+  <p role="status" class="callout" tone="success" tabindex={-1} autofocus>
     The workshop is in Room B.
   </p>
 );
@@ -72,7 +72,7 @@ const Move = hsxComponent("/move", {
             <strong>Private note</strong>
             <p>Keep the front row free for interpreters.</p>
           </aside>
-          <button type="submit" data-variant="primary" autofocus>
+          <button type="submit" variant="primary" autofocus>
             Approve
           </button>
         </>
@@ -262,7 +262,7 @@ const Page = hsxPage(({ proposal }: { readonly proposal?: Renderable }) => (
               <h2>Chat</h2>
               <form class="stack" post={Chat.bind()} target="#answer">
                 <p>Move the workshop to Room B</p>
-                <button type="submit" data-variant="primary">Send</button>
+                <button type="submit" variant="primary">Send</button>
               </form>
               <div id="answer" role="log"></div>
             </section>

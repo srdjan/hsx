@@ -40,12 +40,12 @@ function LiveStats() {
   const vChange = Math.floor(Math.random() * 20) - 5;
   const aChange = Math.floor(Math.random() * 10) - 3;
   return (
-    <dl class="stats" id="live-stats">
+    <dl stats id="live-stats">
       <div>
         <dt>Visitors</dt>
         <dd>
           <data value={String(visitors)}>{visitors.toLocaleString()}</data>
-          <small data-tone={vChange >= 0 ? "success" : "danger"}>
+          <small tone={vChange >= 0 ? "success" : "danger"}>
             {vChange >= 0 ? "+" : ""}
             {vChange}
           </small>
@@ -55,7 +55,7 @@ function LiveStats() {
         <dt>Active</dt>
         <dd>
           <data value={String(activeUsers)}>{activeUsers}</data>
-          <small data-tone={aChange >= 0 ? "success" : "danger"}>
+          <small tone={aChange >= 0 ? "success" : "danger"}>
             {aChange >= 0 ? "+" : ""}
             {aChange}
           </small>
@@ -111,7 +111,7 @@ function ProcessStatus() {
       swap="outerHTML"
     >
       <p>
-        <span class="badge" data-tone={done ? "success" : "info"}>
+        <span class="badge" tone={done ? "success" : "info"}>
           {statusText}
         </span>
       </p>
