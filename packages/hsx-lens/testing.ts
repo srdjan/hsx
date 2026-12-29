@@ -13,55 +13,57 @@ type Fill = Readonly<Record<string, string | boolean>>;
 type Selection = {
   readonly form: Element;
   readonly button?: Element;
+  /** The element with the HTMX request: the button, or else the form. */
   readonly source: Element;
   readonly controls: readonly Element[];
+};
+type Field = {
+  readonly control: Element;
+  readonly name: string;
+  readonly value: string;
 };
 
 const problem = (tag: FormProblem["tag"], detail: string) =>
   fail<FormProblem>({ tag, detail });
 const unsupported = (detail: string) => problem("unsupported", detail);
 const encoding = "application/x-www-form-urlencoded";
-const controlType = (control: Element) =>
-  control.getAttribute("type")?.toLowerCase() ??
-    (control.localName === "button" ? "submit" : "text");
 const nameOf = (control: Element) => control.getAttribute("name") ?? "";
 
-function disabled(control: Element) {
-  if (control.hasAttribute("disabled")) return true;
-  for (
-    let parent = control.parentElement;
-    parent;
-    parent = parent.parentElement
-  ) {
-    if (!parent.matches("fieldset[disabled]")) continue;
-    if (!parent.querySelector(":scope > legend")?.contains(control)) {
-      return true;
-    }
-  }
-  return false;
-}
+const kinds: Readonly<Record<string, string>> = {
+  button: "submit",
+  input: "text",
+};
+/** The type of an input or a button, or the tag of a select or a textarea. */
+const kindOf = (control: Element) => {
+  const initial = kinds[control.localName];
+  if (!initial) return control.localName;
+  return control.getAttribute("type")?.toLowerCase() ?? initial;
+};
+const isToggle = (kind: string) => kind === "checkbox" || kind === "radio";
+const buttonKinds = ["button", "submit", "reset", "image"];
+
+/** The parent, its parent and so on. */
+const ancestors = ({ parentElement }: Element): readonly Element[] =>
+  parentElement ? [parentElement, ...ancestors(parentElement)] : [];
+
+const disabled = (control: Element) =>
+  control.hasAttribute("disabled") ||
+  ancestors(control).some((parent) =>
+    parent.matches("fieldset[disabled]") &&
+    !parent.querySelector(":scope > legend")?.contains(control)
+  );
 
 function matchingElements(document: Document, selector: string) {
-  let matches: readonly Element[] | null;
+  const elements = [...document.querySelectorAll("*")];
+  // id() can also contain punctuation or start with a digit. Prefer CSS.
+  const named = elements.filter(({ id }) => id && "#" + id === selector);
   try {
     // deno-dom's ID lookup stops at the first match, even for duplicate IDs.
-    matches = selector.includes("#")
-      ? [...document.querySelectorAll("*")].filter((element) =>
-        element.matches(selector)
-      )
-      : [...document.querySelectorAll(selector)];
+    const matches = elements.filter((element) => element.matches(selector));
+    return matches.length ? matches : named;
   } catch {
-    matches = null;
+    return named.length ? named : null;
   }
-  // id() can also contain punctuation or start with a digit. Prefer CSS.
-  if (!matches?.length && selector.startsWith("#") && selector.length > 1) {
-    const id = selector.slice(1);
-    const exact = [...document.querySelectorAll("[id]")].filter((element) =>
-      element.id === id
-    );
-    if (exact.length) return exact;
-  }
-  return matches;
 }
 
 function findForm(
@@ -78,72 +80,46 @@ function findForm(
     const id = control.getAttribute("form");
     return id === null ? control.closest("form") : document.getElementById(id);
   };
-  const form = selected.localName === "form" ? selected : owner(selected);
+  const form = owner(selected);
   if (form?.localName !== "form") return problem("submitter", selector);
 
-  const fields = document.querySelectorAll("input,button,select,textarea");
-  const controls = [...fields].filter((control) => owner(control) === form);
+  const controls = [
+    ...document.querySelectorAll("input,button,select,textarea"),
+  ].filter((control) => owner(control) === form);
   const buttons = controls.filter((control) =>
-    (control.matches("button,input") && controlType(control) === "submit") ||
-    (control.localName === "input" && controlType(control) === "image")
+    kindOf(control) === "submit" ||
+    (control.localName === "input" && kindOf(control) === "image")
   );
-  if (selected !== form && !buttons.includes(selected)) {
+  const button = buttons.find((candidate) =>
+    (selected === form || selected === candidate) && !disabled(candidate)
+  );
+  if (!button && (selected !== form || buttons.length)) {
     return problem("submitter", selector);
   }
-  const button = selected === form
-    ? buttons.find((candidate) => !disabled(candidate))
-    : selected;
-  if (buttons.length && (!button || disabled(button))) {
-    return problem("submitter", selector);
-  }
-  if (button && controlType(button) === "image") return unsupported("type");
+  if (button && kindOf(button) === "image") return unsupported("type");
   const source = button?.matches("[hx-post],[hx-get]") ? button : form;
   return ok({ form, button, source, controls });
 }
 
-const unsupportedHtmx = [
-  "hx-include",
-  "hx-put",
-  "hx-patch",
-  "hx-delete",
-  "hx-query",
-  "hx-config",
-  "hx-action",
-  "hx-method",
-  "hx-boost",
-  "hx-encoding",
-  "hx-trigger",
-];
+const unsupportedInherited = /^(data-hx-|hx-.*:inherited|hx-ignore)/;
+const unsupportedOwn =
+  /^hx-(include|put|patch|delete|query|config|action|method|boost|encoding|trigger|.*:append$)/;
 
 function unsupportedAttribute({ form, button, source }: Selection) {
   const charset = form.getAttribute("accept-charset")?.toLowerCase();
   if (charset && charset !== "utf-8") return "accept-charset";
-  const nodes = new Set([form]);
-  if (button) nodes.add(button);
-  for (
-    let parent = source.parentElement;
-    parent;
-    parent = parent.parentElement
-  ) {
-    nodes.add(parent);
-  }
-  for (const node of nodes) {
-    const direct = node === form || node === button;
-    for (const attribute of node.getAttributeNames()) {
-      if (/^(data-hx-|hx-.*:inherited|hx-ignore)/.test(attribute)) {
-        return attribute;
-      }
-      if (!direct || !attribute.startsWith("hx-")) continue;
-      if (
-        attribute.endsWith(":append") ||
-        unsupportedHtmx.some((prefix) => attribute.startsWith(prefix))
-      ) return attribute;
-    }
-    if (!direct) continue;
+  const inherited = (name: string) => unsupportedInherited.test(name);
+  for (const node of button ? [form, button] : [form]) {
+    const attribute = node.getAttributeNames().find((name) =>
+      inherited(name) || unsupportedOwn.test(name)
+    );
+    if (attribute) return attribute;
     const key = node === form ? "enctype" : "formenctype";
     const mime = node.getAttribute(key)?.toLowerCase();
     if (mime && mime !== encoding) return key;
   }
+  return ancestors(source).flatMap((node) => node.getAttributeNames())
+    .find(inherited);
 }
 
 function selectValues(select: Element, fill?: string) {
@@ -159,69 +135,90 @@ function selectValues(select: Element, fill?: string) {
       : null;
   }
   const marked = options.filter((option) => option.hasAttribute("selected"));
-  if (select.hasAttribute("multiple")) return marked.filter(enabled).map(value);
-  const chosen = marked.at(-1) ??
-    (Number(select.getAttribute("size")) > 1 ? null : options.find(enabled));
-  return chosen && enabled(chosen) ? [value(chosen)] : [];
+  const initial = Number(select.getAttribute("size")) > 1
+    ? []
+    : options.filter(enabled).slice(0, 1);
+  const chosen = select.hasAttribute("multiple")
+    ? marked
+    : [...initial, ...marked].slice(-1);
+  return chosen.filter(enabled).map(value);
 }
 
-const isToggle = (type: string) => type === "checkbox" || type === "radio";
-const buttonTypes = ["button", "submit", "reset", "image"];
+type Read = (control: Element, fill?: string) => readonly string[] | null;
+const input =
+  (clean: (value: string, control: Element) => string, initial = ""): Read =>
+  (control, fill) => [
+    clean(fill ?? control.getAttribute("value") ?? initial, control),
+  ];
+const same = (value: string) => value;
+const line = (value: string) => value.replace(/[\r\n]/g, "");
+const trimmed = (value: string) =>
+  line(value).replace(/^[\t\f ]+|[\t\f ]+$/g, "");
+const number = (value: string) =>
+  /^-?(?:\d+|\d*\.\d+)(?:e[+-]?\d+)?$/i.test(value) &&
+    Number.isFinite(Number(value))
+    ? value
+    : "";
+
+/** How each supported control gives its values. Null: no option has the fill. */
+const readers: ReadonlyMap<string, Read> = new Map(Object.entries(
+  {
+    select: selectValues,
+    textarea: (control, fill) => [
+      (fill ?? control.textContent).replace(/\r\n?/g, "\n"),
+    ],
+    text: input(line),
+    tel: input(line),
+    password: input(line),
+    search: input(line),
+    url: input(trimmed),
+    email: input((value, control) =>
+      (control.hasAttribute("multiple") ? value.split(",") : [value])
+        .map(trimmed).join(",")
+    ),
+    number: input(number),
+    hidden: input(same),
+    submit: input(same),
+    checkbox: input(same, "on"),
+    radio: input(same, "on"),
+  } satisfies Record<string, Read>,
+));
+
+/** One radio button of a group can be checked. A checkbox is its own group. */
+const groupOf = (control: Element) =>
+  kindOf(control) === "radio" ? nameOf(control) : control;
+
+const fixedKinds = [...buttonKinds, "hidden", "file"];
+const canFill = (control: Element) =>
+  !disabled(control) && !control.closest("[hidden],datalist") &&
+  !control.hasAttribute("readonly") && !fixedKinds.includes(kindOf(control));
 
 function fillControls(
   document: Document,
   controls: readonly Element[],
   fill: Fill,
 ) {
-  const edits = new Map<Element, string | boolean>();
-  const radios = new Map<string, Element>();
-  for (const control of controls) {
-    if (controlType(control) === "radio" && control.hasAttribute("checked")) {
-      radios.set(nameOf(control), control);
-    }
-  }
+  const texts = new Map<Element, string>();
+  const checked = new Map(
+    controls.filter((control) =>
+      isToggle(kindOf(control)) && control.hasAttribute("checked")
+    ).map((control) => [groupOf(control), control]),
+  );
   for (const [id, value] of Object.entries(fill)) {
-    const control = document.getElementById(id);
+    const named = document.getElementById(id);
+    const control = controls.find((item) => item === named && canFill(item));
     if (
-      !control || !controls.includes(control) || disabled(control) ||
-      control.closest("[hidden],datalist") || control.hasAttribute("readonly")
-    ) {
-      return problem("control", id);
-    }
-    const type = controlType(control);
-    if (
-      buttonTypes.includes(type) || type === "hidden" || type === "file" ||
-      (typeof value === "boolean") !== isToggle(type)
+      !control || isToggle(kindOf(control)) !== (typeof value === "boolean")
     ) return problem("control", id);
-    edits.set(control, value);
-    if (type === "radio" && value) radios.set(nameOf(control), control);
+    const group = groupOf(control);
+    if (typeof value === "string") texts.set(control, value);
+    else if (value) checked.set(group, control);
+    else if (checked.get(group) === control) checked.delete(group);
   }
-  return ok({ edits, radios });
+  return ok({ texts, checked });
 }
 
-function controlValues(control: Element, type: string, fill?: string) {
-  if (control.localName === "select") return selectValues(control, fill);
-  if (control.localName === "textarea") {
-    return [(fill ?? control.textContent).replace(/\r\n?/g, "\n")];
-  }
-  const value = fill ?? control.getAttribute("value") ??
-    (isToggle(type) ? "on" : "");
-  if (type === "number") {
-    const valid = /^-?(?:\d+|\d*\.\d+)(?:e[+-]?\d+)?$/i.test(value);
-    return [valid && Number.isFinite(Number(value)) ? value : ""];
-  }
-  if (type === "hidden" || type === "submit" || isToggle(type)) return [value];
-  const line = value.replace(/[\r\n]/g, "");
-  if (type !== "email" && type !== "url") return [line];
-  const multiple = type === "email" && control.hasAttribute("multiple");
-  const parts = multiple ? line.split(",") : [line];
-  return [
-    parts.map((part) => part.replace(/^[\t\f ]+|[\t\f ]+$/g, "")).join(","),
-  ];
-}
-
-const crlf = (value: string) => value.replace(/\r\n?|\n/g, "\r\n");
-
+/** The successful controls in document order, with the button in its place. */
 function readControls(
   document: Document,
   { controls, button }: Selection,
@@ -229,45 +226,30 @@ function readControls(
 ) {
   const filled = fillControls(document, controls, fill);
   if (!filled.ok) return filled;
-  const { edits, radios } = filled.value;
-  const native = new URLSearchParams();
-  const htmx = new URLSearchParams();
+  const { texts, checked } = filled.value;
+  const fields: Field[] = [];
   for (const control of controls) {
-    if (disabled(control) || control.closest("datalist")) continue;
-    const type = controlType(control);
-    const name = nameOf(control);
-    if (buttonTypes.includes(type) && control !== button) continue;
+    const kind = kindOf(control);
     if (
-      !isToggle(type) && control !== button &&
-      !["text", "tel", "email", "password", "url", "search", "number", "hidden"]
-        .includes(type)
-    ) {
-      return unsupported("type");
-    }
+      disabled(control) || control.closest("datalist") ||
+      (buttonKinds.includes(kind) && control !== button)
+    ) continue;
+    const read = readers.get(kind);
+    if (!read) return unsupported("type");
     if (control.hasAttribute("dirname")) return unsupported("dirname");
     if (control.getAttribute("wrap")?.toLowerCase() === "hard") {
       return unsupported("wrap");
     }
-    if (type === "hidden" && name.toLowerCase() === "_charset_") {
+    const name = nameOf(control);
+    if (kind === "hidden" && name.toLowerCase() === "_charset_") {
       return unsupported(name);
     }
-
-    const edit = edits.get(control);
-    if (isToggle(type) && !(edit ?? control.hasAttribute("checked"))) continue;
-    if (type === "radio" && radios.get(name) !== control) continue;
-    const values = controlValues(
-      control,
-      type,
-      typeof edit === "string" ? edit : undefined,
-    );
+    if (isToggle(kind) && checked.get(groupOf(control)) !== control) continue;
+    const values = read(control, texts.get(control));
     if (!values) return problem("control", control.id);
-    if (!name) continue;
-    for (const value of values) {
-      native.append(crlf(name), crlf(value));
-      if (control !== button) htmx.append(name, value);
-    }
+    if (name) fields.push(...values.map((value) => ({ control, name, value })));
   }
-  return ok({ native, htmx });
+  return ok(fields);
 }
 
 function address(url: URL, path: string) {
@@ -283,30 +265,39 @@ function address(url: URL, path: string) {
 const accept =
   "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7";
 
+const crlf = (value: string) => value.replace(/\r\n?|\n/g, "\r\n");
+
 function nativeRequest(
   url: URL,
   { form, button }: Selection,
-  data: URLSearchParams,
+  fields: readonly Field[],
 ) {
-  const attribute = (key: string) =>
-    button?.hasAttribute("form" + key) ? "form" + key : key;
-  const value = (key: string) =>
-    button?.getAttribute("form" + key) ?? form.getAttribute(key);
-  const method = (value("method") ?? "get").toUpperCase();
-  const target = address(url, value("action") ?? "");
-  if (!target) return unsupported(attribute("action"));
+  const setting = (key: "action" | "method") => {
+    const own = button?.getAttribute("form" + key) ?? null;
+    return own === null
+      ? { key, value: form.getAttribute(key) }
+      : { key: "form" + key, value: own };
+  };
+  const action = setting("action");
+  const method = setting("method");
+  const target = address(url, action.value ?? "");
+  if (!target) return unsupported(action.key);
+  const data = new URLSearchParams(
+    fields.map(({ name, value }) => [crlf(name), crlf(value)]),
+  );
   const navigation = { "Sec-Fetch-Mode": "navigate", Accept: accept };
-  if (method === "GET") {
+  const verb = (method.value ?? "get").toUpperCase();
+  if (verb === "GET") {
     target.search = data.toString();
     return ok(new Request(target, { headers: navigation }));
   }
-  if (method !== "POST") return unsupported(attribute("method"));
+  if (verb !== "POST") return unsupported(method.key);
   const headers = {
     ...navigation,
     Origin: url.origin,
     "Content-Type": encoding,
   };
-  return ok(new Request(target, { method, body: data, headers }));
+  return ok(new Request(target, { method: verb, body: data, headers }));
 }
 
 function jsonEntries(source: Element, attribute: string) {
@@ -335,36 +326,32 @@ const reservedHeader = (name: string) =>
 const label = (element: Element) =>
   element.localName + (element.id ? "#" + encodeURI(element.id) : "");
 
-function htmxData({ source, button }: Selection, controls: URLSearchParams) {
-  // HTMX appends the submitter last. A GET button sends only its own value.
-  const data = source === button && !source.hasAttribute("hx-post")
-    ? new URLSearchParams()
-    : controls;
-  if (button && nameOf(button)) {
-    data.append(nameOf(button), button.getAttribute("value") ?? "");
-  }
-  const values = jsonEntries(source, "hx-vals");
-  if (!values) return null;
-  for (const [name, value] of values) data.set(name, value);
-  return data;
-}
-
 function htmxRequest(
   url: URL,
   document: Document,
-  selection: Selection,
-  controls: URLSearchParams,
+  { source, button }: Selection,
+  fields: readonly Field[],
   native: Request,
 ) {
-  const { source } = selection;
   const post = source.hasAttribute("hx-post");
   const verb = post ? "hx-post" : "hx-get";
   const path = source.getAttribute(verb);
   if (path === null) return ok(native.clone());
   const targetURL = address(url, path);
   if (!targetURL) return unsupported(verb);
-  const data = htmxData(selection, controls);
-  if (!data) return unsupported("hx-vals");
+
+  // HTMX appends the submitter last. A GET button sends only its own value.
+  const data = new URLSearchParams(
+    [
+      ...fields.filter(({ control }) =>
+        control !== button && (post || source !== button)
+      ),
+      ...fields.filter(({ control }) => control === button),
+    ].map(({ name, value }) => [name, value]),
+  );
+  const values = jsonEntries(source, "hx-vals");
+  if (!values) return unsupported("hx-vals");
+  for (const [name, value] of values) data.set(name, value);
   if (!post) {
     for (const name of data.keys()) targetURL.searchParams.delete(name);
     for (const [name, value] of data) {
@@ -423,15 +410,15 @@ export const formRequests = (
   const attribute = unsupportedAttribute(selected.value);
   if (attribute) return unsupported(attribute);
 
-  const data = readControls(document, selected.value, fill);
-  if (!data.ok) return data;
-  const native = nativeRequest(url, selected.value, data.value.native);
+  const fields = readControls(document, selected.value, fill);
+  if (!fields.ok) return fields;
+  const native = nativeRequest(url, selected.value, fields.value);
   if (!native.ok) return native;
   const htmx = htmxRequest(
     url,
     document,
     selected.value,
-    data.value.htmx,
+    fields.value,
     native.value,
   );
   if (!htmx.ok) return htmx;

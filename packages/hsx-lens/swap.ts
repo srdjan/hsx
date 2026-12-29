@@ -1,7 +1,7 @@
 // @light-fp adapter -- inspect two rendered samples through the Lens collector
 import { DEFAULT_NO_SWAP } from "@srdjan/hsx";
 import { renderHtml } from "@srdjan/hsx/core";
-import type { Result } from "@srdjan/hsx/regions";
+import { fail, ok, type Result } from "@srdjan/hsx/regions";
 import {
   collectInteraction,
   collectTarget,
@@ -90,185 +90,232 @@ export type HsxSwapError =
     readonly message: string;
   };
 
-type Element = {
-  readonly depth: number;
-  readonly ignoredAt: number;
-  readonly selector: HsxTarget["selector"] | undefined;
-  readonly interaction: HsxInteraction | null;
-  readonly rules: PropertyDescriptorMap | undefined;
+type Selector = HsxTarget["selector"];
+
+type Item = {
+  readonly selector: Selector | undefined;
+  /** Null: the element cannot send a request. */
+  readonly action: HsxInteraction | null;
+  readonly rules: ReadonlyMap<string, string> | null;
 };
+
+/** A rendered element, before the rules for templates and ignored branches. */
+type Rendered = Item & {
+  readonly tag: string;
+  readonly props: Readonly<Record<string, unknown>>;
+  readonly children: Rendered[];
+};
+
+/** An element that a selector can find. */
+type Live = Item & {
+  readonly parent: Live | undefined;
+  readonly ignored: boolean;
+};
+
+type Extra = {
+  readonly write: HsxResponseWrite;
+  readonly nodes: readonly Rendered[];
+};
+
+type Part = Extra & { readonly root: Live };
 
 const unsupported = (
   reason: Extract<HsxSwapError, { tag: "unsupported_swap" }>["reason"],
-): Result<never, HsxSwapError> => ({
-  ok: false,
-  error: { tag: "unsupported_swap", reason },
-});
-
-const supported = (value: string): value is HsxResponseWrite["swap"] =>
-  value === "outerHTML" || value === "innerHTML" ||
-  value === "beforeend" || value === "afterbegin";
-
-const extraWrite = (
-  marker: string | true,
-  selector: HsxTarget["selector"] | undefined,
-): HsxResponseWrite | null => {
-  const [style, target = selector, rest] = String(marker).split(":");
-  const swap = style === "true" || style === "" ? "outerHTML" : style;
-  if (
-    (!style && marker) || rest !== undefined || !simple(target) ||
-    !supported(swap)
-  ) return null;
-  return { kind: "oob", target, swap };
-};
-
-type Branch = { elements: Element[]; ignoredAt: number };
-type Extras = {
-  parts: (Branch & { write: HsxResponseWrite; depth: number })[];
-  hasText: boolean;
-  partial?: boolean;
-};
-
-const inspect = (
-  page: HsxPageSample,
-  sample: "page" | "response",
-  insideIgnored = false,
-  extras?: Extras,
-): Result<readonly Element[], HsxSwapError> => {
-  const main: Branch = {
-    elements: [],
-    ignoredAt: insideIgnored ? -1 : Infinity,
-  };
-  let part: Extras["parts"][number] | undefined;
-  let sawTitle = false;
-  let effect: "swapOob" | "preserve" | undefined;
-  try {
-    renderHtml(page.render(), {
-      onText: extras && ((text, ancestors) => {
-        if (!ancestors.length && text.trim()) extras.hasText = true;
-      }),
-      onElement(tag, props, ancestors) {
-        const depth = ancestors.length;
-        if (part && depth <= part.depth) part = undefined;
-        const template = ancestors.lastIndexOf("template");
-        if (template !== -1) {
-          // Only the stripped wrapper of this write exposes its contents.
-          if (part?.depth !== template || part.write.swap === "outerHTML") {
-            return;
-          }
-        } else if (sample === "response" && !ancestors.includes("svg")) {
-          // HTMX lifts the first HTML title before it unwraps templates.
-          if (!sawTitle && tag === "title") {
-            sawTitle = true;
-            return;
-          }
-          if (ancestors.includes("title")) return;
-        }
-        if (
-          extras &&
-          (/^hx-/i.test(tag) || (tag === "template" && props.hx !== undefined))
-        ) {
-          extras.partial = true;
-          return;
-        }
-        if (
-          tag === "template" && (props.shadowrootmode || props.shadowRootMode)
-        ) return;
-        const path = [...ancestors, tag].join(" > ");
-        const selector = collectTarget(page, tag, props, path)?.selector;
-        if (sample === "response") {
-          if (props.preserve) effect = "preserve";
-          if (props.swapOob === true || typeof props.swapOob === "string") {
-            const write = extras && !part &&
-              extraWrite(props.swapOob, selector);
-            if (!extras || !write) {
-              effect = props.preserve ? "preserve" : "swapOob";
-              return;
-            }
-            part = { write, depth, elements: [], ignoredAt: Infinity };
-            extras.parts.push(part);
-            // Only an outer replacement inserts the marked wrapper.
-            if (write.swap !== "outerHTML") return;
-          }
-        }
-        // Each destination has its own ignored branches, even inside a wrapper.
-        const branch = part ?? main;
-        if (depth <= branch.ignoredAt) {
-          branch.ignoredAt = props.ignore ? depth : Infinity;
-        }
-        const { elements, ignoredAt } = branch;
-        const interaction = depth >= ignoredAt ? null : collectInteraction(
-          page,
-          tag,
-          props,
-          path,
-          elements.length + 1,
-        );
-        // Capture the declaration before rendering reads getters or later siblings run.
-        const rules = interaction?.attrs?.statusSwap;
-        elements.push({
-          depth,
-          ignoredAt,
-          selector,
-          interaction,
-          rules: isRecord(rules)
-            ? Object.getOwnPropertyDescriptors(rules)
-            : undefined,
-        });
-      },
-    });
-    if (effect) return unsupported(effect);
-    return { ok: true, value: main.elements };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return { ok: false, error: { tag: "render_error", sample, message } };
-  }
-};
+): Result<never, HsxSwapError> => fail({ tag: "unsupported_swap", reason });
 
 // Dots and colons in an HTML ID need CSS escaping in a selector.
-const simple = (value: string | undefined): value is HsxTarget["selector"] =>
+const simple = (value: string | undefined): value is Selector =>
   value !== undefined &&
   /^#(?:-?[a-zA-Z_\u0080-\u{10ffff}]|--)[a-zA-Z0-9_\u0080-\u{10ffff}-]*$/u.test(
     value,
   );
 
-const byId = (elements: readonly Element[]) =>
+const styles = ["innerHTML", "outerHTML", "beforeend", "afterbegin"] as const;
+const styleOf = (name: string) => styles.find((style) => style === name);
+
+/** Read the plain values. Null: a getter could change the rules in a render. */
+const readRules = (declared: unknown): ReadonlyMap<string, string> | null => {
+  const rules = new Map<string, string>();
+  if (!isRecord(declared)) return rules;
+  const entries = Object.entries(Object.getOwnPropertyDescriptors(declared));
+  for (const [key, { enumerable, value }] of entries) {
+    if (!enumerable) continue;
+    if (typeof value !== "string") return null;
+    rules.set(key, value);
+  }
+  return rules;
+};
+
+const read = (
+  page: HsxPageSample,
+  sample: "page" | "response",
+): Result<
+  { readonly nodes: readonly Rendered[]; readonly hasText: boolean },
+  HsxSwapError
+> => {
+  const nodes: Rendered[] = [];
+  // The list of children at each depth of the open elements.
+  const open = [nodes];
+  let hasText = false;
+  try {
+    renderHtml(page.render(), {
+      onText(text, ancestors) {
+        if (!ancestors.length && text.trim()) hasText = true;
+      },
+      onElement(tag, props, ancestors) {
+        const depth = ancestors.length;
+        const path = [...ancestors, tag].join(" > ");
+        const interaction = collectInteraction(page, tag, props, path, 0);
+        const node: Rendered = {
+          tag,
+          props,
+          selector: collectTarget(page, tag, props, path)?.selector,
+          action: interaction?.method ? interaction : null,
+          // Later siblings can change the declaration.
+          rules: readRules(props.statusSwap),
+          children: [],
+        };
+        open[depth + 1] = node.children;
+        const shadow = tag === "template" &&
+          (props.shadowrootmode || props.shadowRootMode);
+        if (!shadow) open[depth].push(node);
+      },
+    });
+    return ok({ nodes, hasText });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return fail({ tag: "render_error", sample, message });
+  }
+};
+
+/** List the elements in document order. The contents of a template are inert. */
+const live = (nodes: readonly Rendered[], parent?: Live): readonly Live[] =>
+  nodes.flatMap((node) => {
+    const { selector, rules } = node;
+    const ignored = !!(parent?.ignored || node.props.ignore);
+    const action = ignored ? null : node.action;
+    const element: Live = { parent, ignored, selector, action, rules };
+    const children = node.tag === "template" ? [] : node.children;
+    return [element, ...live(children, element)];
+  });
+
+const extraWrite = (
+  marker: string | true,
+  selector: Selector | undefined,
+): HsxResponseWrite | null => {
+  const [name, target = selector, rest] = String(marker || true).split(":");
+  const swap = name === "true" ? "outerHTML" : styleOf(name);
+  if (!swap || rest !== undefined || !simple(target)) return null;
+  return { kind: "oob", target, swap };
+};
+
+/** Split a response as HTMX does: the title, the extras and the main content. */
+const readResponse = (
+  page: HsxPageSample,
+  response: ReturnType<HsxPageSample["render"]>,
+  oob: boolean,
+) => {
+  const sample = read({ ...page, render: () => response }, "response");
+  if (!sample.ok) return sample;
+  const extras: Extra[] = [];
+  let sawTitle = false;
+  let partial = false;
+  let declined: "swapOob" | "preserve" | undefined;
+  const visit = (
+    nodes: readonly Rendered[],
+    accepts: boolean,
+    html: boolean,
+  ): Rendered[] =>
+    nodes.flatMap((node): Rendered[] => {
+      const { tag, props: { hx, preserve, swapOob } } = node;
+      const template = tag === "template";
+      const title = html && tag === "title";
+      // HTMX lifts the first HTML title before it unwraps templates.
+      if (title && !sawTitle) {
+        sawTitle = true;
+        return [];
+      }
+      const routed = oob &&
+        (/^hx-/i.test(tag) || (template && hx !== undefined));
+      const marked = !routed &&
+        (swapOob === true || typeof swapOob === "string");
+      const write = accepts && marked
+        ? extraWrite(swapOob, node.selector)
+        : null;
+      if (routed) partial = true;
+      else if (preserve) declined = "preserve";
+      else if (marked && !write) declined = "swapOob";
+
+      // Only an outer replacement inserts the marked wrapper.
+      const unwrap = write !== null && write.swap !== "outerHTML";
+      const children = title || (template && !unwrap) ? [] : visit(
+        node.children,
+        accepts && !write,
+        html && !template && tag !== "svg",
+      );
+      const rest = unwrap ? children : [{ ...node, children }];
+      if (!write) return rest;
+      extras.push({ write, nodes: rest });
+      return [];
+    });
+  const main = visit(sample.value.nodes, oob, true);
+  if (declined) return unsupported(declined);
+  return ok({ main, extras, partial, hasText: sample.value.hasText });
+};
+
+const byId = (elements: readonly Live[]) =>
   Map.groupBy(elements, (element) => element.selector);
 
+const unique = (
+  elements: ReturnType<typeof byId>,
+  selector: Selector,
+  role: "source" | "target",
+): Result<Live, HsxSwapError> => {
+  const matches = elements.get(selector) ?? [];
+  if (matches.length === 1) return ok(matches[0]);
+  const problem = matches.length ? "ambiguous" : "missing";
+  return fail({ tag: `${problem}_${role}`, selector });
+};
+
+const inside = (element: Live | undefined, root: Live): boolean =>
+  element !== undefined && (element === root || inside(element.parent, root));
+
+/** Compare the page before and after all writes. The targets are disjoint. */
 const changes = (
-  before: ReturnType<typeof byId>,
-  kept: readonly Element[],
-  inserted: readonly Element[],
-): HsxSwapWarning[] => {
-  const after = byId([...kept, ...inserted]);
-  const warnings: HsxSwapWarning[] = [];
-  for (const [selector, elements] of after) {
-    if (
-      selector && elements.length > 1 && (before.get(selector)?.length ?? 0) < 2
-    ) {
-      warnings.push({ tag: "duplicate_id", selector });
-    }
-  }
-  const check = ({ selector: id, interaction }: Element, added: boolean) => {
-    if (!interaction?.method) return;
-    for (const attr of ["target", "indicator"] as const) {
-      const selector = interaction[attr];
-      if (
-        simple(selector) && !after.has(selector) &&
-        (added || before.has(selector))
-      ) {
-        warnings.push({
-          tag: "missing_target",
-          source: id ?? interaction.elementPath,
-          attr,
-          selector,
-        });
-      }
-    }
-  };
-  for (const element of kept) check(element, false);
-  for (const element of inserted) check(element, true);
-  return warnings;
+  { elements, before }: Control,
+  parts: readonly Part[],
+): readonly HsxSwapWarning[] => {
+  const kept = elements.filter((element) =>
+    !parts.some(({ root, write: { swap } }) =>
+      swap === "outerHTML"
+        ? inside(element, root)
+        : swap === "innerHTML" && inside(element.parent, root)
+    )
+  );
+  const final = [
+    ...kept,
+    ...parts.flatMap(({ root, write, nodes }) =>
+      live(nodes, write.swap === "outerHTML" ? root.parent : root)
+    ),
+  ];
+  const after = byId(final);
+  const duplicates = [...after].flatMap(([selector, { length }]) =>
+    selector && length > 1 && (before.get(selector)?.length ?? 0) < 2
+      ? [{ tag: "duplicate_id" as const, selector }]
+      : []
+  );
+  const broken = final.flatMap((element) =>
+    (["target", "indicator"] as const).flatMap((attr) => {
+      const { action, selector: id } = element;
+      const selector = action?.[attr];
+      if (!action || !simple(selector) || after.has(selector)) return [];
+      // A control that stays reports only a target that these writes removed.
+      if (!before.has(selector) && elements.includes(element)) return [];
+      const source = id ?? action.elementPath;
+      return [{ tag: "missing_target" as const, source, attr, selector }];
+    })
+  );
+  return [...duplicates, ...broken];
 };
 
 /** A page, the control that sent the request and a sample response fragment. */
@@ -285,29 +332,28 @@ type InvalidStatus = {
 
 // HTMX 4 checks noSwap before the control's rule at each specificity.
 const statusRule = (
-  status: number,
+  status: number | undefined,
   rules: ReadonlyMap<string, string>,
   noSwap: readonly (number | string)[],
 ) => {
+  if (status === undefined) return rules.size ? null : { rule: null };
+  const blocked = noSwap.map(String);
   const code = String(status);
-  for (const rule of [code, code.slice(0, 2) + "x", code[0] + "xx"]) {
-    if (noSwap.some((entry) => String(entry) === rule)) {
-      return { rule, blocked: true };
-    }
-    const spec = rules.get(rule);
-    if (!spec) continue;
-    let target: string | undefined;
-    let swap: string | undefined;
-    for (const field of spec.trim().split(/\s+/)) {
-      if (field.startsWith("target:") && simple(field.slice(7))) {
-        target = field.slice(7);
-      } else if (/^swap:(innerHTML|outerHTML|none)$/.test(field)) {
-        swap = field.slice(5);
-      } else return null;
-    }
-    return { rule, target, swap };
+  const rule = [code, code.slice(0, 2) + "x", code[0] + "xx"].find((key) =>
+    blocked.includes(key) || rules.get(key)
+  );
+  if (rule === undefined) return { rule: null };
+  if (blocked.includes(rule)) return { rule, skipped: "noSwap" as const };
+  let target: string | undefined;
+  let swap: string | undefined;
+  for (const field of (rules.get(rule) ?? "").trim().split(/\s+/)) {
+    if (field.startsWith("target:") && simple(field.slice(7))) {
+      target = field.slice(7);
+    } else if (/^swap:(innerHTML|outerHTML|none)$/.test(field)) {
+      swap = field.slice(5);
+    } else return null;
   }
-  return { rule: null };
+  return { rule, target, swap };
 };
 
 /** Supply the page policy if it differs from DEFAULT_NO_SWAP. Status defaults to 200. */
@@ -317,12 +363,13 @@ export type HsxResponseOptions = HsxSwapSample & {
 };
 
 type Control = {
-  readonly elements: readonly Element[];
+  readonly elements: readonly Live[];
   readonly before: ReturnType<typeof byId>;
   readonly target: string | undefined;
   readonly swap: string | undefined;
   readonly rule: string | null;
-  readonly blocked: boolean;
+  /** The reason that the main target stays as it is. */
+  readonly skipped: "noSwap" | "swap" | null;
 };
 
 const control = (
@@ -331,75 +378,27 @@ const control = (
     "response"
   >,
 ): Result<Control, HsxSwapError | InvalidStatus> => {
-  if (
-    status !== undefined &&
-    (!Number.isInteger(status) || status < 100 || status > 599)
-  ) {
-    return { ok: false, error: { tag: "invalid_status", status } };
+  if (status !== undefined && !/^[1-5]\d\d$/.test(String(status))) {
+    return fail({ tag: "invalid_status", status });
   }
-  const initial = inspect(page, "page");
+  const initial = read(page, "page");
   if (!initial.ok) return initial;
-  const before = byId(initial.value);
-  const sources = before.get(source);
-  if (!sources) {
-    return { ok: false, error: { tag: "missing_source", selector: source } };
-  }
-  if (sources.length > 1) {
-    return { ok: false, error: { tag: "ambiguous_source", selector: source } };
-  }
-  const action = sources[0].interaction;
-  if (!action?.method) return unsupported("method");
+  const elements = live(initial.value.nodes);
+  const before = byId(elements);
+  const found = unique(before, source, "source");
+  if (!found.ok) return found;
+  const { action, rules } = found.value;
+  if (!action) return unsupported("method");
   if (action.select !== undefined) return unsupported("select");
   if (action.attrs?.selectOob !== undefined) return unsupported("selectOob");
-  // A getter can change another rule while HSX renders the source.
-  const rules = new Map<string, string>();
-  for (const [key, entry] of Object.entries(sources[0].rules ?? {})) {
-    if (!entry.enumerable) continue;
-    const spec: unknown = entry.value;
-    if (status === undefined || typeof spec !== "string") {
-      return unsupported("statusSwap");
-    }
-    rules.set(key, spec);
-  }
-  const override = status === undefined
-    ? { rule: null }
-    : statusRule(status, rules, noSwap);
-  if (!override) return unsupported("statusSwap");
-  const { rule, blocked } = override;
-  const swap = override.swap ?? action.swap;
-  const target = override.target ??
-    (status !== undefined && action.target === "this" ? source : action.target);
-  return {
-    ok: true,
-    value: {
-      elements: initial.value,
-      before,
-      target,
-      swap,
-      rule,
-      blocked: !!blocked,
-    },
-  };
-};
-
-type Destination = { root: Element; ignored: boolean };
-
-const destination = (
-  before: Control["before"],
-  selector: HsxTarget["selector"],
-  swap: HsxResponseWrite["swap"],
-): Result<Destination, HsxSwapError> => {
-  const targets = before.get(selector);
-  if (!targets) {
-    return { ok: false, error: { tag: "missing_target", selector } };
-  }
-  if (targets.length > 1) {
-    return { ok: false, error: { tag: "ambiguous_target", selector } };
-  }
-  const root = targets[0];
-  const ignored = root.ignoredAt < root.depth ||
-    (root.ignoredAt === root.depth && swap !== "outerHTML");
-  return { ok: true, value: { root, ignored } };
+  const choice = rules && statusRule(status, rules, noSwap);
+  if (!choice) return unsupported("statusSwap");
+  const own = status !== undefined && action.target === "this"
+    ? source
+    : action.target;
+  const { rule, target = own, swap = action.swap } = choice;
+  const skipped = choice.skipped ?? (swap === "none" ? "swap" : null);
+  return ok({ elements, before, target, swap, rule, skipped });
 };
 
 /**
@@ -429,48 +428,23 @@ export function traceHsxSwap(
 ): Result<HsxSwapTrace | HsxStatusTrace, HsxSwapError | InvalidStatus> {
   const initial = control({ page, source, status, noSwap });
   if (!initial.ok) return initial;
-  const { before, rule, swap, target, blocked, elements } = initial.value;
-  if (status !== undefined && (blocked || swap === "none")) {
-    const fragment = inspect({ ...page, render: () => response }, "response");
-    if (!fragment.ok) return fragment;
-    return {
-      ok: true,
-      value: {
-        status,
-        rule,
-        swap: "none",
-        reason: blocked ? "noSwap" : "swap",
-        warnings: [],
-      },
-    };
+  const { before, rule, skipped, swap, target } = initial.value;
+  if (status !== undefined && skipped) {
+    const unused = readResponse(page, response, false);
+    if (!unused.ok) return unused;
+    return ok({ status, rule, swap: "none", reason: skipped, warnings: [] });
   }
   if (!simple(target)) return unsupported("target");
   if (swap !== "innerHTML" && swap !== "outerHTML") return unsupported("swap");
-  const match = destination(before, target, swap);
-  if (!match.ok) return match;
-  const { root, ignored } = match.value;
-  const fragment = inspect(
-    { ...page, render: () => response },
-    "response",
-    ignored,
-  );
+  const root = unique(before, target, "target");
+  if (!root.ok) return root;
+  const fragment = readResponse(page, response, false);
   if (!fragment.ok) return fragment;
-
-  // The renderer visits a subtree in order until the next sibling or ancestor.
-  const start = elements.indexOf(root);
-  const end = elements.findIndex((element, index) =>
-    index > start && element.depth <= root.depth
-  );
-  const kept = [
-    ...elements.slice(0, swap === "innerHTML" ? start + 1 : start),
-    ...elements.slice(end < 0 ? elements.length : end),
-  ];
-  const warnings = changes(before, kept, fragment.value);
-  const value = { target, swap, warnings } satisfies HsxSwapTrace;
-  return {
-    ok: true,
-    value: status === undefined ? value : { ...value, status, rule },
-  };
+  const write = { kind: "main", target, swap } as const;
+  const part = { write, root: root.value, nodes: fragment.value.main };
+  const warnings = changes(initial.value, [part]);
+  const value: HsxSwapTrace = { target, swap, warnings };
+  return ok(status === undefined ? value : { ...value, status, rule });
 }
 
 /**
@@ -489,106 +463,53 @@ export function traceHsxResponse(
 > {
   const initial = control({ page, source, status, noSwap });
   if (!initial.ok) return initial;
-  const {
-    elements,
-    before,
-    rule,
-    blocked,
-    target = source,
-    swap: spec = "innerHTML",
-  } = initial.value;
-  const extras: Extras = { parts: [], hasText: false };
-  const fragment = inspect(
-    { ...page, render: () => response },
-    "response",
-    false,
-    extras,
-  );
+  const { before, rule, skipped, target = source, swap: spec = "innerHTML" } =
+    initial.value;
+  const fragment = readResponse(page, response, true);
   if (!fragment.ok) return fragment;
-  if (extras.partial) {
-    return { ok: false, error: { tag: "unsupported_swap", reason: "partial" } };
-  }
+  const { main, extras, partial, hasText } = fragment.value;
+  if (partial) return fail({ tag: "unsupported_swap", reason: "partial" });
 
-  // HTMX extracts the extras and finds their targets before it writes anything.
+  // HTMX finds the targets of the extras before it writes anything.
   const warnings: HsxResponseWarning[] = [];
-  const parts: (Destination & {
-    write: HsxResponseWrite;
-    elements: readonly Element[];
-  })[] = [];
-  for (const part of extras.parts) {
-    const { target, swap } = part.write;
-    const match = destination(before, target, swap);
-    if (!match.ok) {
-      if (match.error.tag !== "missing_target") return match;
-      warnings.push({ tag: "missing_oob_target", selector: target });
-      continue;
-    }
-    parts.push({ ...match.value, write: part.write, elements: part.elements });
+  const parts: Part[] = [];
+  for (const { write, nodes } of extras) {
+    const root = unique(before, write.target, "target");
+    if (root.ok) parts.push({ write, nodes, root: root.value });
+    else if (root.error.tag !== "missing_target") return root;
+    else warnings.push({ tag: "missing_oob_target", selector: write.target });
   }
-  let mainSkipped: HsxResponseTrace["mainSkipped"] = null;
-  if (blocked) mainSkipped = "noSwap";
-  else if (spec === "none") mainSkipped = "swap";
-  else {
+  let mainSkipped: HsxResponseTrace["mainSkipped"] = skipped;
+  if (!mainSkipped) {
     if (!simple(target)) return unsupported("target");
-    const [swap, modifier, extra] = spec.trim().split(/\s+/);
+    // By default, an empty response clears the target only without extras.
+    const [name, modifier = `swapEmpty:${!parts.length}`, ...rest] = spec
+      .trim().split(/\s+/);
+    const swap = styleOf(name);
     if (
-      !supported(swap) || extra ||
-      (modifier && modifier !== "swapEmpty:true" &&
-        modifier !== "swapEmpty:false")
+      !swap || rest.length || !/^swapEmpty:(true|false)$/.test(modifier)
     ) return unsupported("swap");
-    const match = destination(before, target, swap);
-    if (!match.ok) return match;
-    const empty = !fragment.value.length && !extras.hasText;
-    const swapEmpty = modifier ? modifier === "swapEmpty:true" : !parts.length;
-    if (empty && !swapEmpty) {
-      mainSkipped = "empty";
-    } else {
-      parts.unshift({
-        ...match.value,
-        write: { kind: "main", target, swap },
-        elements: fragment.value,
-      });
-    }
+    const root = unique(before, target, "target");
+    if (!root.ok) return root;
+    if (
+      main.length || hasText || modifier === "swapEmpty:true"
+    ) {
+      const write = { kind: "main", target, swap } as const;
+      parts.unshift({ write, nodes: main, root: root.value });
+    } else mainSkipped = "empty";
   }
 
-  const destinations = new Map<Element, HsxResponseWrite>();
-  const inserted: Element[] = [];
-  for (const part of parts) {
-    const { root, ignored } = part;
-    if (destinations.has(root)) return unsupported("swapOob");
-    destinations.set(root, part.write);
-    for (const element of part.elements) {
-      inserted.push(ignored ? { ...element, interaction: null } : element);
-    }
-  }
-
-  // Preorder keeps each subtree contiguous. An overlapping write could act on
-  // a detached target, so decline it instead of predicting the wrong page.
-  const kept: Element[] = [];
-  let depth = Infinity;
-  let remove = false;
-  for (const element of elements) {
-    if (element.depth <= depth) {
-      depth = Infinity;
-      remove = false;
-    }
-    const write = destinations.get(element);
-    if (write) {
-      if (depth !== Infinity) return unsupported("swapOob");
-      depth = element.depth;
-      remove = write.swap === "innerHTML" || write.swap === "outerHTML";
-      if (write.swap !== "outerHTML") kept.push(element);
-    } else if (!remove) kept.push(element);
-  }
-  const writes = [...destinations.values()];
-  return {
-    ok: true,
-    value: {
-      status,
-      rule,
-      mainSkipped,
-      writes,
-      warnings: [...warnings, ...changes(before, kept, inserted)],
-    },
-  };
+  // An overlapping write could act on a detached target, so decline it instead
+  // of predicting the wrong page.
+  const overlaps = parts.some((part) =>
+    parts.some((other) => part !== other && inside(other.root, part.root))
+  );
+  if (overlaps) return unsupported("swapOob");
+  return ok({
+    status,
+    rule,
+    mainSkipped,
+    writes: parts.map(({ write }) => write),
+    warnings: [...warnings, ...changes(initial.value, parts)],
+  });
 }
