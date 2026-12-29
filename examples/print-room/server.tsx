@@ -165,6 +165,7 @@ const wall = [...panels, connections];
 const liveWall = [...panels, { ...connections, source: counts }];
 
 const STYLES = `
+  [data-tone="warning"] { --tone: #b45309; }
   [data-page-tools] { justify-content: space-between; }
   [data-page-tools] a { display: inline-flex; align-items: center; }
   [data-page-tools] a, [data-page-press] button {

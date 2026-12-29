@@ -1597,6 +1597,16 @@ Deno.test("print-room: two connections serve eighteen panels and a stop preserve
     );
     await remote.getByRole("button", { name: "Stop press 6" }).press("Enter");
     await expect(remote.getByRole("status")).toHaveText("Stopped");
+    // The badge must not have the color of a badge that has no status.
+    const colors = await remote.getByRole("status").evaluate((badge) => {
+      const plain = document.createElement("span");
+      plain.className = "badge";
+      badge.after(plain);
+      const found = [badge, plain].map((node) => getComputedStyle(node).color);
+      plain.remove();
+      return found;
+    });
+    expect(colors[0]).not.toBe(colors[1]);
     const frozen = await copies(remote).innerText();
     await expect(sixth.getByRole("status")).toHaveText("Stopped");
     await nextCopy(third);
@@ -2171,7 +2181,10 @@ Deno.test("generative-ui: the chat answers with widgets", () =>
 Deno.test("lens: the workbench finds the two faults of the shop", () =>
   withExample("lens", async (page, url) => {
     await page.goto(url);
+    // The workbench is a light page, also on a dark device.
+    await page.emulateMedia({ colorScheme: "dark" });
     await page.getByRole("link", { name: "Open the Lens" }).click();
+    await expect(page.locator("html")).toHaveCSS("color-scheme", "light");
     await expect(page.getByText('No element with id "#stock"')).toBeVisible();
     await expect(page.getByText("GET /items/new shadowed by /items/:item"))
       .toBeVisible();
