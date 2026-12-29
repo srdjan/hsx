@@ -77,6 +77,20 @@ Deno.test("shortcuts reject defined destinations and competing class sources", (
   );
 });
 
+Deno.test("stats adds no class token for a boolean class", () => {
+  assertEquals(
+    renderHtml(jsx("dl", { class: false, stats: true })),
+    '<dl class="stats"></dl>',
+  );
+});
+
+Deno.test("stats adds no class token for a boolean className", () => {
+  assertEquals(
+    renderHtml(jsx("dl", { className: true, stats: "split" })),
+    '<dl class="stats" data-variant="split"></dl>',
+  );
+});
+
 Deno.test("undefined destinations leave shortcut attribute order unchanged", () => {
   assertEquals(
     renderHtml(

@@ -9,7 +9,7 @@ import {
 } from "./hsx-types.ts";
 import { hsxPage } from "./hsx-page.ts";
 import { renderHtml } from "./render.ts";
-import type { Renderable } from "./jsx-runtime.ts";
+import { jsx, type Renderable } from "./jsx-runtime.ts";
 
 Deno.test("button variants need no scripts", () => {
   assertEquals(
@@ -121,6 +121,54 @@ Deno.test("components and SVG keep literal props until HTML resumes", () => {
       </>,
     ),
     '<span>warning</span><svg><a variant="ghost"></a><foreignObject><span data-tone="success"></span></foreignObject></svg>',
+  );
+});
+
+Deno.test("SVG descriptions and titles can contain HTML shortcuts", () => {
+  assertEquals(
+    renderHtml(
+      <svg>
+        <desc>
+          <span tone="info">Saved</span>
+          <svg>
+            <a variant="ghost" />
+          </svg>
+        </desc>
+        <title>
+          <a variant="danger">Read</a>
+        </title>
+      </svg>,
+    ),
+    '<svg><desc><span data-tone="info">Saved</span><svg><a variant="ghost"></a></svg></desc><title><a data-variant="danger">Read</a></title></svg>',
+  );
+});
+
+Deno.test("MathML text allows HTML shortcuts outside MathML glyphs", () => {
+  const link = <a variant="danger">Read</a>;
+  assertEquals(
+    renderHtml(jsx("math", {
+      children: jsx("mtext", {
+        children: [link, jsx("mglyph", { children: link })],
+      }),
+    })),
+    '<math><mtext><a data-variant="danger">Read</a><mglyph><a variant="danger">Read</a></mglyph></mtext></math>',
+  );
+});
+
+Deno.test("MathML annotations use the first HTML encoding attribute", () => {
+  const link = <a variant="ghost" />;
+  assertEquals(
+    renderHtml(jsx("math", {
+      children: [
+        jsx("annotation-xml", { encoding: "text/html", children: link }),
+        jsx("annotation-xml", {
+          Encoding: "TEXT/HTML",
+          ENCODING: "text/plain",
+          children: link,
+        }),
+      ],
+    })),
+    '<math><annotation-xml hx-encoding="text/html"><a variant="ghost"></a></annotation-xml><annotation-xml Encoding="TEXT/HTML" ENCODING="text/plain"><a data-variant="ghost"></a></annotation-xml></math>',
   );
 });
 

@@ -100,6 +100,47 @@ const isForeignContent = (ancestors: readonly string[]): boolean => {
     names.lastIndexOf("svg") > names.lastIndexOf("foreignobject");
 };
 
+type Foreign = "svg" | "math" | "math-text" | "annotation-xml" | undefined;
+const MATH_TEXT: readonly string[] = ["mi", "mo", "mn", "ms", "mtext"];
+
+// propsToAttrs quotes each value. The first emitted encoding wins, even if bare.
+function annotationIsHtml(attrs: string): boolean {
+  const parts = attrs.toLowerCase().split('"');
+  for (const [i, names] of parts.entries()) {
+    if (i % 2 !== 0) continue;
+    if (names.includes(" encoding ")) return false;
+    if (names.endsWith(" encoding=")) {
+      const value = parts[i + 1];
+      return value === "text/html" || value === "application/xhtml+xml";
+    }
+  }
+  return false;
+}
+
+// HTML integration points affect shortcuts only. Keep the raw text guard above.
+function childContext(
+  parent: Foreign,
+  tag: string,
+  attrs: string,
+): Foreign {
+  const name = tag.toLowerCase();
+  if (parent === "svg") {
+    return name === "desc" || name === "title" || name === "foreignobject"
+      ? undefined
+      : "svg";
+  }
+  if (parent === "math" || parent === "annotation-xml") {
+    if (parent === "annotation-xml" && name === "svg") return "svg";
+    if (MATH_TEXT.includes(name)) return "math-text";
+    if (name !== "annotation-xml") return "math";
+    return annotationIsHtml(attrs) ? undefined : "annotation-xml";
+  }
+  if (parent === "math-text" && (name === "mglyph" || name === "malignmark")) {
+    return "math";
+  }
+  return name === "svg" || name === "math" ? name : undefined;
+}
+
 const fail = (message: string): never => {
   throw new TypeError(message);
 };
@@ -337,6 +378,7 @@ function renderComponent(
   component: ComponentType,
   props: JsxProps,
   ctx: RenderContext,
+  foreign: Foreign,
 ): string {
   ctx.depth++;
   const rendered = component(props);
@@ -350,7 +392,7 @@ function renderComponent(
     );
   }
 
-  const html = renderNode(rendered, ctx);
+  const html = renderChild(rendered, ctx, foreign);
   ctx.depth--;
   return html;
 }
@@ -432,6 +474,7 @@ function renderElement(
   rawProps: Props,
   ctx: RenderContext,
   semantik: boolean,
+  foreign: Foreign,
 ): string {
   const parts = ELEMENT_TAGS.get(tag) ?? checkedTagParts(tag);
 
@@ -445,7 +488,7 @@ function renderElement(
 
   let input = rawProps;
   const aliases = semantik && aliasesFor(tag, rawProps);
-  if (aliases && !isForeignContent(ctx.ancestors)) {
+  if (aliases && (foreign === undefined || foreign === "math-text")) {
     const expanded = expandAliases(rawProps, aliases);
     if (!expanded.ok) return attributeError(tag, expanded.error);
     input = expanded.value;
@@ -486,7 +529,7 @@ function renderElement(
       : String(children);
   } else {
     ctx.ancestors.push(tag);
-    inner = renderNode(children, ctx);
+    inner = renderChild(children, ctx, childContext(foreign, tag, attrs));
     ctx.ancestors.pop();
   }
   ctx.depth--;
@@ -499,7 +542,11 @@ function renderElement(
   return ctx.keep === undefined ? html : ctx.keep(props, html);
 }
 
-function renderPage(page: PageRenderable, ctx: RenderContext): string {
+function renderPage(
+  page: PageRenderable,
+  ctx: RenderContext,
+  foreign: Foreign,
+): string {
   page.validateRoot?.(page.tree);
   const previous = {
     onElement: ctx.onElement,
@@ -520,7 +567,7 @@ function renderPage(page: PageRenderable, ctx: RenderContext): string {
   }
   if (page.injectBus !== undefined) ctx.injectBusOverride = page.injectBus;
 
-  const html = renderNode(page.tree, ctx);
+  const html = renderChild(page.tree, ctx, foreign);
   // A streamed page can still get late parts, which need the same checks.
   if (ctx.late === undefined) page.onRendered?.();
   ctx.onElement = previous.onElement;
@@ -541,6 +588,14 @@ function renderText(text: string, ctx: RenderContext): string {
  * Render a node (element, component, or primitive) to an HTML string.
  */
 export function renderNode(node: unknown, ctx: RenderContext): string {
+  return renderChild(node, ctx, undefined);
+}
+
+function renderChild(
+  node: unknown,
+  ctx: RenderContext,
+  foreign: Foreign,
+): string {
   enforceLimits(ctx);
 
   // Primitives: null, undefined, boolean render as empty
@@ -551,7 +606,9 @@ export function renderNode(node: unknown, ctx: RenderContext): string {
   // Arrays: render each child and concatenate
   if (Array.isArray(node)) {
     let result = "";
-    for (let i = 0; i < node.length; i++) result += renderNode(node[i], ctx);
+    for (let i = 0; i < node.length; i++) {
+      result += renderChild(node[i], ctx, foreign);
+    }
     return result;
   }
 
@@ -560,7 +617,7 @@ export function renderNode(node: unknown, ctx: RenderContext): string {
     return renderText(String(node), ctx);
   }
 
-  if (isPageRenderable(node)) return renderPage(node, ctx);
+  if (isPageRenderable(node)) return renderPage(node, ctx, foreign);
   if (isUnsafeHtml(node)) return node.props.html;
 
   // Non-VNode objects: convert to string and escape
@@ -576,7 +633,7 @@ export function renderNode(node: unknown, ctx: RenderContext): string {
   // Function components
   if (typeof node.type === "function") {
     const late = ctx.late === undefined ? undefined : ctx.late(node, ctx);
-    return late ?? renderComponent(node.type, node.props, ctx);
+    return late ?? renderComponent(node.type, node.props, ctx, foreign);
   }
 
   // Native HTML elements
@@ -585,6 +642,7 @@ export function renderNode(node: unknown, ctx: RenderContext): string {
     node.props ?? {},
     ctx,
     node[SEMANTIK] ?? false,
+    foreign,
   );
 }
 

@@ -78,7 +78,7 @@ export function expandAliases(
     if (!values[alias].some((allowed) => allowed === value)) {
       return fail({ tag: "invalid", alias, value });
     }
-    delete next[alias];
+    next[alias] = undefined;
     if (alias === "stats") {
       const [first, second] = keys.filter((key) =>
         key === "className" || key.toLowerCase() === "class"
@@ -86,7 +86,8 @@ export function expandAliases(
       if (second !== undefined) {
         return fail({ tag: "conflict", alias: first, name: second });
       }
-      const classes = first === undefined ? "" : String(next[first] ?? "");
+      const source = first === undefined ? "" : next[first];
+      const classes = typeof source === "boolean" ? "" : String(source ?? "");
       const classKey = first === "className" ? first : "class";
       if (next.class === undefined) delete next.class;
       if (first !== undefined && first !== classKey) delete next[first];

@@ -12,7 +12,7 @@ import {
 } from "@std/assert";
 import { hsxPage } from "./hsx-page.ts";
 import { id, route } from "./hsx-types.ts";
-import type { Renderable } from "./jsx-runtime.ts";
+import { jsx, type Renderable } from "./jsx-runtime.ts";
 import {
   defer,
   type DeferOptions,
@@ -325,6 +325,8 @@ Deno.test("defer() explains where it cannot work", async () => {
         </html>,
       ),
     () => renderStream(documentWith(<svg>{part}</svg>)),
+    () => renderStream(jsx("SVG", { children: part })),
+    () => renderStream(jsx("Math", { children: part })),
     () =>
       renderStream(documentWith(
         defer(() => Promise.resolve(ok("text")), { ...views, fallback: part }),

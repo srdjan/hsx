@@ -67,7 +67,7 @@ const CLOSED_ELEMENTS: ReadonlySet<string> = new Set([
 ]);
 
 const canArriveLate = (ancestors: readonly string[]): boolean =>
-  !ancestors.some((tag) => CLOSED_ELEMENTS.has(tag));
+  !ancestors.some((tag) => CLOSED_ELEMENTS.has(tag.toLowerCase()));
 
 export type StreamOptions = RenderHtmlOptions & {
   readonly status?: number;

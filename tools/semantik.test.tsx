@@ -174,7 +174,14 @@ Deno.test("Semantik keeps source props visible and only a real request appears i
       ["/edit", "GET", "/items"],
     ],
   );
-  assertStringIncludes(renderHtml(request), 'hx-get="/items"');
+  const page = renderHtml(
+    <html>
+      <body>{request}</body>
+    </html>,
+  );
+  assertStringIncludes(page, 'data-variant="danger"');
+  assertStringIncludes(page, 'hx-get="/items"');
+  assertEquals(page.match(/<script src="\/static\/htmx\.js[?"]/g)?.length, 1);
   const seen: unknown[] = [];
   const html = renderHtml(control, {
     onElement: (_, props) => seen.push(props),
