@@ -34,28 +34,33 @@ const DEFAULT_COLORS = `Use the hsx-styles CSS custom properties for all colors:
 - --color-primary-1: Primary accent/action color
 - --color-on-primary: Text on the primary color
 Prefer deriving variants from tokens instead of hardcoding extra colors.
-All colors must work in both light and dark modes.`;
+All colors must work in both light and dark modes. For a color that is not a
+token, write both values: light-dark(<light>, <dark>).`;
 
 const DEFAULT_TYPOGRAPHY = `Font: system-ui, -apple-system, sans-serif
-Weights: 400 (normal), 500 (medium) only. Never use 600 or 700.
+Weights: Headings, labels, and buttons have their weight. Do not set another.
 Casing: Sentence case everywhere. Never Title Case or ALL CAPS.
 Sizes: Use rem units. Base is 1rem (16px).`;
 
-const DEFAULT_SPACING = `Use consistent spacing scale:
-- xs: 0.25rem (4px)
-- sm: 0.5rem (8px)
-- md: 0.75rem (12px)
-- lg: 1rem (16px)
-- xl: 1.5rem (24px)
-- 2xl: 2rem (32px)
-- 3xl: 3rem (48px)`;
+const DEFAULT_SPACING =
+  `Use the spacing tokens for each gap, padding, and margin:
+- --space-1: 4px
+- --space-2: 8px
+- --space-3: 12px
+- --space-4: 16px
+- --space-5: 20px
+- --space-6: 24px
+- --space-7: 32px
+- --space-8: 40px`;
 
 const DEFAULT_COMPONENTS =
   `Layout: prefer semantic HTML plus the classes stack, cluster, and grid
 Cards: use class="card" or match its token model (surface, border, radius, padding)
 Buttons: prefer native buttons with data-variant="primary|secondary|ghost|danger"
-Status: use class="badge" or class="callout" with data-tone="info|success|danger|neutral"
-Tables: border-collapse, clear headers, and restrained decoration`;
+Status: use class="badge" or class="callout" with data-tone="neutral|accent|info|success|danger"
+Lists: use <ul class="stack" role="list"> for a list without markers
+Tables: use a plain <table> with <th scope="col"> headers, and <td><data value="1200">1,200</data></td> for a number
+Figures: use <dl class="stats"> with one <div><dt>label</dt><dd>value</dd></div> for each figure`;
 
 const DEFAULT_CONSTRAINTS =
   `Streaming-safe: No gradients, box-shadows, or blur - they flash during DOM updates.
