@@ -59,7 +59,8 @@ HSX is a monorepo with seven packages:
 - `@srdjan/hsx` (packages/hsx/) - Core JSX renderer, `render()`, `renderHtml()`,
   `unsafeHtml()`, `isUnsafeHtml()`, `renderSSE()`, object-form
   `encodeSSEFrame()`, `route()`, `id()`, `idName()`, `event()`, `emitProps()`,
-  `Fragment`, `hsxComponent()`, `serveComponents()`, `hsxPage()`, `Loading`
+  `Fragment`, `hsxComponent()`, `serveComponents()`, `hsxPage()`, `Loading`,
+  `SplitStats`, `ServerTabs`
 - `@srdjan/hsx-styles` (packages/hsx-styles/) - `hsxStyles`, `HSX_STYLES_PATH`,
   `HSX_STYLES_HREF` (Semantik kit, vendored from a release tag of
   `../semantik`, + its dark theme)
@@ -95,6 +96,14 @@ HSX is a monorepo with seven packages:
    auto-injects HTMX script before `</body>` when needed
 3. `hsx-normalize.ts` - Maps HSX attributes → `hx-*` attributes, tracks HTMX
    usage via RenderContext
+
+**Semantik shortcuts:** `semantik-attrs.ts` has the elements and values of
+`variant`, `size`, `tone`, and `stats`. The types and the renderer read this one
+table. The standard JSX factory marks its elements, and only marked elements
+expand shortcuts. `plain-jsx-runtime.ts` makes elements without the mark.
+`tools/semantik.test.tsx` checks each value with the kit checker in
+`vendor/semantik/`. Keep that checker and the stylesheets in
+`packages/hsx-styles/vendor/` on the same Semantik release.
 
 **Type System:**
 
@@ -222,6 +231,8 @@ import { createMcpHandler } from "@srdjan/hsx-mcp";
 
 **Tree-shaking entry points:**
 
+- `@srdjan/hsx/plain` - a `jsxImportSource` without the Semantik shortcuts, for
+  a project that needs literal `variant`, `size`, `tone`, or `stats` attributes
 - `@srdjan/hsx/routes` - pure, renderer-free `route`, `id`, `idName`, and
   route/ID types (zero SSR/HTTP imports for hexagonal domain/core layers)
 - `@srdjan/hsx/core` - render, renderHtml, unsafeHtml, renderSSE, escapeHtml,

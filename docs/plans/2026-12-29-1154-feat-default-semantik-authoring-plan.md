@@ -10,6 +10,8 @@ execution: code
 
 # Default Semantik authoring in HSX - Plan
 
+Status: U1 to U6 are complete, part of the release `v5.0.0`.
+
 ## Goal Capsule
 
 **Objective.** An HSX author can write a control, a vote result or a set of
@@ -25,11 +27,10 @@ HSX. The requirements below govern user-visible behavior. The pinned Semantik
 release governs the HTML that the shortcuts emit. The
 [stylesheet update](2026-12-29-semantik-0.13.md) records the CSS baseline.
 
-**Delivery.** Plan only. After separate implementation approval, complete U1 to
-U6 on local `main`. Give each unit its own reviewed commit. Follow `AGENTS.md`.
-If a check fails, correct the unit before continuing. If the kit and HSX cannot
-both honor a rule, report the conflict before expanding the public API. The user
-owns publication and pushes.
+**Delivery.** Complete U1 to U6 on local `main`. Give each unit its own reviewed
+commit. Follow `AGENTS.md`. If a check fails, correct the unit before
+continuing. If the kit and HSX cannot both honor a rule, report the conflict
+before expanding the public API. The user owns publication and pushes.
 
 ---
 

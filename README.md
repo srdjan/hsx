@@ -116,14 +116,14 @@ The browser receives plain HTML with HTMX attributes:
 
 ## Semantik in TSX
 
-In this checkout, the standard JSX setup checks Semantik shortcuts. For example,
+The standard JSX setup checks Semantik shortcuts. For example,
 `<button type="button" variant="danger">Delete</button>` renders as
 `<button type="button" data-variant="danger">Delete</button>`. The shortcut adds
 no CSS or script. Import `SplitStats` or `ServerTabs` from `@srdjan/hsx` to
 build a split list or a set of navigation links with one panel.
 
-Before you upgrade, check spreads and direct `jsx` calls for `variant`, `size`,
-`tone`, and `stats`. On
+Before you upgrade to version 5, check spreads and direct `jsx` calls for
+`variant`, `size`, `tone`, and `stats`. On
 [supported elements](docs/USER_GUIDE.md#semantik-in-tsx), these names can change
 the HTML or cause a render error. To keep literal attributes,
 [use plain JSX](docs/USER_GUIDE.md#plain-jsx).

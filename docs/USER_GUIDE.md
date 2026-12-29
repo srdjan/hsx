@@ -64,9 +64,9 @@ Set the JSX runtime in `deno.json`:
 }
 ```
 
-The runtime supplies the HTML types. In this checkout, it also checks
-[Semantik shortcuts](#semantik-in-tsx). Before you upgrade, check whether your
-application needs [plain JSX](#plain-jsx) for literal attributes.
+The runtime supplies the HTML types. It also checks
+[Semantik shortcuts](#semantik-in-tsx). Before you upgrade to version 5, check
+whether your application needs [plain JSX](#plain-jsx) for literal attributes.
 
 Smaller entry points exist for tree-shaking and clean layering:
 `@srdjan/hsx/routes` has pure, renderer-free `route()`, `id()`, and `idName()`
@@ -2338,10 +2338,10 @@ custom elements, SVG content or raw HTML.
 
 ### Plain JSX
 
-**Before you upgrade**, check spreads, direct `jsx` calls and custom type
-declarations for the names in the table. This is a breaking change. For example,
-the standard runtime now turns a literal `variant="danger"` from a spread into
-`data-variant="danger"`.
+**Before you upgrade to version 5**, check spreads, direct `jsx` calls and
+custom type declarations for the names in the table. This is a breaking change.
+For example, the standard runtime now turns a literal `variant="danger"` from a
+spread into `data-variant="danger"`.
 
 To keep literal attributes throughout a project, set
 `compilerOptions.jsxImportSource` to `"@srdjan/hsx/plain"`. Keep the package

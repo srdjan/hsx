@@ -1,8 +1,8 @@
 # Rederivation plan: 2026-12-27
 
-Status: phases 0, 1, 2, and 4 are complete on local `main`. They are not
-released. Phase 3 waits for the next breaking hsx-genui version, and the owner
-approved that delay on 2026-12-27.
+Status: phases 0, 1, 2, and 4 are complete and released in `v4.2.1`. Phase 3
+waits for the next breaking hsx-genui version, and the owner approved that delay
+on 2026-12-27.
 
 | Phase                            | Commit    | Result                                               |
 | -------------------------------- | --------- | ---------------------------------------------------- |
