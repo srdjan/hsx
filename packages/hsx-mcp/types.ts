@@ -38,11 +38,11 @@ export type McpHandlerOptions = {
   readonly reportError?: AgentErrorReporter;
   /** Mount path for the single MCP endpoint. Default: "/mcp". */
   readonly basePath?: string;
-  /** serverInfo.name in the initialize result. Default: "hsx-mcp". */
+  /** Server name in modern results and legacy initialize. Default: "hsx-mcp". */
   readonly serverName?: string;
-  /** serverInfo.version in initialize. Defaults to this package's manifest version. */
+  /** Server version. Defaults to this package's manifest version. */
   readonly serverVersion?: string;
-  /** Optional `instructions` string returned from initialize. */
+  /** Optional instructions for server/discover and legacy initialize. */
   readonly instructions?: string;
   /** Largest accepted request body in bytes. Default: 1 MiB. */
   readonly maxBodyBytes?: number;

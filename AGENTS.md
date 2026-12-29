@@ -304,10 +304,15 @@ application-owned `invokeTool` boundary, and `tools/call` forwards
 off by default (`McpToolAnnotationContext` → `McpToolAnnotations | undefined`);
 MCP clients may auto-retry or parallelize tools marked `idempotentHint` or
 `readOnlyHint`. Passing a lens manifest exposes it as MCP resource
-`hsx://manifest`. The HTTP boundary accepts exactly `2025-11-25`, `2025-06-18`,
-and `2025-03-26`; a missing `MCP-Protocol-Version` defaults to `2025-03-26`,
-while invalid or unsupported values return HTTP 400 before dispatch. Tools
-mutate real app state - never mount publicly without `authorize` or
+`hsx://manifest`.
+
+The endpoint answers `2026-07-28` and the older revisions `2025-11-25`,
+`2025-06-18`, and `2025-03-26`. `modern.ts` has the rules of the newest one: no
+handshake, a version and the client capabilities in `params._meta`, and headers
+that must match the body (`-32020`). An unknown version gets a 400 with
+`-32022`. No tool runs after such an error.
+
+Tools mutate real app state - never mount publicly without `authorize` or
 `bearerToken`. Connect with
 `claude mcp add --transport http <name> http://localhost:8000/mcp`.
 

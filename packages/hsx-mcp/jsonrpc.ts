@@ -17,6 +17,10 @@ export const JSONRPC_INVALID_PARAMS = -32602;
 export const JSONRPC_INTERNAL_ERROR = -32603;
 /** MCP-defined: resource not found. */
 export const MCP_RESOURCE_NOT_FOUND = -32002;
+/** MCP-defined: a header is missing or differs from the body. */
+export const MCP_HEADER_MISMATCH = -32020;
+/** MCP-defined: the server does not know the protocol revision. */
+export const MCP_UNSUPPORTED_VERSION = -32022;
 
 /** A JSON-RPC request id. Notifications carry no id at all. */
 export type JsonRpcId = string | number | null;

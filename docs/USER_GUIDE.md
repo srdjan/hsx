@@ -2714,14 +2714,19 @@ interactions, targets, and tools before calling anything.
 
 ### Protocol
 
-The endpoint speaks stateless MCP Streamable HTTP: a single POST endpoint, plain
-JSON responses, no sessions, and no SDK dependency. GET returns `405` because
-the server never initiates messages. It supports exactly `2025-11-25`,
-`2025-06-18`, and `2025-03-26`, newest first. A missing `MCP-Protocol-Version`
-header defaults to `2025-03-26`. Invalid or unsupported headers return HTTP 400
-before JSON-RPC dispatch and invoke no tool effects. Initialize negotiation
-still echoes a supported requested version or selects the newest supported
-version.
+One endpoint accepts POST requests and answers with JSON. It has no sessions and
+no SDK dependency. GET returns `405`, because the server never sends the first
+message.
+
+It answers the revision `2026-07-28` and the older revisions `2025-11-25`,
+`2025-06-18`, and `2025-03-26` at the same time. A client of the newest revision
+sends no handshake. It can keep the lists and resources for 60 seconds, so it
+sees a new tool after one minute at most. A client of an older revision starts
+with `initialize`.
+
+No tool runs in these cases, and the answer is a `400`: a version that the
+server does not know (`-32022`, with the known versions), or a header that
+differs from the body (`-32020`).
 
 ## HSX Lens
 

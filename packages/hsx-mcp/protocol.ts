@@ -1,11 +1,8 @@
 /**
  * MCP protocol dispatch - the methods hsx-mcp answers, free of HTTP concerns.
  *
- * Implements the request/response subset an MCP client needs to discover and
- * call tools: initialize, ping, tools/list, tools/call, and (when a manifest
- * is configured) resources/list + resources/read. Everything else is gated
- * behind capabilities this server does not declare, so a conforming client
- * never asks for it; unknown methods get -32601.
+ * Modern clients can use server/discover. Legacy clients can use initialize
+ * and ping. Both can list and call tools and read the optional manifest.
  *
  * Tool calls cross an application-owned invoker that authorizes and executes
  * validated arguments. The rendered HTML comes back as the tool result, so
@@ -32,8 +29,9 @@ import {
   rpcError,
   rpcOk,
 } from "./jsonrpc.ts";
+import { isModern } from "./modern.ts";
 import {
-  isSupportedProtocolVersion,
+  LEGACY_VERSIONS,
   MCP_SERVER_VERSION,
   SUPPORTED_PROTOCOL_VERSIONS,
 } from "./versions.ts";
@@ -68,8 +66,7 @@ export type ProtocolContext = {
   readonly reportError: AgentErrorReporter;
   readonly observationCap: number;
   readonly observe?: (status: number, html: string) => string;
-  readonly serverName: string;
-  readonly serverVersion: string;
+  readonly serverInfo: { readonly name: string; readonly version: string };
   readonly instructions?: string;
   readonly manifest?: Readonly<Record<string, unknown>>;
 };
@@ -147,8 +144,10 @@ export function createProtocolContext(
     reportError: options.reportError,
     observationCap: options.observationCap ?? 4096,
     observe: options.observe,
-    serverName: options.serverName ?? "hsx-mcp",
-    serverVersion: options.serverVersion ?? MCP_SERVER_VERSION,
+    serverInfo: {
+      name: options.serverName ?? "hsx-mcp",
+      version: options.serverVersion ?? MCP_SERVER_VERSION,
+    },
     instructions: options.instructions,
     manifest: options.manifest,
   };
@@ -160,6 +159,15 @@ export function createProtocolContext(
 
 const MANIFEST_URI = "hsx://manifest";
 
+const describeServer = (ctx: ProtocolContext): Record<string, unknown> => {
+  const capabilities = ctx.manifest
+    ? { tools: {}, resources: {} }
+    : { tools: {} };
+  return ctx.instructions
+    ? { capabilities: capabilities, instructions: ctx.instructions }
+    : { capabilities: capabilities };
+};
+
 /** Answer one JSON-RPC request with a JSON-RPC response envelope. */
 export async function dispatch(
   ctx: ProtocolContext,
@@ -168,11 +176,25 @@ export async function dispatch(
   params: Record<string, unknown>,
   sourceRequest: Request,
 ): Promise<Record<string, unknown>> {
+  const modern = isModern(params);
+  if (!modern && method === "ping") return rpcOk(id, {});
+  if (!modern && method === "initialize") {
+    const known = LEGACY_VERSIONS.find((version) =>
+      version === params.protocolVersion
+    );
+    return rpcOk(id, {
+      ...describeServer(ctx),
+      protocolVersion: known ?? LEGACY_VERSIONS[0],
+      serverInfo: ctx.serverInfo,
+    });
+  }
+  if (method === "server/discover") {
+    return rpcOk(id, {
+      ...describeServer(ctx),
+      supportedVersions: SUPPORTED_PROTOCOL_VERSIONS,
+    });
+  }
   switch (method) {
-    case "initialize":
-      return rpcOk(id, initializeResult(ctx, params));
-    case "ping":
-      return rpcOk(id, {});
     case "tools/list":
       return rpcOk(id, { tools: ctx.listedTools });
     case "tools/call":
@@ -188,29 +210,6 @@ export async function dispatch(
         `Method not found: ${method}`,
       );
   }
-}
-
-function initializeResult(
-  ctx: ProtocolContext,
-  params: Record<string, unknown>,
-): Record<string, unknown> {
-  const requested = typeof params.protocolVersion === "string"
-    ? params.protocolVersion
-    : "";
-  const protocolVersion = isSupportedProtocolVersion(requested)
-    ? requested
-    : SUPPORTED_PROTOCOL_VERSIONS[0];
-
-  const capabilities: Record<string, unknown> = { tools: {} };
-  if (ctx.manifest) capabilities.resources = {};
-
-  const result: Record<string, unknown> = {
-    protocolVersion: protocolVersion,
-    capabilities: capabilities,
-    serverInfo: { name: ctx.serverName, version: ctx.serverVersion },
-  };
-  if (ctx.instructions) result.instructions = ctx.instructions;
-  return result;
 }
 
 /** The text the model sees: status line plus the (capped) rendered HTML. Mirrors app-agent. */

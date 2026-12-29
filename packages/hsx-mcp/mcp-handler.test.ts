@@ -2,7 +2,12 @@
  * Tests for the MCP HTTP layer: full Request -> Response, no network.
  */
 
-import { assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
+import {
+  assertEquals,
+  assertObjectMatch,
+  assertStringIncludes,
+  assertThrows,
+} from "@std/assert";
 import { hsxComponent } from "@srdjan/hsx";
 import { type AgentToolInvoker, toRequest } from "@srdjan/hsx-agent/registry";
 import { jsx } from "hsx/jsx-runtime";
@@ -186,6 +191,179 @@ Deno.test("missing MCP protocol header defaults to 2025-03-26", async () => {
   assertEquals(res.status, 200);
 });
 
+const versions = ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"];
+const modern = { "MCP-Protocol-Version": "2026-07-28" };
+const versionKey = "io.modelcontextprotocol/protocolVersion";
+const capabilitiesKey = "io.modelcontextprotocol/clientCapabilities";
+const _meta = { [versionKey]: "2026-07-28", [capabilitiesKey]: {} };
+
+Deno.test("modern discovery and reads give private cache hints, tool calls do not", async () => {
+  const store: string[] = [];
+  const mcp = createTestMcpHandler({
+    components: [makeAddTodo(store)],
+    manifest: { version: 1 },
+    instructions: "Add a todo.",
+    serverName: "todos",
+    serverVersion: "1.0",
+  });
+  const complete = {
+    resultType: "complete",
+    _meta: {
+      "io.modelcontextprotocol/serverInfo": { name: "todos", version: "1.0" },
+    },
+  };
+  const cached = { ...complete, ttlMs: 60_000, cacheScope: "private" };
+  const discover = await mcp.handle(post(rpc(1, "server/discover", { _meta }), {
+    ...modern,
+    "Mcp-Method": "server/discover",
+  }))!;
+  assertEquals(discover.status, 200);
+  assertEquals((await discover.json()).result, {
+    ...cached,
+    supportedVersions: versions,
+    capabilities: { tools: {}, resources: {} },
+    instructions: "Add a todo.",
+  });
+
+  for (const method of ["tools/list", "resources/list"]) {
+    const res = await mcp.handle(post(rpc(2, method, { _meta }), {
+      ...modern,
+      "Mcp-Method": method,
+    }))!;
+    assertEquals(res.status, 200);
+    assertObjectMatch((await res.json()).result, cached);
+  }
+  const uri = "hsx://manifest";
+  const read = await mcp.handle(post(rpc(3, "resources/read", { _meta, uri }), {
+    ...modern,
+    "Mcp-Method": "resources/read",
+    "Mcp-Name": uri,
+  }))!;
+  assertEquals(read.status, 200);
+  assertEquals((await read.json()).result, {
+    ...cached,
+    contents: [{ uri, mimeType: "application/json", text: '{"version":1}' }],
+  });
+
+  const call = await mcp.handle(post(
+    rpc(4, "tools/call", {
+      _meta,
+      name: "post_todos",
+      arguments: { text: "milk" },
+    }),
+    {
+      ...modern,
+      "Mcp-Method": "tools/call",
+      "Mcp-Name": "=?base64?cG9zdF90b2Rvcw==?=",
+    },
+  ))!;
+  assertEquals(call.status, 200);
+  assertEquals(store, ["milk"]);
+  assertEquals((await call.json()).result, {
+    ...complete,
+    content: [{
+      type: "text",
+      text: 'HTTP 200\n<ul id="todo-list"><li>milk</li></ul>',
+    }],
+  });
+});
+
+Deno.test("MCP rejects inconsistent headers and missing metadata before effects", async () => {
+  const store: string[] = [];
+  const mcp = createTestMcpHandler({ components: [makeAddTodo(store)] });
+  const method = { "Mcp-Method": "tools/call" };
+  const name = { "Mcp-Name": "post_todos" };
+  const headers = { ...modern, ...method, ...name };
+  const args = { name: "post_todos", arguments: { text: "milk" } };
+  const call = rpc(1, "tools/call", { ...args, _meta });
+  const read = rpc(1, "resources/read", { uri: "hsx://manifest", _meta });
+  const readHeaders = { ...modern, "Mcp-Method": "resources/read" };
+  for (
+    const request of [
+      post(call, { ...modern, ...name }),
+      post(call, { ...headers, "Mcp-Method": "tools/list" }),
+      post(call, { ...modern, ...method }),
+      post(rpc(1, "tools/call", { _meta }), { ...modern, ...method }),
+      post(call, { ...headers, "Mcp-Name": "other" }),
+      post(call, { ...headers, "Mcp-Name": "=?base64?%?=" }),
+      post(call),
+      post(call, { ...headers, "MCP-Protocol-Version": "2025-11-25" }),
+      post(
+        rpc(1, "tools/call", {
+          ...args,
+          _meta: { ..._meta, [versionKey]: "2025-11-25" },
+        }),
+        headers,
+      ),
+      post(read, readHeaders),
+      post(rpc(1, "resources/read", { _meta }), readHeaders),
+      post(read, { ...readHeaders, "Mcp-Name": "hsx://other" }),
+    ]
+  ) {
+    const res = await mcp.handle(request)!;
+    assertEquals(res.status, 400);
+    const body = await res.json();
+    assertEquals(body.id, 1);
+    assertEquals(body.error.code, -32020);
+  }
+  for (
+    const metadata of [
+      undefined,
+      { [versionKey]: "2026-07-28" },
+      { [capabilitiesKey]: {} },
+      { ..._meta, [capabilitiesKey]: [] },
+    ]
+  ) {
+    const res = await mcp.handle(post(
+      rpc(2, "tools/call", { ...args, _meta: metadata }),
+      headers,
+    ))!;
+    assertEquals(res.status, 400);
+    assertEquals((await res.json()).error.code, -32602);
+  }
+  for (const id of [null, 1.5]) {
+    const res = await mcp.handle(post({ ...call, id }, headers))!;
+    assertEquals(res.status, 400);
+    const body = await res.json();
+    assertEquals(body.id, null);
+    assertEquals(body.error.code, -32600);
+  }
+  assertEquals(store, []);
+});
+
+Deno.test("modern MCP distinguishes unknown methods from unknown resources", async () => {
+  const mcp = createTestMcpHandler({ components: [] });
+  for (const method of ["initialize", "ping", "unknown"]) {
+    const res = await mcp.handle(post(rpc(1, method, { _meta }), {
+      ...modern,
+      "Mcp-Method": method,
+    }))!;
+    assertEquals(res.status, 404);
+    assertEquals((await res.json()).error.code, -32601);
+  }
+  const read = await mcp.handle(post(
+    rpc(2, "resources/read", {
+      _meta,
+      uri: "hsx://café",
+    }),
+    {
+      ...modern,
+      "Mcp-Method": "resources/read",
+      "Mcp-Name": "=?base64?aHN4Oi8vY2Fmw6k=?=",
+    },
+  ))!;
+  assertEquals(read.status, 200);
+  assertEquals((await read.json()).error.code, -32602);
+});
+
+Deno.test("initialize selects the newest legacy revision for a modern offer", async () => {
+  const mcp = createTestMcpHandler({ components: [] });
+  const res = await mcp.handle(post(rpc(1, "initialize", {
+    protocolVersion: "2026-07-28",
+  })))!;
+  assertEquals((await res.json()).result.protocolVersion, "2025-11-25");
+});
+
 Deno.test("invalid or unsupported MCP protocol headers reject before effects", async () => {
   const store: string[] = [];
   let invocations = 0;
@@ -197,7 +375,7 @@ Deno.test("invalid or unsupported MCP protocol headers reject before effects", a
     },
   });
 
-  for (const version of ["not-a-version", "2026-07-28"]) {
+  for (const version of ["not-a-version", "2099-01-01"]) {
     const res = await mcp.handle(
       post(
         rpc(1, "tools/call", {
@@ -209,12 +387,13 @@ Deno.test("invalid or unsupported MCP protocol headers reject before effects", a
     )!;
     assertEquals(res.status, 400);
     const envelope = await res.json();
+    assertEquals(envelope.id, 1);
     assertEquals(envelope.error, {
-      code: -32600,
+      code: -32022,
       message: "Unsupported MCP protocol version",
       data: {
         requested: version,
-        supported: ["2025-11-25", "2025-06-18", "2025-03-26"],
+        supported: versions,
       },
     });
   }
@@ -576,6 +755,19 @@ Deno.test("a body above maxBodyBytes gets 413 and runs no tool", async () => {
     jsonrpc: "2.0",
     id: null,
     error: { code: -32600, message: "Request body is too large." },
+  });
+  assertEquals(store, []);
+
+  const unknown = streamed(call("x".repeat(21)));
+  unknown.headers.set("MCP-Protocol-Version", "2099-01-01");
+  const unsupported = await mcp.handle(unknown)!;
+  assertEquals(unsupported.status, 400);
+  const body = await unsupported.json();
+  assertEquals(body.id, null);
+  assertEquals(body.error.code, -32022);
+  assertEquals(body.error.data, {
+    requested: "2099-01-01",
+    supported: versions,
   });
   assertEquals(store, []);
 

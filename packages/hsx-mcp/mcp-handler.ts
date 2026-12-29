@@ -2,13 +2,11 @@
 /**
  * createMcpHandler - mount an MCP endpoint into an existing Deno.serve.
  *
- * Speaks MCP Streamable HTTP in its simplest conforming form: one endpoint,
- * POST-only, plain JSON responses, stateless (no Mcp-Session-Id). GET gets a
- * 405 because this server never initiates messages, which the spec permits.
- * The handshake is lenient - tools/call before initialize is allowed, since
- * without sessions there is nothing to enforce it against. Transport access
- * is guarded by `authorize`/`bearerToken`; per-tool authorization belongs to
- * the required tool invoker.
+ * One Streamable HTTP endpoint accepts POST and returns JSON. It uses no
+ * sessions. Modern clients send metadata with each request. Legacy clients
+ * can call tools before initialize. GET returns 405.
+ * Use `authorize` or `bearerToken` for transport access. The required tool
+ * invoker controls access to each tool.
  *
  * SECURITY: tools mutate real application state. Do not mount the endpoint
  * on a publicly reachable server without `authorize` or `bearerToken`.
@@ -18,18 +16,37 @@
 
 import { HsxHttpError, limitBody } from "@srdjan/hsx/components";
 import {
+  isRecord,
   JSONRPC_INTERNAL_ERROR,
   JSONRPC_INVALID_REQUEST,
   JSONRPC_PARSE_ERROR,
+  MCP_UNSUPPORTED_VERSION,
   parseMessage,
   rpcError,
 } from "./jsonrpc.ts";
+import { modernResponse, requestError } from "./modern.ts";
 import { createProtocolContext, dispatch, reportFailure } from "./protocol.ts";
 import type { McpHandler, McpHandlerOptions } from "./types.ts";
 import {
+  MODERN_VERSION,
   resolveProtocolVersion,
   SUPPORTED_PROTOCOL_VERSIONS,
 } from "./versions.ts";
+
+/** A name that is not plain ASCII comes as `=?base64?...?=`. */
+function decodeName(value: string | null): string | null {
+  const encoded = /^=\?base64\?(.*)\?=$/.exec(value ?? "")?.[1];
+  if (encoded === undefined) return value;
+  try {
+    const bytes = Uint8Array.fromBase64(encoded, {
+      lastChunkHandling: "strict",
+    });
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true })
+      .decode(bytes);
+  } catch {
+    return null;
+  }
+}
 
 function normalizeBasePath(path: string): string {
   const withLead = path.startsWith("/") ? path : `/${path}`;
@@ -155,32 +172,35 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
     const protocolVersion = resolveProtocolVersion(
       req.headers.get("mcp-protocol-version"),
     );
-    if (protocolVersion.tag === "unsupported") {
-      return json(
-        rpcError(
-          null,
-          JSONRPC_INVALID_REQUEST,
-          "Unsupported MCP protocol version",
-          {
-            requested: protocolVersion.requested,
-            supported: [...SUPPORTED_PROTOCOL_VERSIONS],
-          },
-        ),
-        400,
-      );
-    }
-
     let body: unknown;
     try {
       body = await limitBody(req, maxBodyBytes).json();
     } catch (cause) {
-      if (cause instanceof HsxHttpError) {
-        return json(
-          rpcError(null, JSONRPC_INVALID_REQUEST, cause.message),
-          cause.status,
-        );
+      if (protocolVersion.tag === "supported") {
+        if (cause instanceof HsxHttpError) {
+          return json(
+            rpcError(null, JSONRPC_INVALID_REQUEST, cause.message),
+            cause.status,
+          );
+        }
+        return json(rpcError(null, JSONRPC_PARSE_ERROR, "Parse error"), 400);
       }
-      return json(rpcError(null, JSONRPC_PARSE_ERROR, "Parse error"), 400);
+    }
+
+    if (protocolVersion.tag === "unsupported") {
+      const id = isRecord(body) ? body.id : null;
+      return json(
+        rpcError(
+          typeof id === "string" || typeof id === "number" ? id : null,
+          MCP_UNSUPPORTED_VERSION,
+          "Unsupported MCP protocol version",
+          {
+            requested: protocolVersion.requested,
+            supported: SUPPORTED_PROTOCOL_VERSIONS,
+          },
+        ),
+        400,
+      );
     }
 
     const message = parseMessage(body);
@@ -199,17 +219,19 @@ export function createMcpHandler(options: McpHandlerOptions): McpHandler {
         );
       case "invalid":
         return json(rpcError(null, message.code, message.message), 400);
-      case "request":
-        return json(
-          await dispatch(
-            ctx,
-            message.id,
-            message.method,
-            message.params,
-            req,
-          ),
-          200,
-        );
+      case "request": {
+        const error = requestError(message, {
+          version: req.headers.get("mcp-protocol-version"),
+          method: req.headers.get("mcp-method"),
+          name: decodeName(req.headers.get("mcp-name")),
+        });
+        if (error) return json(error, 400);
+        const { id, method, params } = message;
+        const reply = await dispatch(ctx, id, method, params, req);
+        if (protocolVersion.version !== MODERN_VERSION) return json(reply, 200);
+        const response = modernResponse(ctx.serverInfo, method, reply);
+        return json(response.body, response.status);
+      }
     }
   }
 
