@@ -1759,7 +1759,10 @@ its `failed` view. If that view also throws, the whole response fails.
 closes after 5 minutes, and the browser connects again some seconds later, so
 your route checks the access again. To change the time, set `maxAgeMs`.
 `Infinity` sets no limit. To end the connection at once, for example when a
-person signs out, pass a signal: `serveRegion(req, stock, { until })`.
+person signs out, pass a signal: `serveRegion(req, stock, { until })`. The
+browser then connects again without a wait, your route refuses the person, and
+the text goes away. In a list of `serveComponents()`, the route can call the
+same guard as a handler: an `HsxHttpError` becomes the answer.
 
 **Recovery.** When the client bus starts recovery, it makes one HTML request per
 `href`. If the status is 200, each region in a list takes the contents of the

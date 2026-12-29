@@ -35,7 +35,10 @@ export type SSEOptions = {
    * browser that can resume the stream then connects again. Default: no limit.
    */
   readonly maxAgeMs?: number;
-  /** Closes the connection in the same way when this signal aborts. */
+  /**
+   * Closes the connection when this signal aborts. A browser that can resume
+   * the stream connects again at once, so the route checks the access again.
+   */
   readonly until?: AbortSignal;
   /** Private sink for the cause of a failure. Default: `console.error`. */
   readonly reportError?: (cause: unknown) => void | Promise<void>;
@@ -60,6 +63,8 @@ function assertEventName(event: string): void {
 
 const TEXT_ENCODER = new TextEncoder();
 const PUBLIC_STREAM_ERROR = "Stream failed.";
+/** The wait of Chrome before it opens a closed stream again. */
+const NORMAL_RETRY_MS = 3000;
 /** A longer timer runs at once. */
 export const MAX_TIMER_MS = 2 ** 31 - 1;
 
@@ -167,15 +172,22 @@ export function streamSSE<T>(
   let cancelled = false;
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
-      const end = (): void => {
+      const end = (retry?: number): void => {
         cancelled = true;
         finalize();
+        if (retry !== undefined) {
+          controller.enqueue(TEXT_ENCODER.encode(`retry: ${retry}\n\n`));
+        }
         controller.close();
       };
-      if (options.until?.aborted) return end();
-      options.until?.addEventListener("abort", end, { signal: abort.signal });
+      // The browser returns at once, so the route checks the access again. When
+      // the route accepts it with the same signal, the normal wait comes back.
+      if (options.until?.aborted) return end(NORMAL_RETRY_MS);
+      options.until?.addEventListener("abort", () => end(0), {
+        signal: abort.signal,
+      });
       if (!Number.isFinite(maxAgeMs)) return;
-      timer = setTimeout(end, Math.min(maxAgeMs, MAX_TIMER_MS));
+      timer = setTimeout(() => end(), Math.min(maxAgeMs, MAX_TIMER_MS));
     },
     async pull(controller) {
       try {

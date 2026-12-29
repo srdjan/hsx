@@ -437,13 +437,15 @@ Deno.test("a live connection ends when its signal aborts, and lets the browser r
   session.abort();
   await pause(0);
   assertEquals(store.subscriptions(), 0);
+  assertEquals(await stream.next(), "");
   assertEquals(await stream.next(), undefined);
 
-  // The session is over, so a later connection gets no state.
+  // The session is over, so a later connection gets no state. A route that
+  // does not check the access must not make the browser ask without a wait.
   const late = await serve();
   await pause(0);
   assertEquals(store.subscriptions(), 0);
-  assertEquals(await late.text(), "");
+  assertEquals(await late.text(), "retry: 3000\n\n");
 });
 
 Deno.test("place makes a live region that replaces its nodes, or morphs them", () => {

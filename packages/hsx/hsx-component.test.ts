@@ -913,6 +913,27 @@ Deno.test("a route beside the components can answer at once, also with an error 
   assertEquals([page?.status, await page?.text()], [410, "<h1>Gone</h1>"]);
 });
 
+Deno.test("a route beside the components can refuse a person with an HsxHttpError", async () => {
+  const signIn = route("/sign-in").bind();
+  const live = {
+    methods: ["GET"],
+    match: (path: string) => path === "/live" ? {} : null,
+    handle: (): Response => {
+      throw new HsxHttpError(401, "Sign in first.", { leave: signIn });
+    },
+  } as const;
+  const get = (headers: HeadersInit) =>
+    serveComponents([live], new Request("http://localhost/live", { headers }));
+
+  const stream = await get({ accept: "text/event-stream" });
+  assertEquals([stream?.status, await stream?.text()], [401, "Sign in first."]);
+  const visit = await get({ "sec-fetch-mode": "navigate" });
+  assertEquals([visit?.status, visit?.headers.get("location")], [
+    303,
+    "/sign-in",
+  ]);
+});
+
 Deno.test("serveComponents() returns null when no path matches", () => {
   assertEquals(dispatch("GET", "/users"), null);
 });

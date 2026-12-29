@@ -259,7 +259,7 @@ for (
     ["cancel", Infinity],
   ] as const
 ) {
-  Deno.test(`${reason} stops both sources without a terminal event`, async () => {
+  Deno.test(`${reason} stops both sources without a close event`, async () => {
     const active = new Set<string>();
     const wall = ["left", "right"].map((name) => ({
       ...press,
@@ -284,7 +284,11 @@ for (
       cancel: stream.cancel,
       maxAgeMs: () => undefined,
     }[reason]();
-    assertEquals(await stream.next(), "");
+    // Only `until` makes the browser return at once.
+    assertEquals(
+      await stream.next(),
+      reason === "until" ? "retry: 0\n\n" : "",
+    );
     assertEquals(active.size, 0);
   });
 }

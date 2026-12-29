@@ -32,6 +32,7 @@ import {
   place,
   type Region,
   serveRegion,
+  type ServeRegionOptions,
   watch,
 } from "@srdjan/hsx/regions";
 import {
@@ -761,12 +762,15 @@ function liveWall() {
     return new Response("pong", html);
   };
   /** A short stream, so the browser connects again in each test. */
-  const live = (request: Request): Promise<Response> => {
+  const live = (
+    request: Request,
+    options: ServeRegionOptions = { maxAgeMs: 200 },
+  ): Promise<Response> => {
     state.requests += 1;
     if (request.headers.get("accept")?.includes("text/event-stream")) {
       state.streams += 1;
     }
-    return serveRegion(request, wall, { maxAgeMs: 200 });
+    return serveRegion(request, wall, options);
   };
   const change = (): void => {
     state.count += 1;
@@ -917,6 +921,39 @@ Deno.test("client bus: a refused live region shows the answer once, and asks no 
       await expect(page.locator("#pong")).toHaveText("pong");
       assertEquals(state.requests, asked);
       await expect(wall.getByRole("alert")).toHaveCount(1);
+    },
+    { path: "/wall", status: 401 },
+  );
+});
+
+Deno.test("client bus: a live region loses its text at once when the person signs out in another window", () => {
+  const { page: other, live, isWall } = liveWall();
+  const session = new AbortController();
+  // The guard that each handler of an application calls.
+  const signedIn = (): void => {
+    if (session.signal.aborted) throw new HsxHttpError(401, "Sign in first.");
+  };
+  const wall = {
+    ...route("/wall"),
+    methods: ["GET"] as const,
+    handle: async (request: Request) => {
+      signedIn();
+      return await live(request, { until: session.signal });
+    },
+  };
+  return withPage(
+    (request) =>
+      isWall(request) ? serveComponents([wall], request)! : other(request),
+    async (page) => {
+      const region = page.locator("#wall");
+      await expect(region.locator("output")).toHaveText("0");
+      session.abort();
+      // EventSource waits 3 seconds after a normal end of a stream.
+      await expect(region).toHaveAttribute("data-hsx-live", "ended", {
+        timeout: 1500,
+      });
+      await expect(region.locator("output")).toHaveCount(0);
+      await expect(region.getByRole("alert")).toBeVisible();
     },
     { path: "/wall", status: 401 },
   );

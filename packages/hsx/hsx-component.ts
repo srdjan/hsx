@@ -506,6 +506,13 @@ const leaveResponse = (
   return new Response(null, { status: 303, headers });
 };
 
+const answerHttpError = (req: Request, error: HsxHttpError): Response => {
+  const response = responseFromHsxHttpError(error);
+  return error.leave
+    ? leaveResponse(req, error.leave.path, response) ?? response
+    : response;
+};
+
 // =============================================================================
 // Preview
 // =============================================================================
@@ -836,10 +843,7 @@ export function hsxComponent<
     } catch (error) {
       if (error instanceof HsxHttpError) {
         if (reportError) reportFailure(reportError, error.cause ?? error);
-        const response = responseFromHsxHttpError(error);
-        return error.leave
-          ? leaveResponse(req, error.leave.path, response) ?? response
-          : response;
+        return answerHttpError(req, error);
       }
 
       reportFailure(reportError ?? console.error, error);
@@ -994,9 +998,15 @@ export function serveComponents(
   // A component that handles GET also answers HEAD.
   const method = req.method === "HEAD" ? "GET" : req.method;
   const component = matching.find((c) => c.methods.some((m) => m === method));
-  const answer = Promise.resolve(
-    component?.handle(req) ??
-      methodNotAllowed([...new Set(matching.flatMap((c) => c.methods))]),
+  const handle = async (): Promise<Response> =>
+    await component?.handle(req) ??
+      methodNotAllowed([...new Set(matching.flatMap((c) => c.methods))]);
+  // A component answers its own errors. Another route, such as that of a live
+  // region, can call the same guard.
+  const answer = handle().catch((error) =>
+    error instanceof HsxHttpError
+      ? answerHttpError(req, error)
+      : Promise.reject(error)
   );
   return errorPage
     ? answer.then((response) => withErrorPage(req, response, errorPage))
