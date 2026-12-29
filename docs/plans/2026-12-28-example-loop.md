@@ -341,10 +341,56 @@ A `<select>` with an "All" option sends an empty value, and `parse()` refused
 it, so each filter of the page failed. After a 4xx or 5xx answer, `pushUrl`
 changed the address, but the page stayed.
 
+## Round 7
+
+Fable was an outside developer again, with a part of the RealWorld application
+"Conduit". It wrote down each problem and compared its lines with a SvelteKit
+version. Astra compared HSX with the present agent protocols.
+
+| Unit          | Model  | Hard problem                                                | HSX feature                    |
+| ------------- | ------ | ----------------------------------------------------------- | ------------------------------ |
+| `newsroom`    | Fable  | A link to a deleted article does nothing                    | Done: `errorPage`, `"back"`    |
+| Task `dev`    | Carbon | A click changes nothing, and no message says why            | Done: messages in the page     |
+| None          | Astra  | A client with only the present MCP revision gets a 400      | Done: revision `2026-07-28`    |
+| `room-change` | Astra  | A model and a chat get private notes and hidden form values | In work: `agentView`, MCP Apps |
+
+### An error is a page
+
+The gap: HTMX does not swap a 4xx answer, so a boosted link to a deleted article
+did nothing. Without JavaScript the person got a bare text without navigation.
+
+`errorPage` of `serveComponents` shows the text of an error in the layout of the
+application, with the same status. For a boosted link, HTMX gets `HX-Redirect`
+to the same address, and the browser loads the page. This takes two requests,
+because HTMX applies `noSwap` last. Fable wrote the same by hand in 23 lines,
+and an application now needs 4.
+
+`native: "back"` returns a browser form to the page that sent it, with its
+filter and page number.
+
+### Why nothing changed
+
+In development, the page now names a 4xx answer that no status rule permits, an
+out-of-band element without a target, and an ID that two elements have. HTMX is
+silent in each case.
+
+### The present MCP revision
+
+One endpoint answers `2026-07-28` and three older revisions. The official client
+works with it in three modes: pinned to the newest revision, automatic, and
+pinned to `2025-11-25`. Before, the automatic client used the old revision, and
+the pinned one failed.
+
+### Three defects
+
+- HTMX started again after each boosted link, so Back asked for the same page
+  two times. The served file now starts one time in a page.
+- With `swapOob={true}`, HTMX ignored the answer of a second fast click. The
+  todos copilot showed a wrong list. The guide now names `outerMorph` for this.
+- A browser form with a 204 lost its `Set-Cookie` header.
+
 ## Candidates
 
-- **`watchSwaps`.** In development, the page says why nothing changed, for
-  example a 4xx answer without a status rule.
 - **`steps`.** A form of several steps that keeps its values without a session.
   Fable needed 93 lines for it by hand.
 - **A dialog that opens when its content arrives.** Now it opens first, and it
