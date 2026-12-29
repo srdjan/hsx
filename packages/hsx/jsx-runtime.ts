@@ -12,6 +12,7 @@
  */
 
 import type { HsxAliasKey } from "./hsx-normalize.ts";
+import { type ButtonVariant, SEMANTIK } from "./semantik-attrs.ts";
 import type {
   EventName,
   HsxSwap,
@@ -60,6 +61,7 @@ export type UnsafeHtml = {
 /** A virtual node in the JSX tree. Create one with JSX or `jsx()`. */
 export interface VNode<P = JsxProps> {
   readonly [VNODE]: true;
+  readonly [SEMANTIK]?: true;
   type: VNodeType;
   props: ComponentProps<P>;
 }
@@ -708,8 +710,7 @@ type SvgAttrs = GlobalAttrs & {
  * JSX namespace for TypeScript JSX type checking.
  * This is automatically used when you configure `jsxImportSource: "@srdjan/hsx"`.
  */
-// deno-lint-ignore no-namespace
-export namespace JSX {
+export declare namespace JSX {
   /** What a JSX element evaluates to at runtime */
   export type Element = VNode | Renderable;
 
@@ -718,8 +719,15 @@ export namespace JSX {
     children: unknown;
   }
 
-  /** Intrinsic HTML elements and their allowed attributes */
-  export interface IntrinsicElements {
+  /** Standard intrinsic elements include the Semantik attributes. */
+  export interface IntrinsicElements extends BaseIntrinsicElements {
+    button: BaseIntrinsicElements["button"] & {
+      readonly variant?: ButtonVariant;
+    };
+  }
+
+  /** HTML and HSX attributes shared by both JSX sources. */
+  export interface BaseIntrinsicElements {
     /** A custom element, such as `<user-card>`, can have attributes of its own. */
     [tag: `${string}-${string}`]: GlobalAttrs & ExtensibleAttrs;
 
@@ -1028,6 +1036,11 @@ export function isVNode(x: unknown): x is VNode {
   return typeof x === "object" && x !== null && VNODE in x;
 }
 
+/** Create a node without Semantik expansion. */
+export function plainJsx(type: VNodeType, props: JsxProps): VNode {
+  return { [VNODE]: true, type: type, props: props };
+}
+
 /**
  * JSX factory function for elements with a single child.
  * Called automatically by the TypeScript JSX transform.
@@ -1037,7 +1050,9 @@ export function isVNode(x: unknown): x is VNode {
  * @returns A VNode representing the element
  */
 export function jsx(type: VNodeType, props: JsxProps): VNode {
-  return { [VNODE]: true, type, props };
+  return typeof type === "string"
+    ? { [VNODE]: true, [SEMANTIK]: true, type: type, props: props }
+    : plainJsx(type, props);
 }
 
 /**

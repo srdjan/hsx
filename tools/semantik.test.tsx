@@ -11,7 +11,7 @@ Deno.test("Semantik accepts button variants on a page and in its replacement fra
       </head>
       <body>
         <main id="items">
-          <button type="button" data-variant="danger">Delete</button>
+          <button type="button" variant="danger">Delete</button>
         </main>
       </body>
     </html>,
@@ -20,7 +20,7 @@ Deno.test("Semantik accepts button variants on a page and in its replacement fra
   assertEquals(checkHtml(page), []);
 
   const fragment = renderHtml(
-    <button type="button" data-variant="danger">Confirm</button>,
+    <button type="button" variant="danger">Confirm</button>,
   );
   assertEquals(checkHtml(fragment, { page, target: "items" }), []);
 });

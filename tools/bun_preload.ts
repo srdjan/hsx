@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { plugin } from "bun";
 import { test } from "bun:test";
 import * as jsxRuntime from "../packages/hsx/jsx-runtime.ts";
+import * as plainRuntime from "../packages/hsx/plain-jsx-runtime.ts";
 import * as routes from "../packages/hsx/routes.ts";
 
 type ErrorClass = new (...args: never[]) => Error;
@@ -41,6 +42,7 @@ plugin({
       "hsx/jsx-runtime": jsxRuntime,
       // Bun does not read the JSX settings in deno.json.
       "react/jsx-dev-runtime": jsxRuntime,
+      "@srdjan/hsx/plain/jsx-dev-runtime": plainRuntime,
       "@srdjan/hsx/routes": routes,
       "@b-fuze/deno-dom": { DOMParser: undefined },
     };

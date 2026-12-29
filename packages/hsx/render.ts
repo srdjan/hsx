@@ -13,6 +13,11 @@ import {
   isVNode,
 } from "./jsx-runtime.ts";
 import {
+  type AttributeError,
+  expandVariant,
+  SEMANTIK,
+} from "./semantik-attrs.ts";
+import {
   isBoundRoute,
   type KeepElement,
   normalizeAnchorProps,
@@ -408,13 +413,25 @@ function checkedTagParts(tag: string): TagParts {
   return parts;
 }
 
-/**
- * Render a native HTML element.
- */
+function variantError(tag: string, error: AttributeError): never {
+  switch (error.tag) {
+    case "invalid": {
+      const value = typeof error.value === "string"
+        ? JSON.stringify(error.value)
+        : typeof error.value;
+      return fail(`<${tag}> invalid variant ${value}`);
+    }
+    case "conflict":
+      return fail(`<${tag}> variant conflicts with ${error.name}`);
+  }
+}
+
+/** Render a native HTML element. */
 function renderElement(
   tag: string,
   rawProps: Props,
   ctx: RenderContext,
+  semantik: boolean,
 ): string {
   const parts = ELEMENT_TAGS.get(tag) ?? checkedTagParts(tag);
 
@@ -426,7 +443,16 @@ function renderElement(
     ctx.onElement(tag, rawProps, [...ctx.ancestors]);
   }
 
-  let props = normalizeProps(tag, rawProps, ctx);
+  let input = rawProps;
+  if (
+    semantik && tag === "button" && Object.hasOwn(rawProps, "variant") &&
+    rawProps.variant !== undefined && !isForeignContent(ctx.ancestors)
+  ) {
+    const expanded = expandVariant(rawProps);
+    if (!expanded.ok) return variantError(tag, expanded.error);
+    input = expanded.value;
+  }
+  let props = normalizeProps(tag, input, ctx);
   if (tag === "textarea" && props.value != null) {
     // HTML has no textarea value attribute: the content is the value.
     const { value, ...rest } = props;
@@ -556,7 +582,12 @@ export function renderNode(node: unknown, ctx: RenderContext): string {
   }
 
   // Native HTML elements
-  return renderElement(node.type, node.props ?? {}, ctx);
+  return renderElement(
+    node.type,
+    node.props ?? {},
+    ctx,
+    node[SEMANTIK] ?? false,
+  );
 }
 
 /**

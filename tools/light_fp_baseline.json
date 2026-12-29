@@ -165,7 +165,6 @@
   },
   "packages/hsx/jsx-runtime.ts": {
     "light-fp/ambient-names": 1,
-    "light-fp/no-oo": 1,
     "light-fp/operator-forms": 2,
     "light-fp/prefer-type-for-data": 17,
     "light-fp/pure-module": 2,

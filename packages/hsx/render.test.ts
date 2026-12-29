@@ -21,6 +21,44 @@ import {
 import { jsx, VNODE } from "./jsx-runtime.ts";
 import { BUS_HREF, HTMX_HREF } from "./script-hrefs.ts";
 
+Deno.test("button variants reject invalid dynamic values", () => {
+  assertThrows(
+    () => renderHtml(jsx("button", { variant: "split" })),
+    TypeError,
+    '<button> invalid variant "split"',
+  );
+  assertThrows(
+    () => renderHtml(jsx("button", { variant: Object.create(null) })),
+    TypeError,
+    "<button> invalid variant",
+  );
+});
+
+Deno.test("button variants reject defined raw destinations in either order", () => {
+  assertThrows(
+    () =>
+      renderHtml(
+        jsx("button", { variant: "danger", "data-variant": "danger" }),
+      ),
+    TypeError,
+    "<button> variant conflicts with data-variant",
+  );
+  assertThrows(
+    () =>
+      renderHtml(jsx("button", { "DATA-Variant": false, variant: "ghost" })),
+    TypeError,
+    "<button> variant conflicts with DATA-Variant",
+  );
+  assertEquals(
+    renderHtml(jsx("button", { variant: undefined, "data-variant": "brand" })),
+    '<button data-variant="brand"></button>',
+  );
+  assertEquals(
+    renderHtml(jsx("button", { "data-variant": undefined, variant: "ghost" })),
+    '<button data-variant="ghost"></button>',
+  );
+});
+
 // =============================================================================
 // HTML Escaping Tests
 // =============================================================================

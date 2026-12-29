@@ -11,6 +11,25 @@ import { hsxPage } from "./hsx-page.ts";
 import { renderHtml } from "./render.ts";
 import type { Renderable } from "./jsx-runtime.ts";
 
+Deno.test("button variants need no scripts", () => {
+  assertEquals(
+    renderHtml(
+      <html>
+        <body>
+          <button type="button" variant="primary" />
+          <button type="button" variant="secondary" />
+          <button type="button" variant="ghost" />
+          <button type="button" variant="danger">Delete</button>
+        </body>
+      </html>,
+    ),
+    '<html><body><button type="button" data-variant="primary"></button><button type="button" data-variant="secondary"></button><button type="button" data-variant="ghost"></button><button type="button" data-variant="danger">Delete</button></body></html>',
+  );
+});
+
+// @ts-expect-error split is not a button variant
+void <button type="button" variant="split" />;
+
 function assertJsxRouteTypes(): void {
   const detail = route("/items/:id");
   const valid = (

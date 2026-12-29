@@ -4,6 +4,7 @@
   "exports": {
     ".": "./mod.ts",
     "./jsx-runtime": "./jsx-runtime.ts",
+    "./plain/jsx-runtime": "./plain-jsx-runtime.ts",
     "./core": "./core.ts",
     "./regions": "./regions.ts",
     "./routes": "./routes.ts",

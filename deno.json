@@ -16,6 +16,7 @@
   "license": "MIT",
   "imports": {
     "@srdjan/hsx": "./packages/hsx/mod.ts",
+    "@srdjan/hsx/plain/jsx-runtime": "./packages/hsx/plain-jsx-runtime.ts",
     "@srdjan/hsx/core": "./packages/hsx/core.ts",
     "@srdjan/hsx/regions": "./packages/hsx/regions.ts",
     "@srdjan/hsx/routes": "./packages/hsx/routes.ts",
@@ -42,6 +43,11 @@
     "playwright": "npm:playwright@1.66.1",
     "playwright/test": "npm:playwright@1.66.1/test",
     "light-fp-lint": "jsr:@srdjan/light-fp-lint@0.16.0"
+  },
+  "scopes": {
+    "./packages/hsx/plain-jsx.test.tsx": {
+      "@srdjan/hsx/jsx-runtime": "./packages/hsx/plain-jsx-runtime.ts"
+    }
   },
   "compilerOptions": {
     "jsx": "react-jsx",
