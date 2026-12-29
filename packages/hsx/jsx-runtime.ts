@@ -720,7 +720,15 @@ export declare namespace JSX {
     children: unknown;
   }
 
-  /** Standard intrinsic elements include the Semantik attributes. */
+  /**
+   * Standard JSX checks these Semantik shortcuts.
+   *
+   * - On `button` and `a`, `variant` accepts `primary`, `secondary`, `ghost`, or `danger`.
+   * - On `button`, `size` accepts `sm` or `lg`.
+   * - On `p`, `small`, `span`, `strong`, `output`, `data`, `div`, `meter`, and `td`,
+   *   `tone` accepts `accent`, `info`, `success`, `danger`, or `neutral`.
+   * - On `dl`, use bare `stats`, a boolean, `split`, or `timeline`.
+   */
   export interface IntrinsicElements
     extends SemantikElements<BaseIntrinsicElements> {}
 

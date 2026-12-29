@@ -35,7 +35,11 @@ function list(
   );
 }
 
-/** Show counts in the same unit. Each part must have a distinct tone. */
+/**
+ * Show counts in the same unit. Each value must be a non-negative safe integer.
+ * Give each part a distinct tone from `accent`, `info`, `success`, `danger`, or
+ * `neutral`.
+ */
 export function SplitStats(props: {
   readonly parts: readonly {
     readonly label: string;
