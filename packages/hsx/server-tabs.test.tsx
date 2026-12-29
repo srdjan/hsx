@@ -19,15 +19,16 @@ const tabs = {
   items: [overview, details],
 } as const;
 
-Deno.test("ServerTabs renders native links and only the current panel", () => {
+Deno.test("ServerTabs calls render only on the current item as its receiver", () => {
   const inactive = () => {
     throw new Error("Unavailable panel");
   };
+  const active = { ...details, render: Object.prototype.toString };
   assertEquals(
     renderHtml(
       <ServerTabs
         {...tabs}
-        items={[{ ...overview, render: inactive }, details]}
+        items={[{ ...overview, render: inactive }, active]}
         panel={{
           class: "stack",
           "aria-label": "Question",
@@ -35,7 +36,7 @@ Deno.test("ServerTabs renders native links and only the current panel", () => {
         }}
       />,
     ),
-    '<div class="tabs"><nav aria-label="Dashboard"><a href="/overview">Overview</a><a href="/details" aria-current="page">Details</a></nav><section class="stack" aria-label="Question" data-page-panel>Details panel</section></div>',
+    '<div class="tabs"><nav aria-label="Dashboard"><a href="/overview">Overview</a><a href="/details" aria-current="page">Details</a></nav><section class="stack" aria-label="Question" data-page-panel>[object Object]</section></div>',
   );
 });
 

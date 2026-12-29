@@ -27,13 +27,13 @@ function tabs(
   const target = wrapper === undefined ? undefined : selector(wrapper);
   const keys = new Set<string>();
   const links: Renderable[] = [];
-  let selected: (() => Renderable) | undefined;
+  let selected: (typeof items)[number] | undefined;
   for (const [index, item] of items.entries()) {
     const at = `ServerTabs items[${index}]`;
     if (keys.has(item.key)) return fail(`${at}: duplicate key`);
     keys.add(item.key);
     const active = item.key === current;
-    if (active) selected = item.render;
+    if (active) selected = item;
     let id = item.id;
     if (ids) {
       if (id === undefined) id = `${wrapper}-${item.key}`;
@@ -57,7 +57,7 @@ function tabs(
     class: "tabs",
     children: [
       jsx("nav", { "aria-label": label, children: links }),
-      jsx("section", { ...panel, children: selected() }),
+      jsx("section", { ...panel, children: selected.render() }),
     ],
   }));
 }
