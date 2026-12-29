@@ -1,6 +1,7 @@
 import { isVNode, jsx } from "./jsx-runtime.ts";
 import type { JSX, Renderable, VNode } from "./jsx-runtime.ts";
 import { HTMX_CONFIG_META, HtmxConfig } from "./htmx-config.ts";
+import { isObject } from "./is-object.ts";
 
 type IntrinsicTagName = Exclude<
   keyof JSX.IntrinsicElements,
@@ -14,7 +15,7 @@ export type TagPolicy = "semantic" | "page" | "free" | "denied";
  * `JSX.IntrinsicElements`. Adding a tag to `jsx-runtime.ts` without classifying
  * it here fails `deno check`.
  *
- * - `"semantic"`: allowed, must remain free of inline `style`
+ * - `"semantic"`: allowed; an inline `style` may set only custom properties
  * - `"page"`: core document/head/body tags (allowed; may carry inline `style`)
  * - `"free"`: non-semantic tags (allowed; may carry inline `style`)
  * - `"denied"`: explicitly rejected by `hsxPage`
@@ -215,6 +216,16 @@ export const checkHtmlSkeleton = (root: VNode): string | null => {
   return null;
 };
 
+/** True if a style gives values to CSS, such as `--span: 10`, and sets no look itself. */
+const setsOnlyCustomProperties = (style: unknown): boolean => {
+  if (typeof style === "string") {
+    return style.split(";").map((declaration) => declaration.trim())
+      .every((declaration) => !declaration || declaration.startsWith("--"));
+  }
+  return isObject(style) &&
+    Object.keys(style).every((name) => name.startsWith("--"));
+};
+
 /** Validate one rendered HTML element against `hsxPage` rules; return an error message or `null`. */
 export const checkElement = (
   tag: string,
@@ -234,8 +245,11 @@ export const checkElement = (
     }`;
   }
 
-  if (policy === "semantic" && props.style !== undefined) {
-    return `Semantic element <${tag}> cannot have inline style. Offending path: ${
+  if (
+    policy === "semantic" && props.style !== undefined &&
+    !setsOnlyCustomProperties(props.style)
+  ) {
+    return `Semantic element <${tag}> cannot have inline style, except custom properties such as "--gap". Offending path: ${
       pathString(ancestors, tag)
     }`;
   }

@@ -314,12 +314,16 @@ const TraceDetail = hsxComponent("/traces/:traceId", {
           Close
         </button>
       </header>
-      <dl class="stats" data-variant="timeline">
+      <dl
+        class="stats"
+        data-variant="timeline"
+        style={{ "--span": t.ms }}
+      >
         {t.spans.map(([name, start, dur, note]) => (
           <div
             key={name}
             data-tone={note && "danger"}
-            style={{ "--span": t.ms, "--start": start, "--end": start + dur }}
+            style={{ "--start": start, "--end": start + dur }}
           >
             <dt>
               <b>{name}</b> {note && <small data-tone="danger">{note}</small>}

@@ -174,6 +174,31 @@ Deno.test("rejects style on semantic elements", () => {
   );
 });
 
+Deno.test("allows only custom properties in the style of semantic elements", () => {
+  const list = (style: string | Record<string, string | number>) =>
+    renderValidPage(jsx("dl", { style, children: "" }));
+
+  assertStringIncludes(
+    list({ "--span": 10, "--start": 1 }),
+    '<dl style="--span:10;--start:1;">',
+  );
+  assertStringIncludes(
+    list("--span: 10; --start: 1;"),
+    '<dl style="--span: 10; --start: 1;">',
+  );
+
+  for (
+    const style of [
+      { "--span": 10, color: "red" },
+      "--span: 10; color: red",
+      "color: red; --span: 10",
+      "--span: 10; /* ; --x */ color: red",
+    ]
+  ) {
+    assertThrows(() => list(style), Error, "Semantic element <dl>");
+  }
+});
+
 Deno.test("allows class on non-semantic elements", () => {
   const page = hsxPage(() =>
     validPage(jsx("div", { class: "container", children: "Content" }))
