@@ -49,6 +49,14 @@ export type HttpMethod =
   | "DELETE"
   | "QUERY";
 
+/** Gives null for a route that leaves this origin. */
+const localPath = ({ path }: BoundRoute): string | null =>
+  !path.startsWith("/") || path.startsWith("//") || /[\\\p{Cc}]/u.test(path)
+    ? null
+    : path;
+
+const LEAVE_ERROR = "leave must be a path on this origin.";
+
 /**
  * Error type for handlers that need to return an intentional HTTP response.
  *
@@ -59,7 +67,12 @@ export class HsxHttpError extends Error {
   readonly status: number;
   readonly body: string;
   readonly headers?: HeadersInit;
-  override readonly cause?: unknown;
+  /**
+   * The page for a person, such as a sign-in page. HTMX gets the status with
+   * HX-Redirect, a browser navigation gets a 303, and another client gets the
+   * status and the text. The address must be a path on this origin.
+   */
+  readonly leave?: BoundRoute<string>;
 
   constructor(
     status: number,
@@ -67,15 +80,19 @@ export class HsxHttpError extends Error {
     options: {
       readonly body?: string;
       readonly headers?: HeadersInit;
+      readonly leave?: BoundRoute<string>;
       readonly cause?: unknown;
     } = {},
   ) {
-    super(message);
+    if (options.leave && localPath(options.leave) === null) {
+      throw new TypeError(LEAVE_ERROR);
+    }
+    super(message, { cause: options.cause });
     this.name = "HsxHttpError";
     this.status = status;
     this.body = options.body ?? message;
     this.headers = options.headers;
-    this.cause = options.cause;
+    this.leave = options.leave;
   }
 }
 
@@ -272,9 +289,18 @@ export interface HsxComponentOptions<Params, Props, Plan = undefined> {
   etag?: (props: Props) => string | number | undefined;
 
   /**
-   * Additional headers for `render`. Only Vary also applies to `native`.
+   * After a change, send the person to another page: return its route. HTMX
+   * gets a 204 with HX-Redirect, and a browser navigation gets a 303. An agent
+   * and an MCP client get `render`. Return `undefined` to answer with `render`
+   * or `native`. The address must be a path on this origin.
    */
-  headers?: HeadersInit;
+  leave?: (props: Props) => BoundRoute<string> | undefined;
+
+  /**
+   * Additional headers for `render` and `leave`, or a function of the handler
+   * result. Only Vary also applies to `native`.
+   */
+  headers?: HeadersInit | ((props: Props) => HeadersInit);
 
   /**
    * Other origins that may send POST, PUT, PATCH, and DELETE requests, such as
@@ -401,13 +427,10 @@ const isNavigation = (headers: Headers): boolean => {
 /** Gives null for a route that leaves this origin. */
 const nativeResponse = (result: Response | BoundRoute): Response | null => {
   if (result instanceof Response) return new Response(result.body, result);
-  const { path } = result;
-  if (
-    !path.startsWith("/") || path.startsWith("//") || /[\\\p{Cc}]/u.test(path)
-  ) {
-    return null;
-  }
-  return new Response(null, { status: 303, headers: { Location: path } });
+  const path = localPath(result);
+  return path === null
+    ? null
+    : new Response(null, { status: 303, headers: { Location: path } });
 };
 
 /** The page that sent this form, when it is on this host. */
@@ -434,6 +457,26 @@ const varyForNavigation = (
     );
   }
   return response;
+};
+
+/**
+ * Sends a person to another page. `stay` is the answer without the new address.
+ * With HX-Redirect the browser loads the page, so its styles, scripts, and live
+ * streams are those of the new page. An agent follows no address: undefined.
+ */
+const leaveResponse = (
+  req: Request,
+  path: string,
+  stay: Response,
+): Response | undefined => {
+  const { headers } = stay;
+  if (req.headers.has("hx-request")) {
+    headers.set("hx-redirect", path);
+    return stay;
+  }
+  if (!isNavigation(req.headers)) return undefined;
+  headers.set("location", path);
+  return new Response(null, { status: 303, headers });
 };
 
 // =============================================================================
@@ -615,9 +658,10 @@ export function hsxComponent<
     handler,
     render: renderFn,
     native,
+    leave,
     status = 200,
     etag,
-    headers = {},
+    headers: configuredHeaders = {},
     describe,
     input,
     agentName,
@@ -673,6 +717,17 @@ export function hsxComponent<
         params,
         gate?.plan as Plan,
       );
+      const headers = typeof configuredHeaders === "function"
+        ? configuredHeaders(props)
+        : configuredHeaders;
+      const to = leave?.(props);
+      if (to) {
+        const path = localPath(to);
+        if (path === null) throw new Error(LEAVE_ERROR);
+        const stay = new Response(null, { status: 204, headers });
+        const left = leaveResponse(req, path, stay);
+        if (left) return left;
+      }
       const navigation = native !== undefined && isNavigation(req.headers);
       const renderStatus = typeof status === "function"
         ? status(props)
@@ -729,7 +784,10 @@ export function hsxComponent<
     } catch (error) {
       if (error instanceof HsxHttpError) {
         if (reportError) reportFailure(reportError, error.cause ?? error);
-        return responseFromHsxHttpError(error);
+        const response = responseFromHsxHttpError(error);
+        return error.leave
+          ? leaveResponse(req, error.leave.path, response) ?? response
+          : response;
       }
 
       reportFailure(reportError ?? console.error, error);

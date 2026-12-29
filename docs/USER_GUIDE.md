@@ -559,6 +559,56 @@ HTTP outside localhost. Then the request must accept `text/html` and have no
 `HX-Request`. `Vary` names all these headers, so a cache keeps the page and the
 fragment apart.
 
+### Go to another page
+
+Add `leave` to open another page after a change, such as a sign-in or a saved
+form. It gets the handler result. Return a local bound route, or `undefined` to
+answer with `render` or `native`.
+
+```ts
+import { hsxComponent, HsxHttpError, route } from "@srdjan/hsx";
+
+const SignIn = route("/session");
+const Rentals = route("/rentals");
+const Rent = hsxComponent("/rent", {
+  methods: ["POST"],
+  handler: (req) => {
+    if (!req.headers.has("cookie")) {
+      throw new HsxHttpError(401, "Sign in first.", { leave: SignIn.bind() });
+    }
+    return { saved: true, id: "7" };
+  },
+  leave: ({ saved }) => saved ? Rentals.bind() : undefined,
+  headers: ({ id }) => ({ "Set-Cookie": `last=${id}; Path=/; HttpOnly` }),
+  render: () => "Enter the days.",
+});
+const send = (headers: HeadersInit) =>
+  Rent.handle(
+    new Request("https://example.org/rent", { method: "POST", headers }),
+  );
+
+const htmx = await send({ cookie: "sid=1", "HX-Request": "true" });
+console.log(htmx.status, htmx.headers.get("HX-Redirect")); // 204 /rentals
+const browser = await send({ cookie: "sid=1", "Sec-Fetch-Mode": "navigate" });
+console.log(browser.status, browser.headers.get("Location")); // 303 /rentals
+const guest = await send({ "HX-Request": "true" });
+console.log(guest.status, guest.headers.get("HX-Redirect")); // 401 /session
+```
+
+HTMX gets a 204 with `HX-Redirect`, and the browser loads the page. A form that
+the browser sends itself gets a 303. An agent and an MCP client follow no
+address: they get `render`.
+
+`headers` can be a function of the handler result. The answer of `leave` has
+these headers, so a sign-in sets its cookie with and without JavaScript. To show
+a message on the next page, put a value in the address, for example with
+`fields.link()`.
+
+A function that all handlers call can refuse a person with the `leave` option of
+`HsxHttpError`. HTMX gets the status of the error with `HX-Redirect`, a browser
+navigation gets a 303, and another client gets the status and the text. The
+address of `leave` must be a path on this origin.
+
 ### Answer 304 without rendering
 
 Add `etag` to skip rendering when the browser already holds the current HTML. It

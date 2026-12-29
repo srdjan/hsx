@@ -132,6 +132,12 @@ navigation with a page or a 303, and `render` answers HTMX. The `etag` option
 gives a value that changes with the HTML: a browser that holds it gets a 304,
 without a call of `render` or `native`.
 
+**Another page after a change:** The `leave` option of `hsxComponent` returns a
+route: HTMX gets a 204 with `HX-Redirect`, a browser navigation gets a 303, and
+an agent gets `render`. `headers` can be a function of the handler result.
+`HsxHttpError` has the same `leave` option for a guard. The second argument of a
+`check` of `review()` has the values that pass the field rules.
+
 **Approval of a change:** The `preview` option of `hsxComponent` answers a POST
 with 202 and a form that shows the change. `handler` runs only with the plan
 that the person saw: other data gives a 409 with the new preview. `hsx-agent`

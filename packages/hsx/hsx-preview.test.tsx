@@ -9,6 +9,7 @@ import {
   hsxComponent,
   removeApprovals,
 } from "./components.ts";
+import { route } from "./hsx-types.ts";
 import { render } from "./render.ts";
 
 type Prices = Record<string, number>;
@@ -128,6 +129,28 @@ Deno.test("preview: the approval of the same preview runs the handler with the s
     '<p>Done in a: [["percent","50"]]</p>',
   );
   assertEquals(prices, { tent: 50 });
+});
+
+Deno.test("preview: an approved change can leave, and the request for the preview does not", async () => {
+  let sold = 0;
+  const Sell = hsxComponent("/sell", {
+    methods: ["POST"],
+    preview: { plan: () => 2, view: (count) => <p>Sell {count}</p> },
+    handler: (_req, _params, count) => ({ sold: sold += count }),
+    leave: () => route("/sales").bind(),
+    render: ({ sold }) => <p>Sold {sold}</p>,
+  });
+  const htmx = { "HX-Request": "true" };
+  const asked = await Sell.handle(post("/sell", [], htmx));
+  const form = formOf(await asked.text());
+  assertEquals([asked.status, asked.headers.get("hx-redirect")], [202, null]);
+  assertEquals(sold, 0);
+
+  const approved = await Sell.handle(post("/sell", form, htmx));
+  assertEquals(
+    [approved.status, approved.headers.get("hx-redirect"), sold],
+    [204, "/sales", 2],
+  );
 });
 
 Deno.test("preview: the approved request keeps row keys, texts and order", async () => {

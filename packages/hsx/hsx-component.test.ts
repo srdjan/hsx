@@ -239,6 +239,25 @@ Deno.test("handle() reports raw failures only to an injected reporter", async ()
   assertEquals(reported, [failure]);
 });
 
+Deno.test("the reporter gets the private cause of an intended failure", async () => {
+  const cause = new Error("private database detail");
+  const reported: unknown[] = [];
+  const component = hsxComponent("/refused", {
+    handler: () => {
+      throw new HsxHttpError(503, "Try again later.", { cause });
+    },
+    render: () => jsx("div", {}),
+    reportError: (error) => {
+      reported.push(error);
+    },
+  });
+
+  const res = await component.handle(new Request("http://localhost/refused"));
+
+  assertEquals(await res.text(), "Try again later.");
+  assertEquals(reported, [cause]);
+});
+
 Deno.test("component methods are an immutable construction snapshot", async () => {
   const configuredMethods: Array<"GET" | "POST" | "DELETE"> = ["GET"];
   const component = hsxComponent("/stable-methods", {
