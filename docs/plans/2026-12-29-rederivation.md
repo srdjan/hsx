@@ -1,7 +1,7 @@
 # Rederivation plan: 2026-12-29
 
-Status: a proposal. The owner has approved no phase, and `main` contains no part
-of it.
+Status: done, except D3. The owner approved phases 0 to 4 on 2026-12-29, and
+chose to keep D3 (`describe` without `input`) for the next major version.
 
 All measurements of `main` refer to commit `6c07c7d`, unless the text names
 another commit. The patches, tests, scripts, and raw results are in
@@ -35,7 +35,7 @@ The review also found four defects in the released packages: one in the client
 bus, two in the component handler, and one in the Lens. I confirmed each one
 with my own run. Section 5 has them as D1 to D4.
 
-Recommendation: do phases 0 to 3 now, and decide on phase 4 separately.
+This plan recommended phases 0 to 3 at once, and a separate decision on phase 4.
 
 ## 2. Baseline measurements
 
@@ -249,9 +249,8 @@ each other.
 | 3     | M1: `bus.patch` with the test of D1                           | 2,598 branches, 987 unit tests, 6,358 bytes |
 | 4     | D2, D3, and D4, each with a test that fails first             | 3 or more new tests                         |
 
-Phases 0 to 3 are ready: the patches and the tests exist, and apply to
-`6c07c7d`. Phase 4 needs code. D2 and D3 change `hsx`, and D3 can stop an
-application that starts today, so it needs a decision about the version.
+All phases are done, except D3. A throw for D3 can stop an application that
+starts today, so it waits for the next major version of `hsx`.
 
 ## 9. What not to touch
 

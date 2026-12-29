@@ -169,9 +169,9 @@ route can call the same guard. See `examples/rental-shop/`.
 
 **Approval of a change:** The `preview` option of `hsxComponent` answers a POST
 with 202 and a form that shows the change. `handler` runs only with the plan
-that the person saw: other data gives a 409 with the new preview. `hsx-agent`
-and `hsx-mcp` remove the approval from each text for a model (`removeApprovals`)
-and refuse it as an argument.
+that the person saw: other data gives a 409 with the new preview. `preview.ts`
+makes this decision. `hsx-agent` and `hsx-mcp` remove the approval from each
+text for a model (`removeApprovals`) and refuse it as an argument.
 
 **Rows in a form:** `formFields({ lines: { rows, max } })` reads rows that a
 person or an agent adds and removes. Each row has a key, and its controls have
