@@ -2485,7 +2485,7 @@ Elements have a style without a class. The kit adds these names:
   and `data-variant="timeline"` shows intervals
 
 The
-[vocabulary reference](https://github.com/srdjan/semantik/blob/v0.13.0/docs/reference.md)
+[vocabulary reference](https://github.com/srdjan/semantik/blob/v0.13.1/docs/reference.md)
 shows the markup of each part.
 
 **First visit on a slow connection:** a browser shows nothing before it has the

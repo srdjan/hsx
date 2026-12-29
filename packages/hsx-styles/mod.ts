@@ -34,7 +34,7 @@ import packageTokens from "./package-tokens.css" with { type: "text" };
 export const HSX_STYLES_PATH: string = "/static/hsx.css";
 
 /** Use this versioned address in the stylesheet link. */
-export const HSX_STYLES_HREF: string = `${HSX_STYLES_PATH}?v=0485035cb103c2a8`;
+export const HSX_STYLES_HREF: string = `${HSX_STYLES_PATH}?v=f312b48424af0b3e`;
 
 /** Bundled default stylesheet: Semantik, its dark theme, and package tokens */
 export const hsxStyles: string = [

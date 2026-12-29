@@ -472,6 +472,12 @@ const hidesStackedControl = (element) => TABLE_CELLS.has(element.tag)
 
 const fixedAttr = (el, name) => !dynamic(el, name) && attrOf(el, name);
 const mayHave = (el, name) => attrOf(el, name) || dynamic(el, name);
+// The value that the text shows, or undefined. A bare attribute has an empty value.
+const valueOf = (el, name) => {
+  const attr = fixedAttr(el, name);
+  return attr && !attr.unresolvedReference ? attr.value ?? '' : undefined;
+};
+const lacks = (el, name) => showsAttributes(el) && !mayHave(el, name);
 const isFold = (element) => element.tag === 'details' && fixedAttr(element, 'data-fold');
 
 const hasKnownWrapper = (table) => table.tag === 'table' && !table.unseenWrapper
@@ -544,16 +550,16 @@ function checkClass(name, tag, kit, page) {
     && !hosts.some((types) => types.has('*') || types.has(tag))) return `.${name}  is not used on <${tag}>`;
 }
 
-function formOwner(element, scopeData, complete) {
+function formOwner(element, scopeData) {
   if (!showsAttributes(element) || dynamic(element, 'form')) return { kind: 'unknown' };
   const formAttr = attrOf(element, 'form');
   if (formAttr) {
     if (formAttr.unresolvedReference) return { kind: 'unknown' };
     if (!formAttr.value) return { kind: 'none' };
-    if (!complete || element.scope) return { kind: 'unknown' };
-    const target = scopeData.byId.get(formAttr.value);
+    if (!scopeData.complete || element.scope) return { kind: 'unknown' };
+    const target = scopeData.byId.get(formAttr.value)?.[0];
     if (target) {
-      if (attrOf(target, 'id').unresolvedReference || dynamic(target, 'id')) return { kind: 'unknown' };
+      if (dynamic(target, 'id')) return { kind: 'unknown' };
       if (target.tag === 'form') return { kind: 'form', form: target };
       return scopeData.hasUnresolvedFormId || !HTML_NAME.test(target.tag) ? { kind: 'unknown' } : { kind: 'none' };
     }
@@ -561,7 +567,7 @@ function formOwner(element, scopeData, complete) {
   }
   const up = ancestor(element, 'form');
   if (up) return { kind: 'form', form: up };
-  return complete && !element.scope ? { kind: 'none' } : { kind: 'unknown' };
+  return scopeData.complete && !element.scope ? { kind: 'none' } : { kind: 'unknown' };
 }
 
 // A message can name a second line. In a placed check, the lines after end are those of the fragment.
@@ -571,7 +577,7 @@ function lineRef(named, from, end) {
   return `line ${inFragment ? named - end : named}${side}`;
 }
 
-function checkTabs(element, report, scopeData, complete) {
+function checkTabs(element, report, scopeData) {
   const first = element.children[0];
   if (!first) return;
   const panels = element.children.filter((c) => c.tag === 'section');
@@ -601,8 +607,8 @@ function checkTabs(element, report, scopeData, complete) {
     if (radios.length < 2) continue;
     let shared;
     for (const input of radios) {
-      if (dynamic(input, 'name')) continue;
-      const name = attrOf(input, 'name')?.value;
+      const name = valueOf(input, 'name');
+      if (name === undefined && mayHave(input, 'name')) continue;
       shared ??= name;
       if (!name || name !== shared) {
         report(input.line, 'radios in .tabs must share a nonempty name');
@@ -611,7 +617,7 @@ function checkTabs(element, report, scopeData, complete) {
     }
     let owner;
     for (const input of radios) {
-      const current = formOwner(input, scopeData, complete);
+      const current = formOwner(input, scopeData);
       if (current.kind === 'unknown') continue;
       owner ??= current;
       if (current.form !== owner.form) {
@@ -626,35 +632,41 @@ function checkTabs(element, report, scopeData, complete) {
     }
   }
   for (const label of extra) report(label.line, 'tab in .tabs has no visible panel');
-  // Radios with one name and one form owner are one group, also across two sets.
+  checkSharedNames('.tabs', element, all, report, scopeData);
+}
+
+// Radios with one name and one form owner are one group, also across two sets of views.
+function checkSharedNames(kind, element, radios, report, scopeData) {
+  // One row of radios can be a part of .tabs and of .revisions. It is one set.
+  if (scopeData.viewRadios.some((other) => radios.includes(other.input))) return;
   const own = [];
   let taken;
-  for (const input of all) {
-    const name = attrOf(input, 'name')?.value;
-    const owner = formOwner(input, scopeData, complete);
-    if (!name || dynamic(input, 'name') || owner.kind === 'unknown') continue;
-    taken ??= scopeData.tabRadios.find((other) => other.name === name && other.form === owner.form);
-    own.push({ name, form: owner.form, line: element.line });
+  for (const input of radios) {
+    const name = valueOf(input, 'name');
+    const owner = formOwner(input, scopeData);
+    if (!name || owner.kind === 'unknown') continue;
+    taken ??= scopeData.viewRadios.find((other) => other.name === name && other.form === owner.form);
+    own.push({ kind, input, name, form: owner.form, line: element.line });
   }
   if (taken) {
     const other = lineRef(taken.line, element.line, scopeData.end);
-    report(element.line, `radios in .tabs share the name "${taken.name}" with the .tabs on ${other}, so each set changes the other`);
+    report(element.line, `radios in ${kind} share the name "${taken.name}" with the ${taken.kind} on ${other}, so each set changes the other`);
   }
-  scopeData.tabRadios.push(...own);
+  scopeData.viewRadios.push(...own);
 }
 
 // .revisions: the two radio values that select a version, and no form control in the text
 // of one version, because a control that the view hides still submits.
 const REVISION_VALUES = ['revised', 'original'];
 const REVISION_CONTROLS = new Set(['input', 'select', 'textarea']);
-function checkRevisions(element, report, complete) {
+function checkRevisions(element, report, scopeData) {
   if (REVISION_CONTROLS.has(element.tag)) {
     const change = ancestorMatching(element, (up) => up.tag === 'ins' || up.tag === 'del');
     if (change && ancestorMatching(change, (up) => hasClass(up, 'revisions'))) {
       report(element.line, `<${element.tag}> in <${change.tag}> in .revisions still submits when the view hides it`);
     }
   }
-  if (!complete || !hasClass(element, 'revisions')) return;
+  if (!scopeData.complete || !hasClass(element, 'revisions')) return;
   const radios = element.children.filter((child) => child.tag === 'fieldset')
     .flatMap((fieldset) => [...subtree(fieldset)])
     .filter((input) => input.tag === 'input' && attrOf(input, 'type')?.value?.toLowerCase() === 'radio');
@@ -663,6 +675,8 @@ function checkRevisions(element, report, complete) {
   for (const value of REVISION_VALUES) {
     if (!values.has(value)) report(element.line, `.revisions has no radio with value="${value}" in a fieldset child`);
   }
+  const views = radios.filter((input) => REVISION_VALUES.includes(attrOf(input, 'value')?.value));
+  checkSharedNames('.revisions', element, views, report, scopeData);
 }
 
 function intervalAttr(radio, name, fallback) {
@@ -702,21 +716,21 @@ const isStepScope = (el) => el.tag === 'li' && el.parent?.tag === 'ol' && el.par
   && (hasClass(el.parent, 'steps') || dynamic(el.parent, 'class') || dynamic(el.parent, 'classname') || !showsAttributes(el.parent))
   && el.children.some((child) => child.tag === 'details' && child.scope === el.scope);
 
-function checkFormState(element, state, report, scopeData, complete) {
+function checkFormState(element, state, report, scopeData) {
   if (element.tag === 'form' || element.tag === 'fieldset') return;
   const form = ancestor(element, 'form');
   const inStep = isStepScope(element) || Boolean(ancestorMatching(element, isStepScope));
-  if (showsAncestors(element, complete) && !form && !ancestor(element, 'fieldset') && !inStep) {
+  if (showsAncestors(element, scopeData.complete) && !form && !ancestor(element, 'fieldset') && !inStep) {
     report(element.line, `data-show="${state}" is not inside a form or fieldset`);
   }
-  if (!complete || !form || element.scope || element.tag !== 'output' || !['complete', 'incomplete'].includes(state)) return;
+  if (!scopeData.complete || !form || element.scope || element.tag !== 'output' || !['complete', 'incomplete'].includes(state)) return;
   const refs = fixedAttr(element, 'for');
   if (!refs?.value || refs.unresolvedReference) return;
   for (const id of refs.value.split(/[\t\n\f\r ]+/)) {
-    const control = scopeData.byId.get(id);
-    if (!control || scopeData.duplicates.has(id) || dynamic(control, 'id')) continue;
+    const [control, second] = scopeData.byId.get(id) ?? [];
+    if (!control || second || dynamic(control, 'id')) continue;
     if (!['input', 'select', 'textarea', 'button'].includes(control.tag)) continue;
-    const owner = formOwner(control, scopeData, complete);
+    const owner = formOwner(control, scopeData);
     if (owner.kind !== 'unknown' && owner.form !== form) {
       report(element.line, `output[data-show="${state}"] names #${id} outside its form`);
     }
@@ -760,10 +774,71 @@ function checkSteps(element, report, staticHtml, complete) {
   }
 }
 
+// An id with a character reference that the checker does not decode can be each id with the same start and end.
+function canBe(unresolved, id) {
+  const parts = unresolved.split(/&[a-z][a-z\d]*;/i);
+  return id.startsWith(parts[0]) && id.endsWith(parts.at(-1));
+}
+
+// popovertarget and commandfor name an element by its id.
+const INVOKERS = { popovertarget: ['button', 'input'], commandfor: ['button'] };
+function checkInvokers(element, report, scopeData) {
+  const { tag, line } = element;
+  const names = Object.keys(INVOKERS).filter((name) => INVOKERS[name].includes(tag));
+  if (!names.length) return;
+  const targetOf = (name) => scopeData.byId.get(valueOf(element, name)) ?? [];
+  for (const name of names) {
+    const id = valueOf(element, name);
+    if (id === undefined) continue;
+    if (!id.trim()) report(line, `<${tag}> has an empty ${name} attribute`);
+    else if (scopeData.complete) checkTarget(element, name, id, targetOf(name), report, scopeData);
+  }
+  if (tag === 'button') {
+    if (names.some((name) => fixedAttr(element, name)?.value?.trim()) && showsAttributes(element)
+      && !dynamic(element, 'type') && attrOf(element, 'type')?.value?.toLowerCase() !== 'button'
+      && formOwner(element, scopeData).kind === 'form') {
+      report(line, '<button> invokes a control inside a form: add type="button"');
+    }
+    const command = valueOf(element, 'command');
+    const [target, second] = targetOf('commandfor');
+    if (scopeData.complete && DIALOG_COMMANDS.has(command?.toLowerCase()) && target && !second
+      && HTML_NAME.test(target.tag) && target.tag !== 'dialog') {
+      report(line, `<button> uses command="${command}" on #${valueOf(element, 'commandfor')}, which is <${target.tag}>, not <dialog>`);
+    }
+  }
+  const [popover] = targetOf('popovertarget');
+  if (popover && ['status', 'alert'].includes(attrOf(popover, 'role')?.value) && !isBound(popover, 'role')
+    && attrOf(popover, 'popover')?.value === 'manual' && toggles(element) && !holds(popover, element)) {
+    report(line, `<${tag}> toggles the status popover #${valueOf(element, 'popovertarget')}: add popovertargetaction="show"`);
+  }
+}
+// Without popovertargetaction, or with an invalid value, the button toggles.
+function toggles(element) {
+  const action = attrOf(element, 'popovertargetaction');
+  if (action) return !dynamic(element, 'popovertargetaction') && !['show', 'hide'].includes(action.value);
+  return lacks(element, 'popovertargetaction');
+}
+function checkTarget({ tag, line, scope }, name, id, [target, ...extras], report, scopeData) {
+  // A button in a template can be cloned next to an id of the page.
+  if (!target && !scope && !scopeData.unresolvedIds.some((other) => canBe(other, id))) {
+    report(line, `<${tag}> names #${id} in ${name}, but the page has no such id`);
+  }
+  if (extras.length && !scopeData.reportedDuplicates.has(id)) {
+    scopeData.reportedDuplicates.add(id);
+    for (const extra of extras) {
+      report(extra.line, `duplicate id "${id}" (first on ${lineRef(target.line, extra.line, scopeData.end)})`);
+    }
+  }
+  if (name === 'popovertarget' && target && !extras.length && !dynamic(target, 'id')
+    && HTML_NAME.test(target.tag) && lacks(target, 'popover')) {
+    report(line, `<${tag}> targets #${id} in popovertarget, which has no popover attribute`);
+  }
+}
+
 // What the markup rules say about one element.
-function markupRules(element, report, scopeData, complete, staticHtml) {
+function markupRules(element, report, scopeData, staticHtml) {
   const { tag, parent } = element;
-  const { byId, duplicates, reportedDuplicates } = scopeData;
+  const { complete } = scopeData;
   if (attrOf(element, 'data-tooltip') && !isBound(element, 'aria-label')) {
     const label = attrOf(element, 'aria-label');
     if (!label) {
@@ -811,69 +886,7 @@ function markupRules(element, report, scopeData, complete, staticHtml) {
     && (attrOf(element, 'data-skeleton') || someBelow(element, (inner) => attrOf(inner, 'data-skeleton')))) {
     report(element.line, 'aria-busy="true" region has data-skeleton but no inert');
   }
-  // A button in a template can be cloned next to an id of the page.
-  for (const name of ['popovertarget', 'commandfor']) {
-    const applies = name === 'popovertarget' ? ['button', 'input'].includes(tag) : tag === 'button';
-    const id = attrOf(element, name);
-    if (!applies || !id || dynamic(element, name)) continue;
-    if (!id.value?.trim()) {
-      report(element.line, `<${tag}> has an empty ${name} attribute`);
-      continue;
-    }
-    if (!complete) continue;
-    if (!element.scope && !byId.has(id.value)) {
-      report(element.line, `<${tag}> names #${id.value} in ${name}, but the page has no such id`);
-    }
-    const extras = duplicates.get(id.value);
-    if (extras && !reportedDuplicates.has(id.value)) {
-      reportedDuplicates.add(id.value);
-      const first = byId.get(id.value);
-      for (const dup of extras) {
-        report(dup.line, `duplicate id "${id.value}" (first on ${lineRef(first.line, dup.line, scopeData.end)})`);
-      }
-    }
-    if (name === 'popovertarget' && !extras) {
-      const targetEl = byId.get(id.value);
-      if (targetEl && !id.unresolvedReference && !attrOf(targetEl, 'id').unresolvedReference
-        && !dynamic(targetEl, 'id') && HTML_NAME.test(targetEl.tag)
-        && showsAttributes(targetEl) && !mayHave(targetEl, 'popover')) {
-        report(element.line, `<${tag}> targets #${id.value} in popovertarget, which has no popover attribute`);
-      }
-    }
-  }
-  const hasStaticInvoker = ['popovertarget', 'commandfor'].some((name) => {
-    const attr = attrOf(element, name);
-    return attr && !dynamic(element, name) && attr.value?.trim();
-  });
-  if (tag === 'button' && hasStaticInvoker && showsAttributes(element)
-    && !dynamic(element, 'type') && attrOf(element, 'type')?.value?.toLowerCase() !== 'button'
-    && formOwner(element, scopeData, complete).kind === 'form') {
-    report(element.line, '<button> invokes a control inside a form: add type="button"');
-  }
-  if (complete && tag === 'button') {
-    const cmd = attrOf(element, 'command');
-    const forId = attrOf(element, 'commandfor');
-    if (cmd?.value && !dynamic(element, 'command')
-      && DIALOG_COMMANDS.has(cmd.value.toLowerCase())
-      && forId?.value && !dynamic(element, 'commandfor')
-      && !duplicates.has(forId.value)) {
-      const targetEl = byId.get(forId.value);
-      if (targetEl && HTML_NAME.test(targetEl.tag) && targetEl.tag !== 'dialog') {
-        report(element.line, `<button> uses command="${cmd.value}" on #${forId.value}, which is <${targetEl.tag}>, not <dialog>`);
-      }
-    }
-  }
-  const target = attrOf(element, 'popovertarget');
-  const popover = target?.value != null && !dynamic(element, 'popovertarget') ? byId.get(target.value) : undefined;
-  const status = popover && ['status', 'alert'].includes(attrOf(popover, 'role')?.value) && !isBound(popover, 'role');
-  const action = attrOf(element, 'popovertargetaction');
-  const toggles = !isBound(element, 'popovertargetaction')
-    && (action ? !action.dynamic && !['show', 'hide'].includes(action.value) : showsAttributes(element));
-  if (['button', 'input'].includes(tag) && popover && attrOf(popover, 'popover')?.value === 'manual' && status && toggles) {
-    let inside = false;
-    for (let up = element.parent; up; up = up.parent) inside ||= up === popover;
-    if (!inside) report(element.line, `<${tag}> toggles the status popover #${target.value}: add popovertargetaction="show"`);
-  }
+  checkInvokers(element, report, scopeData);
   if (hidesStackedControl(element)) {
     report(element.line, `${tag}[data-hide="stacked"] hides a control when the table stacks`);
   }
@@ -882,9 +895,9 @@ function markupRules(element, report, scopeData, complete, staticHtml) {
     report(element.line, 'data-show="focus" is not inside search');
   }
   if (['changed', 'unchanged', 'complete', 'incomplete', 'invalid'].includes(state) && !dynamic(element, 'data-show')) {
-    checkFormState(element, state, report, scopeData, complete);
+    checkFormState(element, state, report, scopeData);
   }
-  if (complete && hasClass(element, 'tabs')) checkTabs(element, report, scopeData, complete);
+  if (complete && hasClass(element, 'tabs')) checkTabs(element, report, scopeData);
   if (tag === 'ol' && hasClass(element, 'steps')) checkSteps(element, report, staticHtml, complete);
   if (hasClass(element, 'float-label')) {
     const kids = element.children;
@@ -903,38 +916,37 @@ function markupRules(element, report, scopeData, complete, staticHtml) {
     const outer = ancestorMatching(element, (up) => hasClass(up, 'card') || PAGE_PARTS.has(up.tag));
     if (outer) report(element.line, `.shell is inside ${hasClass(outer, 'card') ? '.card' : `<${outer.tag}>`}, but it is the frame of the page`);
   }
-  checkRevisions(element, report, complete);
+  checkRevisions(element, report, scopeData);
 }
 
 function problemsIn({ elements, staticHtml }, kit, kitNames, end = Infinity) {
   const found = [];
   const report = (line, message) => found.push({ line, message });
+  // A complete static (or rendered) page shows each of its ids.
+  const complete = staticHtml && elements.some((element) => element.tag === 'html')
+    && elements.every((element) => showsAttributes(element) && !isBound(element, 'id') && !attrOf(element, 'id')?.dynamic);
   const scopes = new Map();
   for (const element of elements) {
     if (!scopes.has(element.scope)) {
       scopes.set(element.scope, {
-        page: newVocabulary(), byId: new Map(), duplicates: new Map(), reportedDuplicates: new Set(),
-        hasUnresolvedFormId: false, tabRadios: [], end,
+        page: newVocabulary(), byId: new Map(), reportedDuplicates: new Set(),
+        unresolvedIds: [], hasUnresolvedFormId: false, viewRadios: [], complete, end,
       });
     }
     const scopeData = scopes.get(element.scope);
-    const { page, byId, duplicates } = scopeData;
+    const { page, byId } = scopeData;
     const id = attrOf(element, 'id');
     if (element.tag === 'form' && (id?.unresolvedReference || dynamic(element, 'id'))) {
       scopeData.hasUnresolvedFormId = true;
     }
-    if (id?.value && !id.dynamic) {
-      if (!byId.has(id.value)) byId.set(id.value, element);
-      else {
-        if (!duplicates.has(id.value)) duplicates.set(id.value, []);
-        duplicates.get(id.value).push(element);
-      }
+    // An id with a character reference that the checker does not decode has no known value.
+    if (id?.unresolvedReference) scopeData.unresolvedIds.push(id.value);
+    else if (id?.value && !id.dynamic) {
+      if (!byId.has(id.value)) byId.set(id.value, []);
+      byId.get(id.value).push(element);
     }
     if (element.tag === 'style' && element.raw) readCss(element.raw, page);
   }
-  // A complete static (or rendered) page shows each of its ids.
-  const complete = staticHtml && elements.some((element) => element.tag === 'html')
-    && elements.every((element) => showsAttributes(element) && !isBound(element, 'id') && !attrOf(element, 'id')?.dynamic);
   const seen = new Set();
   for (const element of elements) {
     const scopeData = scopes.get(element.scope);
@@ -970,7 +982,7 @@ function problemsIn({ elements, staticHtml }, kit, kitNames, end = Infinity) {
     }
     const ruled = found.length;
     if (staticHtml && element.tag === 'ol' && hasClass(element, 'interval')) checkInterval(element, report);
-    markupRules(element, report, scopeData, complete, staticHtml);
+    markupRules(element, report, scopeData, staticHtml);
     const specific = found.slice(ruled);
     for (const { name, value, line } of accepted) {
       if (!isElement(element) || ANY_ELEMENT.includes(name)) continue;
@@ -1055,9 +1067,9 @@ function parseInPlace(fragment, page, target) {
   return { elements, staticHtml: base.staticHtml && added.staticHtml, end };
 }
 
-// A change to a line reference inside the message does not make it a new problem.
+// A change to the other element that a message names does not make it a new problem.
 function newProblems(before, after) {
-  const key = ({ line, message }) => `${line} ${message.replace(/ line \d+( of the \w+)?/, '')}`;
+  const key = ({ line, message }) => `${line} ${message.replace(/ (the \.\w+ on )?line \d+( of the \w+)?/, '')}`;
   const old = before.map(key);
   return after.filter((problem) => {
     const at = old.indexOf(key(problem));
@@ -1159,136 +1171,128 @@ export function checkHtml(html, { css = [], allow = [], page, target } = {}) {
   return result.problems;
 }
 
-export function check(args, print = console.log, error = console.error, readStdin = () => readFileSync(0, 'utf8')) {
-  const paths = [];
-  const extraSheets = [];
-  const allowed = [];
-  let receiver;
-  let asked;
-  const USAGE = 'usage: semantik check [paths... | - | --options file:line] [--in page.html#id] [--css your.css ...] [--allow name,name]';
-  // A usage error goes to stderr with exit code 2, so a problem (exit code 1) stays distinct.
-  function fail(reason) {
-    error(`semantik check: ${reason}\n${USAGE}`);
-    return 2;
-  }
+const USAGE = 'usage: semantik check [paths... | - | --options file:line] [--in page.html#id] [--css your.css ...] [--allow name,name]';
+
+// The options of a command line, or the reason for a usage error.
+function readArguments(args) {
+  const options = { paths: [], sheets: [], allowed: [] };
   const flags = args.values();
+  const next = () => flags.next().value ?? '';
   for (const flag of flags) {
     if (flag === '--css' || flag === '--allow') {
-      const value = flags.next().value;
-      if (!value || value.startsWith('--') || value === '-h') return fail(flag === '--css' ? '--css needs a file' : '--allow needs a list of class names');
-      if (flag === '--css') extraSheets.push(value);
-      else for (const name of value.split(',')) allowed.push(name.trim());
+      const value = next();
+      if (!value || value.startsWith('--') || value === '-h') return { error: flag === '--css' ? '--css needs a file' : '--allow needs a list of class names' };
+      if (flag === '--css') options.sheets.push(value);
+      else options.allowed.push(...value.split(',').map((name) => name.trim()));
     } else if (flag === '--in') {
-      if (receiver) return fail('--in may only be given once');
-      const value = flags.next().value ?? '';
-      const at = value.lastIndexOf('#');
-      if (at < 1 || at === value.length - 1) return fail('--in needs page.html#id');
-      receiver = { file: value.slice(0, at), target: value.slice(at + 1) };
+      if (options.receiver) return { error: '--in may only be given once' };
+      const [, file, target] = /^(.+)#([^#]+)$/s.exec(next()) ?? [];
+      if (!file) return { error: '--in needs page.html#id' };
+      options.receiver = { file, target };
     } else if (flag === '--options') {
-      if (asked) return fail('--options may only be given once');
-      const [, file, line] = /^(.+):([1-9]\d*)$/.exec(flags.next().value) ?? [];
-      if (!file) return fail('--options needs file:line');
-      asked = { file, line: Number(line) };
-    } else if (flag === '--help' || flag === '-h') {
-      print(USAGE);
-      return 0;
-    } else paths.push(flag);
+      if (options.asked) return { error: '--options may only be given once' };
+      const [, file, line] = /^(.+):([1-9]\d*)$/.exec(next()) ?? [];
+      if (!file) return { error: '--options needs file:line' };
+      options.asked = { file, line: Number(line) };
+    } else if (flag === '--help' || flag === '-h') return { help: true };
+    else options.paths.push(flag);
   }
-  if (asked && paths.length) return fail('cannot combine --options with paths');
+  const { paths, asked } = options;
+  if (asked && paths.length) return { error: 'cannot combine --options with paths' };
   if (!paths.length) paths.push(asked?.file ?? '.');
-  const stdinCount = paths.filter((path) => path === '-').length;
-  if (stdinCount > 1) return fail('- may only be given once');
-  if (stdinCount === 1 && paths.length > 1) return fail('cannot combine - with file paths');
-  const filePaths = paths.filter((path) => path !== '-');
-  const pageFiles = [...receiver ? [receiver.file] : [], ...asked ? filePaths : []];
-  for (const path of [KIT_SHEET, ...extraSheets, ...pageFiles, ...filePaths]) if (!existsSync(path)) return fail(`${path} does not exist`);
-  for (const sheet of [KIT_SHEET, ...extraSheets]) if (statSync(sheet).isDirectory()) return fail(`${sheet} is a folder, not a stylesheet`);
-  for (const file of pageFiles) if (statSync(file).isDirectory()) return fail(`${file} is a folder, not a page`);
+  if (paths.indexOf('-') !== paths.lastIndexOf('-')) return { error: '- may only be given once' };
+  if (paths.includes('-') && paths.length > 1) return { error: 'cannot combine - with file paths' };
+  return options;
+}
 
-  const extraCss = extraSheets.map((sheet) => readFileSync(sheet, 'utf8'));
-  const { kit, kitNames } = prepareVocabulary(extraCss, allowed);
-  const page = receiver && {
-    name: receiver.file,
-    text: readFileSync(receiver.file, 'utf8'),
-    extension: extname(receiver.file).toLowerCase(),
+// The reason why the command cannot read a file that it names.
+function unreadable({ paths, sheets, receiver, asked }) {
+  const styles = [KIT_SHEET, ...sheets];
+  const files = paths.filter((path) => path !== '-');
+  const pages = [...receiver ? [receiver.file] : [], ...asked ? files : []];
+  const isFolder = (path) => statSync(path).isDirectory();
+  const missing = [...styles, ...pages, ...files].find((path) => !existsSync(path));
+  if (missing) return `${missing} does not exist`;
+  const sheet = styles.find(isFolder);
+  if (sheet) return `${sheet} is a folder, not a stylesheet`;
+  const page = pages.find(isFolder);
+  if (page) return `${page} is a folder, not a page`;
+}
+
+const readInput = (path) => ({ name: path, label: path, text: readFileSync(path, 'utf8'), extension: extname(path).toLowerCase() });
+
+export function check(args, print = console.log, error = console.error, readStdin = () => readFileSync(0, 'utf8')) {
+  // A usage error goes to stderr with exit code 2, so a problem (exit code 1) stays distinct.
+  const fail = (reason) => {
+    error(`semantik check: ${reason}\n${USAGE}`);
+    return 2;
   };
-  let problems = 0;
-  // Prints the problems of one input. Returns the reason for a usage error.
-  function printProblems(name, text, extension, rendered) {
-    let found;
-    if (page) {
-      const fragment = { name: name === '-' ? 'stdin' : name, text, extension, rendered };
-      const result = problemsInPlace(fragment, page, receiver.target, kit, kitNames);
-      if (result.error) return result.error;
-      found = result.problems;
-    } else found = problemsIn(parse(text, extension, rendered), kit, kitNames);
-    for (const problem of found) {
-      print(`${problem.page ? page.name : name}:${problem.line}  ${problem.message}`);
-      problems++;
-    }
+  const options = readArguments(args);
+  if (options.help) {
+    print(USAGE);
+    return 0;
   }
+  const wrong = options.error ?? unreadable(options);
+  if (wrong) return fail(wrong);
+  const { paths, sheets, allowed, receiver, asked } = options;
+  const { kit, kitNames } = prepareVocabulary(sheets.map((sheet) => readFileSync(sheet, 'utf8')), allowed);
+  const page = receiver && readInput(receiver.file);
 
-  let input;
-  if (stdinCount === 1) {
+  let incomplete = false;
+  const unresolved = (path) => {
+    incomplete = true;
+    error(`semantik check: cannot resolve ${path}`);
+  };
+  function* inputsOf(paths) {
+    for (const path of paths) for (const file of files(path, true, unresolved)) yield readInput(file);
+  }
+  let inputs = inputsOf(paths);
+  if (paths[0] === '-') {
+    let text;
     try {
-      input = readStdin();
+      text = readStdin();
     } catch (err) {
       return fail(`cannot read stdin: ${err.message}`);
     }
-    if (!input.trim()) {
+    if (!text.trim()) {
       error('semantik check: stdin is empty.');
       return 2;
     }
+    inputs = [{ name: 'stdin', label: '-', text, extension: '', rendered: true }];
   }
 
   if (asked) {
-    const { file, line } = asked;
-    const rendered = input !== undefined;
-    const name = rendered ? 'stdin' : file;
-    const text = input ?? readFileSync(file, 'utf8');
-    const extension = extname(file).toLowerCase();
+    const [input] = inputs;
     const tree = page
-      ? parseInPlace({ name, text, extension, rendered }, page, receiver.target)
-      : { ...parse(text, extension, rendered), end: 0 };
+      ? parseInPlace(input, page, receiver.target)
+      : { ...parse(input.text, input.extension, input.rendered), end: 0 };
     if (tree.error) return fail(tree.error);
-    const elements = tree.elements.filter((element) => element.line === tree.end + line);
-    if (!elements.length) return fail(`no element of ${name} starts on line ${line}`);
+    const elements = tree.elements.filter((element) => element.line === tree.end + asked.line);
+    if (!elements.length) return fail(`no element of ${input.name} starts on line ${asked.line}`);
     for (const element of elements) {
-      print(`${file}:${line}  <${element.tag}>`);
+      print(`${asked.file}:${asked.line}  <${element.tag}>`);
       for (const option of optionsOf(element, tree, kit, kitNames)) print(`  ${option}`);
     }
     return 0;
   }
 
-  if (input !== undefined) {
-    const reason = printProblems('-', input, '', true);
-    if (reason) return fail(reason);
-    print(problems ? `\n${problems} problem${problems === 1 ? '' : 's'}.` : 'No problems found.');
-    return problems ? 1 : 0;
-  }
-
-  let incomplete = false;
+  let problems = 0;
   let scanned = false;
-  function unresolved(path) {
-    incomplete = true;
-    error(`semantik check: cannot resolve ${path}`);
+  for (const input of inputs) {
+    scanned = true;
+    const result = page
+      ? problemsInPlace(input, page, receiver.target, kit, kitNames)
+      : { problems: problemsIn(parse(input.text, input.extension, input.rendered), kit, kitNames) };
+    if (result.error) return fail(result.error);
+    for (const { line, message, page: ofPage } of result.problems) print(`${ofPage ? page.name : input.label}:${line}  ${message}`);
+    problems += result.problems.length;
   }
-  for (const path of filePaths) {
-    for (const file of files(path, true, unresolved)) {
-      const extension = extname(file).toLowerCase();
-      scanned = true;
-      const reason = printProblems(file, readFileSync(file, 'utf8'), extension);
-      if (reason) return fail(reason);
-    }
-  }
-
   if (!incomplete && !scanned) {
     error('semantik check: no markup files found. Name a file or a folder with markup.');
     return 2;
   }
-  if (problems) {
-    print(`\n${problems} problem${problems === 1 ? '' : 's'}.`);
-  } else if (!incomplete) print('No problems found.');
+  if (problems) print(`\n${problems} problem${problems === 1 ? '' : 's'}.`);
+  else if (!incomplete) print('No problems found.');
   return incomplete ? 2 : problems ? 1 : 0;
 }
 

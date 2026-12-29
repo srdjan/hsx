@@ -2405,23 +2405,29 @@
 }
 @layer alloy.components {
   .revisions {
+    --_del: initial;
+    --_ins: initial;
+    --_del-line: line-through;
+    --_ins-line: underline;
+    --_stripe-revised: initial;
+    --_stripe-original: initial;
     --_stripe: color-mix(in oklab, var(--color-text-primary) 3%, transparent);
     --_link-line: none;
   }
   .revisions ins {
-    text-decoration: var(--_ins-line, underline) var(--ink-green-dark-2, var(--color-green-dark-2)) 2px;
+    text-decoration: var(--_ins-line) var(--ink-green-dark-2, var(--color-green-dark-2)) 2px;
   }
   .revisions del {
-    text-decoration: var(--_del-line, line-through) var(--ink-red-dark-1, var(--color-red-dark-1)) 2px;
+    text-decoration: var(--_del-line) var(--ink-red-dark-1, var(--color-red-dark-1)) 2px;
   }
   .revisions :is(ins, del) a {
     text-decoration-line: var(--_link-line, revert-layer);
   }
   .revisions :is(tr:has(> :first-child > del):not(:has(> :first-child > ins)), li:has(> del):not(:has(> ins))) {
-    text-decoration-line: var(--_del-line, line-through);
+    text-decoration-line: var(--_del-line);
   }
   .revisions :is(tr:has(> :first-child > ins):not(:has(> :first-child > del)), li:has(> ins):not(:has(> del))) {
-    text-decoration-line: var(--_ins-line, underline);
+    text-decoration-line: var(--_ins-line);
   }
   .revisions:has(> fieldset input[type=radio][value=revised]:checked) {
     --_del: none;
