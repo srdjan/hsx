@@ -13,6 +13,7 @@ import { createHsxManifest } from "@srdjan/hsx-lens";
 import { jsx } from "hsx/jsx-runtime";
 import { handler as tabs } from "../examples/tabs-modal/server.tsx";
 import { handler as votes } from "../examples/votes/server.tsx";
+import { hosts, values } from "../packages/hsx/semantik-attrs.ts";
 import { checkHtml } from "../vendor/semantik/bin/check.mjs";
 
 const control = (
@@ -62,6 +63,46 @@ Deno.test("Semantik accepts shortcuts on a page and in its replacement fragment"
     fragment,
     '<button type="button" data-variant="danger" data-size="lg">Confirm</button>',
   );
+});
+
+Deno.test("Semantik knows each value that a shortcut accepts", () => {
+  const required: Readonly<Record<string, object>> = {
+    a: { href: "/" },
+    data: { value: "7" },
+    dl: {
+      children: (
+        <div>
+          <dt>Tea</dt>
+          <dd>7</dd>
+        </div>
+      ),
+    },
+    meter: { value: 0.4 },
+  };
+  for (const [tag, aliases] of Object.entries(hosts)) {
+    for (const alias of aliases) {
+      for (const value of values[alias]) {
+        const element = jsx(tag, {
+          children: "7",
+          ...required[tag],
+          [alias]: value,
+        });
+        const html = renderHtml(
+          tag === "td"
+            ? (
+              <table>
+                <tr>
+                  <th scope="row">Tea</th>
+                  {element}
+                </tr>
+              </table>
+            )
+            : element,
+        );
+        assertEquals(checkHtml(html), [], html);
+      }
+    }
+  }
 });
 
 Deno.test("Semantik accepts the tabs page and its replacement", async () => {
