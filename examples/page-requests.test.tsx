@@ -156,3 +156,38 @@ for (
     });
   });
 }
+
+Deno.test("a boosted link and Back load the page natively when the connection of HTMX breaks", async () => {
+  await withPage(createServer().respond, async (tab) => {
+    const heading = tab.getByRole("heading");
+    let broken = true;
+    await tab.route(
+      "**/*",
+      (request) =>
+        broken && request.request().headers()["hx-request"]
+          ? request.abort("connectionreset")
+          : request.fallback(),
+    );
+    await tab.getByRole("link", { name: "Open fast" }).click();
+    await expect(heading).toHaveText("Page /fast");
+
+    broken = false;
+    await tab.getByRole("link", { name: "Open slow" }).click();
+    await expect(heading).toHaveText("Page /slow");
+    broken = true;
+    await tab.goBack({ waitUntil: "commit" });
+    await expect(heading).toHaveText("Page /fast");
+    assertEquals(new URL(tab.url()).pathname, "/fast");
+
+    // A fragment is not a page, so the page stays.
+    const failed = tab.waitForEvent("requestfailed");
+    await tab.getByRole("button", { name: "Load one" }).click();
+    await failed;
+    broken = false;
+    await tab.getByRole("button", { name: "Load two" }).click();
+    await expect(tab.getByText("part two")).toBeVisible();
+  }, [
+    { path: "", status: "ERR_CONNECTION_RESET" },
+    { path: "", status: "Failed to fetch" },
+  ]);
+});

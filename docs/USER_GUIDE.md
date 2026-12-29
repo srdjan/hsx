@@ -289,6 +289,11 @@ With boosted links, the newest click wins. When a person opens another page,
 sends a boosted form, or presses Back, the browser drops a page that still
 loads. It does not drop a change or a fragment.
 
+When the connection breaks before the new page is complete, the browser asks for
+the page itself. Without a connection, it shows its own error page, as for a
+normal link. A change is never sent again in this way: see
+[`once()`](#apply-a-form-one-time-also-when-it-comes-again).
+
 Use `swapOob="outerMorph"` for an element that can also send requests, such as a
 list with buttons. `swapOob={true}` replaces the element, and HTMX then ignores
 the answer of a second request that this element sent before.

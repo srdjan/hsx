@@ -1,10 +1,11 @@
 // @light-fp adapter -- browser runtime
 // @ts-nocheck: This authored browser runtime is validated through browser tests.
 /**
- * What a native page gives and an HTMX swap does not: the newest click wins, a
- * screen reader hears the title of a new page, a button that a request disabled
- * gets the focus back, and a change makes a prefetched page old. `assets.ts`
- * appends this file to HTMX, so it starts one time.
+ * What a native page gives and an HTMX swap does not: the newest click wins, the
+ * browser reports a lost connection, a screen reader hears the title of a new
+ * page, a button that a request disabled gets the focus back, and a change makes
+ * a prefetched page old. `assets.ts` appends this file to HTMX, so it starts one
+ * time.
  */
 (() => {
   // This element is outside <body>, so a new page does not remove it. In a
@@ -34,6 +35,12 @@
       page.request.abort?.();
     }
     page = ctx.request.method === "GET" ? ctx : undefined;
+  });
+
+  // A page that did not arrive. The browser asks for it again, and without a
+  // connection it shows its own error page, as for a native link.
+  on("error", (ctx) => {
+    if (ctx && ctx === page) location.assign(ctx.request.action);
   });
 
   // After a change, a page that `prefetch` loaded before is old. Chromium drops
