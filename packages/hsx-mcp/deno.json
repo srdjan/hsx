@@ -1,14 +1,14 @@
 {
   "name": "@srdjan/hsx-mcp",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "exports": {
     ".": "./mod.ts"
   },
   "imports": {
-    "@srdjan/hsx": "jsr:@srdjan/hsx@^4.8.0",
-    "@srdjan/hsx/components": "jsr:@srdjan/hsx@^4.8.0/components",
-    "@srdjan/hsx-agent/registry": "jsr:@srdjan/hsx-agent@^0.8.3/registry",
-    "hsx/jsx-runtime": "jsr:@srdjan/hsx@^4.8.0/jsx-runtime"
+    "@srdjan/hsx": "jsr:@srdjan/hsx@^5.0.0",
+    "@srdjan/hsx/components": "jsr:@srdjan/hsx@^5.0.0/components",
+    "@srdjan/hsx-agent/registry": "jsr:@srdjan/hsx-agent@^0.9.0/registry",
+    "hsx/jsx-runtime": "jsr:@srdjan/hsx@^5.0.0/jsx-runtime"
   },
   "publish": {
     "exclude": [
