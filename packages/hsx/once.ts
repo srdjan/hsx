@@ -85,14 +85,14 @@ export const once = <T>(): Once<T> => {
         return fail({ tag: "conflict" });
       }
       const now = Date.now();
-      removeOld(now);
       const sent = JSON.stringify(payload);
       const known = entries.get(key);
-      if (known) {
+      if (known && known.expires > now) {
         return known.payload === sent
           ? ok(await known.result)
           : fail({ tag: "conflict" });
       }
+      removeOld(now);
       const result = (async () => await effect())();
       entries.set(key, { payload: sent, expires: now + LIFETIME_MS, result });
       try {

@@ -94,9 +94,13 @@ Deno.test("once: a result stays for ten minutes, and the store has a limit", asy
     Date.now = () => start + 11 * 60_000;
     await store.run(formOf("a"), 5, pay(5));
     assertEquals(paid.length, 2);
-    for (let n = 0; n < 10_000; n++) {
+    for (let n = 1; n < 10_000; n++) {
       await store.run(formOf(`other-${n}`), 5, () => 0);
     }
+    // The store is full, and this is its oldest result.
+    await store.run(formOf("a"), 5, pay(5));
+    assertEquals(paid.length, 2);
+    await store.run(formOf("other-10000"), 5, () => 0);
     await store.run(formOf("a"), 5, pay(5));
     assertEquals(paid.length, 3);
   } finally {
