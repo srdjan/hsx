@@ -50,7 +50,7 @@ export type HttpMethod =
   | "QUERY";
 
 /** Gives null for a route that leaves this origin. */
-const localPath = ({ path }: BoundRoute): string | null =>
+const localPath = ({ path }: { readonly path: string }): string | null =>
   !path.startsWith("/") || path.startsWith("//") || /[\\\p{Cc}]/u.test(path)
     ? null
     : path;
@@ -269,8 +269,12 @@ export interface HsxComponentOptions<Params, Props, Plan = undefined> {
    * of in `render`: a browser navigation, a boosted link, or a history restore.
    * Return a response with its own status and headers, or a local route for a
    * 303 redirect. HSX keeps the component's Vary header on both responses.
+   *
+   * With "back", a form that the browser sends itself gets a 303 to the page
+   * that sent it, with its filter and page number. A GET, a request without a
+   * Referer of this host, and a status of 400 or more get `render`.
    */
-  native?: (props: Props) => Response | BoundRoute<string>;
+  native?: ((props: Props) => Response | BoundRoute<string>) | "back";
 
   /**
    * HTTP status for `render`, or a function of the handler result.
@@ -657,7 +661,7 @@ export function hsxComponent<
     preview,
     handler,
     render: renderFn,
-    native,
+    native: nativeOption,
     leave,
     status = 200,
     etag,
@@ -670,6 +674,7 @@ export function hsxComponent<
     allowedOrigins = [],
     reportError,
   } = options;
+  const native = nativeOption === "back" ? undefined : nativeOption;
   const methods: readonly HttpMethod[] = Object.freeze([
     ...configuredMethods,
   ]);
@@ -773,14 +778,17 @@ export function hsxComponent<
       }
       // A browser that sends a form stops the scripts that its page still
       // loads. A 204 keeps this page, so the page must load again.
-      const page = response.status === 204 &&
+      const goesBack = response.status === 204 ||
+        (nativeOption === "back" && response.status < 400);
+      const page = goesBack &&
           !READ_METHODS.has(req.method as HttpMethod) &&
           !req.headers.has("hx-request") && isNavigation(req.headers)
         ? formPage(req)
         : undefined;
-      return page === undefined
-        ? response
-        : new Response(null, { status: 303, headers: { Location: page } });
+      if (page === undefined) return response;
+      const redirect = new Headers(headers);
+      redirect.set("location", page);
+      return new Response(null, { status: 303, headers: redirect });
     } catch (error) {
       if (error instanceof HsxHttpError) {
         if (reportError) reportFailure(reportError, error.cause ?? error);
@@ -848,12 +856,63 @@ export type ServableComponent = {
   handle(req: Request): Promise<Response>;
 };
 
+/** Shows an error in the layout of the application. */
+export type ErrorPage = (
+  error: { readonly status: number; readonly message: string },
+) => Response | Promise<Response>;
+
+/** Gives the error page to a person, and the text to each other client. */
+const withErrorPage = async (
+  req: Request,
+  answer: Response,
+  errorPage: ErrorPage,
+): Promise<Response> => {
+  const type = answer.headers.get("content-type") ?? "";
+  if (answer.status < 400 || !type.startsWith("text/plain")) return answer;
+  // A copy, because the headers of the answer can be read-only.
+  const error = new Response(answer.body, answer);
+  const headers = varyForNavigation(error).headers;
+  const { pathname, search } = new URL(req.url);
+  if (req.headers.has("hx-request")) {
+    // HTMX does not swap an error. The browser loads the address for the page.
+    const here = localPath({ path: pathname + search });
+    const full = req.headers.get("hx-request-type") === "full";
+    if (here !== null && full && req.method === "GET") {
+      headers.set("hx-redirect", here);
+    }
+    return error;
+  }
+  if (!isNavigation(req.headers)) return error;
+  const message = await error.text();
+  try {
+    const page = await errorPage({ status: error.status, message });
+    const shown = new Response(page.body, {
+      status: error.status,
+      headers: page.headers,
+    });
+    for (const [name, value] of headers) {
+      if (!/^(?:content|hx)-/.test(name)) shown.headers.append(name, value);
+    }
+    return shown;
+  } catch (cause) {
+    reportFailure(console.error, cause);
+    return new Response(message, error);
+  }
+};
+
 /**
  * Answer a request with the first component that matches its path and method.
  *
  * Returns `null` when no path matches, so that the server can try another
  * route. When a path matches but no component accepts the method, the response
  * is a 405 that names the methods of all matching components.
+ *
+ * With `errorPage`, a browser navigation gets that page for an error with a
+ * text: an `HsxHttpError`, a defect, and a 405. The page gets the status and
+ * the headers of the error. A boosted link gets HX-Redirect to the same
+ * address, so that the browser loads the page. Each other client gets the
+ * text. An error that `render` shows stays. If `errorPage` fails, the client
+ * gets the text, and `console.error` gets the cause.
  *
  * @example
  * ```tsx
@@ -863,7 +922,14 @@ export type ServableComponent = {
 export function serveComponents(
   components: ReadonlyArray<ServableComponent>,
   req: Request,
+  { errorPage }: { readonly errorPage?: ErrorPage } = {},
 ): Promise<Response> | null {
+  if (errorPage && req.method === "HEAD") {
+    // The page of an error needs its text, and a HEAD answer has none.
+    const get = new Request(req, { method: "GET" });
+    return serveComponents(components, get, { errorPage })
+      ?.then((page) => new Response(null, page)) ?? null;
+  }
   const { pathname } = new URL(req.url);
   const matching = components.filter((c) => c.match(pathname) !== null);
   if (matching.length === 0) return null;
@@ -871,8 +937,10 @@ export function serveComponents(
   // A component that handles GET also answers HEAD.
   const method = req.method === "HEAD" ? "GET" : req.method;
   const component = matching.find((c) => c.methods.some((m) => m === method));
-  if (component) return component.handle(req);
-
-  const allowed = new Set(matching.flatMap((c) => c.methods));
-  return Promise.resolve(methodNotAllowed([...allowed]));
+  const answer = component?.handle(req) ?? Promise.resolve(
+    methodNotAllowed([...new Set(matching.flatMap((c) => c.methods))]),
+  );
+  return errorPage
+    ? answer.then((response) => withErrorPage(req, response, errorPage))
+    : answer;
 }

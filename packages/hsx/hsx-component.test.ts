@@ -518,6 +518,7 @@ Deno.test("a 204 sends a browser form back to its page, and leaves other request
     methods: ["GET", "POST"],
     handler: (_req, { code }) => Number(code),
     status: (code) => code,
+    headers: { "Set-Cookie": "step=2" },
     render: () => null,
   });
   const page = "https://shop.test/cart?step=2";
@@ -530,6 +531,7 @@ Deno.test("a 204 sends a browser form back to its page, and leaves other request
   const back = await send(form);
   assertEquals(back.status, 303);
   assertEquals(back.headers.get("location"), page);
+  assertEquals(back.headers.get("set-cookie"), "step=2");
 
   const others: readonly Record<string, string>[] = [
     { "HX-Request": "true", "HX-Request-Type": "full", Referer: page },

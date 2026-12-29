@@ -24,6 +24,7 @@ import * as lens from "../lens/server.tsx";
 import * as liveRegion from "../live-region/server.tsx";
 import * as lowLevelApi from "../low-level-api/server.tsx";
 import * as mcpTodos from "../mcp-todos/server.tsx";
+import * as newsroom from "../newsroom/server.tsx";
 import * as pageStream from "../page-stream/server.tsx";
 import * as partsCatalog from "../parts-catalog/server.tsx";
 import * as payoutDesk from "../payout-desk/server.tsx";
@@ -68,6 +69,7 @@ export const groups: Readonly<
     "box-office": { title: "Box office", ...boxOffice },
     "payout-desk": { title: "Payout desk", ...payoutDesk },
     "rental-shop": { title: "Rental shop", windows: 2, ...rentalShop },
+    "newsroom": { title: "Newsroom", windows: 2, ...newsroom },
     "inline-edit": { title: "Inline edit", ...inlineEdit },
     "file-upload": { title: "File upload", ...fileUpload },
     "active-search": { title: "Active search", ...activeSearch },

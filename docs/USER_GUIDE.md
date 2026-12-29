@@ -567,6 +567,36 @@ page that sent it. This also occurs with JavaScript, when a person clicks before
 the scripts have loaded: the click counts, and the page loads again. Without a
 `Referer` header from the same host, the answer stays `204`.
 
+A form that changes one part of a page can return the browser to that page. With
+`native: "back"`, a form that the browser itself sends gets a `303` to the page
+that sent it. A list then keeps its filter and its page number:
+
+```tsx
+import { hsxComponent } from "@srdjan/hsx";
+
+const Favorite = hsxComponent("/articles/:slug/favorite", {
+  methods: ["POST"],
+  handler: (_req, { slug }) => ({ slug }),
+  render: ({ slug }) => <p>{slug} is a favorite.</p>,
+  native: "back",
+});
+const response = await Favorite.handle(
+  new Request("https://example.org/articles/a1/favorite", {
+    method: "POST",
+    headers: {
+      "Sec-Fetch-Mode": "navigate",
+      "Referer": "https://example.org/?tag=deno&page=2",
+    },
+  }),
+);
+console.log(response.status, response.headers.get("Location"));
+// 303 https://example.org/?tag=deno&page=2
+```
+
+HTMX gets `render`. A `GET`, a request without a `Referer` header from the same
+host, and a `status` of 400 or more also get `render`, so the person sees the
+error.
+
 The header `Sec-Fetch-Mode` identifies a navigation. A browser omits it on plain
 HTTP outside localhost. Then the request must accept `text/html` and have no
 `HX-Request`. `Vary` names all these headers, so a cache keeps the page and the
@@ -1122,6 +1152,43 @@ Deno.serve((req) =>
 It returns `null` when no path matches. If the path matches but the method does
 not, it answers `405` with the permitted methods. If two components match the
 same path and method, the first one in the list answers.
+
+A component answers an `HsxHttpError`, a defect, and a `405` with a short text.
+Add `errorPage` to show that text in the layout of the application. Call the
+same function for an unknown address:
+
+```tsx
+import { type ErrorPage, hsxPage, serveComponents } from "@srdjan/hsx";
+
+const Page = hsxPage(({ title }: { readonly title: string }) => (
+  <html lang="en">
+    <head>
+      <title>{title}</title>
+    </head>
+    <body>
+      <h1>{title}</h1>
+      <a href="/">Home</a>
+    </body>
+  </html>
+));
+const errorPage: ErrorPage = ({ status, message }) =>
+  Page.render({ title: message }, { status });
+
+Deno.serve((req) =>
+  serveComponents(components, req, { errorPage }) ??
+    errorPage({ status: 404, message: "Page not found" })
+);
+```
+
+A browser navigation gets the page, for each method, with the status and the
+headers of the error. The message of a defect is "Internal Server Error". A
+boosted link gets `HX-Redirect` to the same address, and the browser then loads
+the page. This takes two requests, because HTMX does not swap an error. Each
+other HTMX request, an agent, and `fetch` get the text. An error that `render`
+or `native` shows as HTML stays as it is. If `errorPage` fails, the client gets
+the text, and HSX logs the cause with `console.error`.
+
+**Runnable example:** `deno task example:newsroom`.
 
 ### Wrapper components
 

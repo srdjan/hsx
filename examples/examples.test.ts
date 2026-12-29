@@ -2289,3 +2289,66 @@ Deno.test("gallery: a frame of another site keeps the session of rental-shop", (
       await expect(second.getByRole("heading", { name: "Sign in" }))
         .toBeVisible();
     }, { path: "/?q=&kind=Bike", status: 401 }), GALLERY));
+
+// =============================================================================
+// An error as a page
+// =============================================================================
+
+Deno.test("newsroom: an article that another window deleted shows as an error page, and Back returns to the list", () =>
+  withServer("newsroom", (url) =>
+    withChrome(async (page) => {
+      const browser = page.context().browser()!;
+      const other = await (await browser.newContext()).newPage();
+      await page.goto(`${url}/?tag=htmx`);
+      await other.goto(`${url}/articles/report-2`);
+
+      const favorite = page.getByRole("button", { name: "Favorite Report 6" });
+      await favorite.click();
+      await expect(favorite).toHaveText("Favorite 3");
+      await expect(favorite).toBeFocused();
+      await expect(page.getByRole("status")).toHaveText("25 favorites");
+
+      await other.getByRole("button", { name: "Delete" }).click();
+      await expect(other.getByRole("heading", { name: "Articles" }))
+        .toBeVisible();
+
+      const row = page.getByRole("listitem").filter({ hasText: "Report 2 " });
+      await row.getByRole("button").click();
+      await expect(row).toContainText("Article not found");
+
+      await page.getByRole("link", { name: "Report 2 about htmx" }).click();
+      await expect(page.getByRole("heading", { name: "Article not found" }))
+        .toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Newsroom" }))
+        .toContainText("24 favorites");
+      await expect(page).toHaveURL(`${url}/articles/report-2`);
+
+      await page.goBack();
+      await expect(page.getByRole("heading", { name: "Articles" }))
+        .toBeVisible();
+      await expect(page).toHaveURL(`${url}/?tag=htmx`);
+    }, [
+      { path: "/articles/report-2/favorite", status: 404 },
+      { path: "/articles/report-2", status: 404 },
+    ])));
+
+Deno.test("newsroom: without JavaScript, Favorite keeps the tag and the page of the list", () =>
+  withServer("newsroom", (url) =>
+    withChrome(
+      async (page) => {
+        await page.goto(`${url}/?tag=htmx&page=2`);
+        await page.getByRole("button", { name: "Favorite Report 18" }).click();
+        await expect(page.getByRole("button", { name: "Favorite Report 18" }))
+          .toHaveText("Favorite 3");
+        await expect(page.getByRole("status")).toHaveText("25 favorites");
+        await expect(page.getByText("Page 2 of 2")).toBeVisible();
+        await expect(page).toHaveURL(`${url}/?tag=htmx&page=2`);
+
+        const missing = await page.goto(`${url}/none`);
+        assertEquals(missing?.status(), 404);
+        await expect(page.getByRole("heading", { name: "Page not found" }))
+          .toBeVisible();
+      },
+      { path: "/none", status: 404 },
+      false,
+    )));

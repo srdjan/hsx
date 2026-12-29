@@ -130,7 +130,11 @@ origin with a 403, unless its `allowedOrigins` option lists the origin.
 **Navigations and 304:** The `native` option of `hsxComponent` answers a browser
 navigation with a page or a 303, and `render` answers HTMX. The `etag` option
 gives a value that changes with the HTML: a browser that holds it gets a 304,
-without a call of `render` or `native`.
+without a call of `render` or `native`. `native: "back"` answers a form that the
+browser sends with a 303 to the page that sent it. The `errorPage` option of
+`serveComponents` shows the text of an error in the layout of the application: a
+browser navigation gets the page, a boosted link gets `HX-Redirect` to the same
+address, and each other client gets the text.
 
 **Another page after a change:** The `leave` option of `hsxComponent` returns a
 route: HTMX gets a 204 with `HX-Redirect`, a browser navigation gets a 303, and

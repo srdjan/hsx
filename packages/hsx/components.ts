@@ -40,6 +40,7 @@ import type { AgentInputSchema } from "./hsx-component.ts";
 export {
   type AgentDescriptor,
   type AgentInputSchema,
+  type ErrorPage,
   type EventsDescriptor,
   type HsxComponent,
   hsxComponent,
