@@ -1561,17 +1561,19 @@ Deno.test("votes: a vote arrives in each window with that question", () =>
     await same.goto(url);
     await other.goto(url);
     await other.getByRole("link", { name: "Which season?" }).click();
-    await expect(same.getByText("Tea: 0")).toBeVisible();
-    await expect(other.getByText("Spring: 0")).toBeVisible();
+    const counts = (window: Page) => window.getByRole("definition");
+    await expect(same.getByRole("term")).toHaveText(["Tea", "Coffee"]);
+    await expect(counts(same)).toHaveText(["0", "0"]);
+    await expect(other.getByRole("term"))
+      .toHaveText(["Spring", "Autumn", "Winter"]);
 
     await page.getByRole("button", { name: "Tea" }).click();
-    await expect(page.getByText("Tea: 1")).toBeVisible();
-    await expect(same.getByText("Tea: 1")).toBeVisible();
-    await expect(same.getByText("Coffee: 0")).toBeVisible();
+    await expect(counts(page)).toHaveText(["1", "0"]);
+    await expect(counts(same)).toHaveText(["1", "0"]);
 
     await other.getByRole("button", { name: "Winter" }).click();
-    await expect(other.getByText("Winter: 1")).toBeVisible();
-    await expect(same.getByText("Tea: 1")).toBeVisible();
+    await expect(counts(other)).toHaveText(["0", "0", "1"]);
+    await expect(counts(same)).toHaveText(["1", "0"]);
   }));
 
 Deno.test("print-room: two connections serve eighteen panels and a stop preserves the other draft", () =>

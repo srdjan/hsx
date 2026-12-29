@@ -125,7 +125,6 @@ const Page = hsxPage(() => (
         {`
         [data-page-add] input {
           flex: 1;
-          inline-size: auto;
           min-inline-size: 0;
         }
         [data-page-row] {

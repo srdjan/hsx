@@ -163,7 +163,7 @@ const messages = (wall: Wall, off: boolean, error?: string) => (
 const STYLES = `
   [data-page-wall] { overflow-wrap: anywhere; }
   [data-page-wall] header { justify-content: space-between; }
-  [data-page-wall] textarea { inline-size: 100%; min-inline-size: 0; font-family: var(--font-family-mono); }
+  [data-page-wall] textarea { font-family: var(--font-family-mono); }
   [data-page-wall] li { padding-block: var(--space-2); }
   [data-page-wall] .grid { align-items: start; }
   [data-page-wall] a { display: inline-flex; align-items: center; min-block-size: 44px; }

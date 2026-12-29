@@ -247,9 +247,6 @@ const STYLES = `
     flex: 1 1 10rem;
     inline-size: auto;
   }
-  [data-page-rows] {
-    padding: 0;
-  }
   [data-page-rows] li {
     display: flex;
     flex-wrap: wrap;

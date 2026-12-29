@@ -79,7 +79,6 @@ const STYLES = `
   [data-page-nav] > form { margin-inline-start: auto; }
   [data-page-search] { display: grid; gap: var(--space-2) var(--space-3); align-items: end; }
   [data-page-search] label { margin: 0; }
-  [data-page-rows] { padding: 0; list-style: none; }
   [data-page-rows] > li { display: flex; justify-content: space-between; gap: var(--space-3); padding-block: var(--space-2); border-block-end: 1px solid var(--color-border-subtle); }
   [data-page-rows] small { display: block; }
   @media (min-width: 40rem) {
@@ -214,7 +213,7 @@ const ItemList = ({ q = "", kind }: Filters) => {
   return (
     <div id={idName(list)} class="stack">
       <p role="status">{found.length} of {items.length} items</p>
-      <ul data-page-rows>
+      <ul role="list" data-page-rows>
         {found.map((item) => (
           <li>
             <a href={Rent.bind({ item: item.id }).path}>Rent {item.name}</a>
@@ -335,7 +334,7 @@ const RentList = ({ mark }: { readonly mark?: string }) => (
       <p class="callout" role="status">Rental {mark} is saved.</p>
     )}
     {rentals.length === 0 && <p>No rentals.</p>}
-    <ul data-page-rows>
+    <ul role="list" data-page-rows>
       {rentals.map(({ id: key, item, user, from, to }) => (
         <li>
           <div>

@@ -84,8 +84,8 @@ const chat = createGenUIRoutes({
 });
 
 const styles = `
-  [data-page-orders] { --grid-min: 13rem; padding: 0; }
-  [data-page-message] input { flex: 1; inline-size: auto; min-inline-size: 0; }
+  [data-page-orders] { --grid-min: 13rem; }
+  [data-page-message] input { flex: 1; min-inline-size: 0; }
 `;
 
 const Page = hsxPage(() => (

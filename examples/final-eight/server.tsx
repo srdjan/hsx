@@ -84,14 +84,18 @@ const Board = ({ race, finished, updates }: Standings) => {
   const rank = rows.findIndex(({ bib }) => bib === 17) + 1;
   return (
     <div class="stack" data-page-results>
-      <dl class="cluster" data-page-counts>
+      <dl class="stats">
         <div>
           <dt>Finishes</dt>
-          <dd id="finishes">{finished}</dd>
+          <dd id="finishes">
+            <data value={String(finished)}>{finished}</data>
+          </dd>
         </div>
         <div>
           <dt>Updates</dt>
-          <dd id="updates">{updates}</dd>
+          <dd id="updates">
+            <data value={String(updates)}>{updates}</data>
+          </dd>
         </div>
       </dl>
       <p role="status">
@@ -123,7 +127,11 @@ const Board = ({ race, finished, updates }: Standings) => {
               <th scope="row">
                 {bib} {bib === 17 && <span aria-hidden="true">◀</span>}
               </th>
-              <td>{(time / 100).toFixed(2)}</td>
+              <td>
+                <data value={(time / 100).toFixed(2)}>
+                  {(time / 100).toFixed(2)}
+                </data>
+              </td>
             </tr>
           ))}
         </tbody>
@@ -153,16 +161,9 @@ const STYLES = `
     font-variant-numeric: tabular-nums;
   }
   [data-page-race] header { justify-content: space-between; }
-  [data-page-counts] {
-    gap: var(--space-5);
-    padding-block: var(--space-3);
-    border-block-start: 1px solid var(--color-border-subtle);
-  }
-  [data-page-counts] div { flex: 1; }
-  [data-page-counts] dd { margin: 0; font-size: 2rem; font-weight: bold; }
   [data-page-race] [aria-current] { font-weight: bold; text-decoration: none; }
   [data-page-results] caption { text-align: start; font-weight: bold; }
-  [data-page-results] :is(th, td):last-child { text-align: end; }
+  [data-page-results] th:last-child { text-align: end; }
   [data-page-results] [data-page-line] {
     border-block-end: 3px solid var(--color-primary-1);
   }

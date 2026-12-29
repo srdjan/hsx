@@ -263,8 +263,8 @@ const Page = hsxPage((draft: Draft) => (
         {`
         [data-page-desk] { --grid-min: 18rem; --gap: var(--space-5); align-items: start; overflow-wrap: anywhere; }
         [data-page-heading] { justify-content: space-between; }
-        [data-page-line] { border: 0; border-block-start: 1px solid var(--color-border-subtle); border-radius: 0; margin: 0; padding: var(--space-4) 0 0; }
-        [data-page-line] legend { float: inline-start; font-weight: 600; padding: 0; }
+        [data-page-line] { border-block-start: 1px solid var(--color-border-subtle); padding: var(--space-4) 0 0; }
+        [data-page-line] legend { float: inline-start; font-weight: 600; }
         [data-page-line] > button { justify-self: start; align-self: start; }
         [data-page-amounts] { --grid-min: 7rem; }
       `}

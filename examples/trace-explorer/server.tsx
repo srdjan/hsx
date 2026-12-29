@@ -238,7 +238,9 @@ const renderRow = (t: Trace, f: Filter) => (
     <td>{t.service}</td>
     <td data-page-mono>{t.route}</td>
     <td data-tone={toneFor(t.status)}>{t.status}</td>
-    <td data-page-num>{t.ms} ms</td>
+    <td>
+      <data value={String(t.ms)}>{t.ms} ms</data>
+    </td>
   </tr>
 );
 
@@ -298,11 +300,6 @@ const ResultsView = (
   );
 };
 
-const barStyle = (start: number, dur: number, total: number) => ({
-  "--start": `${Math.min(96, Math.round((start / total) * 100))}%`,
-  "--span": `${Math.max(3, Math.round((dur / total) * 100))}%`,
-});
-
 const TraceDetail = hsxComponent("/traces/:traceId", {
   handler(_req, { traceId }) {
     const found = findTrace(traceId);
@@ -317,20 +314,22 @@ const TraceDetail = hsxComponent("/traces/:traceId", {
           Close
         </button>
       </header>
-      <ol role="list" class="stack">
-        {t.spans.map(([name, start, dur, note], i) => (
-          <li key={i}>
-            <p data-page-head>
-              <b>{name}</b>
+      <dl class="stats" data-variant="timeline">
+        {t.spans.map(([name, start, dur, note]) => (
+          <div
+            key={name}
+            data-tone={note && "danger"}
+            style={{ "--span": t.ms, "--start": start, "--end": start + dur }}
+          >
+            <dt>
+              <b>{name}</b> {note && <small data-tone="danger">{note}</small>}
+            </dt>
+            <dd>
               <small>+{start} ms, {dur} ms</small>
-            </p>
-            <div data-page-track>
-              <div data-err={note && ""} style={barStyle(start, dur, t.ms)} />
-            </div>
-            {note && <small data-tone="danger">{note}</small>}
-          </li>
+            </dd>
+          </div>
         ))}
-      </ol>
+      </dl>
     </section>
   ),
 });
@@ -341,19 +340,16 @@ const STYLES = `
   [data-page-filters] :is(input:not([type=checkbox]), select) { margin-block-start: var(--space-1); }
   [data-page-check] { min-block-size: var(--control-height); } [data-page-main] #more { margin-inline: auto; }
   [data-page-head], [data-page-ticks] { display: flex; justify-content: space-between; }
-  [data-page-count], [data-page-main] td[data-tone], [data-page-num] { font-weight: var(--font-weight-semibold); }
+  [data-page-count], [data-page-main] td[data-tone] { font-weight: var(--font-weight-semibold); }
   [data-page-chart] { padding: var(--space-4); --gap: var(--space-2); }
   [data-page-chart] svg { display: block; inline-size: 100%; } [data-page-chart] rect { rx: 3px; fill: var(--color-primary-1); }
   [data-page-main] [role="region"] { padding: 0; min-inline-size: 0; }
   [data-page-main] td { font-variant-numeric: tabular-nums; white-space: nowrap; }
-  [data-page-mono] { font-family: var(--font-family-mono); } [data-page-num] { text-align: end; }
+  [data-page-mono] { font-family: var(--font-family-mono); } [data-page-main] th:last-child { text-align: end; }
   [data-page-row] { position: relative; }
   [data-page-row] button { min-block-size: 0; padding: 0; font-size: inherit; line-height: inherit; background: transparent; border: 0; }
   [data-page-row] button::after { content: ""; position: absolute; inset: 0; }
   [data-page-dialog][open] { --dialog-width: 40rem; position: fixed; inset: 0; margin: auto; z-index: 20; block-size: fit-content; max-block-size: min(88dvb, 42rem); overflow-y: auto; }
-  [data-page-track] { position: relative; block-size: 0.625rem; border-radius: var(--radius-4); background: var(--color-bg-sunken); overflow: hidden; }
-  [data-page-track] > div { position: absolute; inset-block: 0; inset-inline-start: var(--start); inline-size: var(--span); max-inline-size: calc(100% - var(--start)); border-radius: var(--radius-4); background: var(--color-primary-1); }
-  [data-page-track] > [data-err] { background: var(--color-red-1); }
 `;
 
 const Page = hsxPage((

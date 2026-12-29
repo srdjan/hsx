@@ -56,6 +56,7 @@ const questionOf = (key: string): Question => {
 
 // The region. Its argument is the key that the windows share.
 
+const TONES = ["accent", "success", "info"];
 const resultsRoute = route("/questions/:key/results");
 
 const results = share((
@@ -68,26 +69,18 @@ const results = share((
     source: watch(voteChanges.on(key), () => Promise.resolve(ok([...votes])), {
       minIntervalMs: 250,
     }),
-    view: (rows) => {
-      const total = rows.reduce((sum, [, count]) => sum + count, 0);
-      return (
-        <dl class="stack">
-          {rows.map(([answer, count]) => (
-            <div>
-              <dt>{answer}: {count}</dt>
-              <dd>
-                <meter
-                  max={Math.max(total, 1)}
-                  value={count}
-                  aria-label={answer}
-                >
-                </meter>
-              </dd>
-            </div>
-          ))}
-        </dl>
-      );
-    },
+    view: (rows) => (
+      <dl class="stats" data-variant="split">
+        {rows.map(([answer, count], index) => (
+          <div data-tone={TONES[index]} style={{ "--share": count }}>
+            <dt>{answer}</dt>
+            <dd>
+              <data value={String(count)}>{count}</data>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    ),
     failed: () => <p role="alert">The results are not available.</p>,
   };
 });

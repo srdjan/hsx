@@ -381,7 +381,6 @@ const STYLES = `
   }
   [data-page-add] input {
     flex: 1;
-    inline-size: auto;
   }
   [data-page-columns] {
     --grid-min: 15rem;

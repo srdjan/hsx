@@ -331,7 +331,7 @@ const STYLES = `
   [data-page-times] i, [data-page-day] { border: 0 solid var(--color-border-subtle); font-style: normal; }
   [data-page-times] i { border-block-start-width: 1px; }
   [data-page-day] { grid-area: 1 / var(--column) / -1; border-inline-start-width: 1px; }
-  [data-page-day] h2 { margin: 0; font-size: var(--font-size-body-2); }
+  [data-page-day] h2 { font-size: var(--font-size-body-2); }
   [data-page-days] [data-hsx-over] { background: color-mix(in srgb, currentColor 12%, transparent); }
   [data-page-booking] { position: relative; grid-area: var(--row) / var(--column) / span var(--rows); margin: 0; }
   [data-page-booking] { background: var(--tone-bg); border: 1px solid var(--tone-border); border-radius: var(--radius-4); }

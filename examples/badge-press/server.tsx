@@ -196,8 +196,6 @@ const STYLES = `
   [data-page-editor] textarea {
     field-sizing: fixed;
     font-family: var(--font-family-mono);
-    font-size: 1rem;
-    inline-size: 100%;
   }
   [data-page-editor] button, [data-page-summary] a {
     min-block-size: 3rem;

@@ -203,7 +203,6 @@ const STYLES = `
     inline-size: 100%;
   }
   [data-page-contacts] {
-    padding: 0;
     min-block-size: 9rem;
   }
   [data-page-contacts] li {

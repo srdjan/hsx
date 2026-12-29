@@ -68,10 +68,8 @@ const listHref = ({ tag, page }: View): string => {
 
 // The page
 const STYLES = `
-  [data-page-nav] > p { margin: 0; margin-inline-start: auto; }
-  [data-page-rows] { padding: 0; list-style: none; }
+  [data-page-nav] > p { margin-inline-start: auto; }
   [data-page-rows] > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); padding-block: var(--space-2); border-block-end: 1px solid var(--color-border-subtle); }
-  [data-page-rows] form, [data-page-actions] form { margin: 0; }
   [data-page-tags] [aria-current] { font-weight: 700; }
 `;
 
@@ -148,7 +146,7 @@ const List = ({ tag, page }: View) => {
         ))}
       </nav>
       {found.length === 0 && <p>No articles.</p>}
-      <ul data-page-rows>
+      <ul role="list" data-page-rows>
         {found.slice((at - 1) * SIZE, at * SIZE).map((article) => (
           <li>
             <a href={Story.bind({ slug: article.slug }).path}>

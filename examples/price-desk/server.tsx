@@ -140,8 +140,12 @@ const CutCard = ({ category, percent, rows }: Cut): Renderable => (
         {rows.map(({ item, from, to }) => (
           <tr>
             <th scope="row">{item.name}</th>
-            <td>{money(from)}</td>
-            <td>{money(to)}</td>
+            <td>
+              <data value={money(from)}>{money(from)}</data>
+            </td>
+            <td>
+              <data value={money(to)}>{money(to)}</data>
+            </td>
           </tr>
         ))}
       </tbody>
@@ -313,9 +317,6 @@ const STYLES = `
     --gap: var(--space-6);
     align-items: start;
   }
-  [data-page-list] {
-    padding: 0;
-  }
   [data-page-list] span {
     flex: 1 1 8rem;
   }
@@ -328,7 +329,7 @@ const STYLES = `
   [data-page-card] {
     padding: var(--space-3);
   }
-  [data-page-card] :is(td, th:not(:first-child)) {
+  [data-page-card] th:not(:first-child) {
     text-align: end;
   }
   :is([data-page-chat], [data-page-proposal]) form {
