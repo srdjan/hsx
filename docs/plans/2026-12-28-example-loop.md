@@ -347,12 +347,12 @@ Fable was an outside developer again, with a part of the RealWorld application
 "Conduit". It wrote down each problem and compared its lines with a SvelteKit
 version. Astra compared HSX with the present agent protocols.
 
-| Unit          | Model  | Hard problem                                                | HSX feature                    |
-| ------------- | ------ | ----------------------------------------------------------- | ------------------------------ |
-| `newsroom`    | Fable  | A link to a deleted article does nothing                    | Done: `errorPage`, `"back"`    |
-| Task `dev`    | Carbon | A click changes nothing, and no message says why            | Done: messages in the page     |
-| None          | Astra  | A client with only the present MCP revision gets a 400      | Done: revision `2026-07-28`    |
-| `room-change` | Astra  | A model and a chat get private notes and hidden form values | In work: `agentView`, MCP Apps |
+| Unit          | Model  | Hard problem                                                | HSX feature                 |
+| ------------- | ------ | ----------------------------------------------------------- | --------------------------- |
+| `newsroom`    | Fable  | A link to a deleted article does nothing                    | Done: `errorPage`, `"back"` |
+| Task `dev`    | Carbon | A click changes nothing, and no message says why            | Done: messages in the page  |
+| None          | Astra  | A client with only the present MCP revision gets a 400      | Done: revision `2026-07-28` |
+| `room-change` | Astra  | A model and a chat get private notes and hidden form values | Done: `agentView`, MCP Apps |
 
 ### An error is a page
 
@@ -380,6 +380,19 @@ One endpoint answers `2026-07-28` and three older revisions. The official client
 works with it in three modes: pinned to the newest revision, automatic, and
 pinned to `2025-11-25`. Before, the automatic client used the old revision, and
 the pinned one failed.
+
+### One part of an answer for a model
+
+The gap: a model read the complete HTML of an answer, also a private note and
+the hidden fields of a form.
+
+`agentView: id("plan")` gives a model only this element. In `room-change`, the
+model gets 380 characters, and the complete answer has 750. A client with MCP
+Apps shows the same element in the chat, without a second view.
+
+The first design searched the element with an HTML parser. It refused comments,
+scripts, and text areas, and it needed 22 test cases. Now the renderer reports
+the position of the element. The time for 1,000 rows stays at 0.30 ms.
 
 ### Three defects
 
