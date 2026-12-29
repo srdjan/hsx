@@ -7,6 +7,7 @@ import * as board from "../board/server.tsx";
 import * as boostedPages from "../boosted-pages/server.tsx";
 import * as boxOffice from "../box-office/server.tsx";
 import * as buildLog from "../build-log/server.tsx";
+import * as bulkArchive from "../bulk-archive/server.tsx";
 import * as copyDesk from "../copy-desk/server.tsx";
 import * as eventBus from "../event-bus/server.tsx";
 import * as fileUpload from "../file-upload/server.tsx";
@@ -101,6 +102,7 @@ export const groups: Readonly<
     "todos-copilot": { title: "Todos copilot", ...todosCopilot },
     "mcp-todos": { title: "MCP server", ...mcpTodos },
     "price-desk": { title: "Price desk", windows: 2, ...priceDesk },
+    "bulk-archive": { title: "Bulk archive", ...bulkArchive },
     "room-change": { title: "Room change", windows: 2, ...roomChange },
     "lens": { title: "HSX Lens", ...lens },
   },

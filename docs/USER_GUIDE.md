@@ -2460,11 +2460,23 @@ can inject its wait capability or set a bounded attempt count from 1 through 10.
 Exhaustion atomically records safe error and close frames while failing the
 pending turn, so it cannot block later turns.
 
-`send` returns HTTP 403 for a browser request from another site, because a turn
-runs tools with the visitor's request. A request from the page's own origin
-passes on a loopback host such as `localhost`, or on any host when `owner` is
-set. List every other origin in `allowedOrigins`. A public chat without `owner`
-must thus list its own origin, for example `https://chat.example.com`.
+**Stop.** The answer of `send` has a Stop button for its turn. The button sends
+`DELETE` to the address of the `stream` route, so mount this route for both
+methods. No step starts after the stop, also when the turn still waits for an
+earlier one. A tool that already runs gets an aborted `signal`, and it can still
+have its effect. The model reads that the user stopped the turn, and the next
+message works. When a reader only closes the page, the turn continues.
+
+Only the process that runs the turn can stop it. Another process with the same
+repository answers HTTP 409.
+
+**Runnable example:** `deno task example:bulk-archive`.
+
+`send` and `DELETE` check the origin before they call `owner`. They return HTTP
+403 for an origin they do not allow. A request from the page's own origin passes
+on a loopback host such as `localhost`, or on any host when `owner` is set. List
+every other origin in `allowedOrigins`. A public chat without `owner` must thus
+list its own origin, for example `https://chat.example.com`.
 
 `send` accepts a request body of at most 1 MiB, and returns HTTP 413 for a
 larger one. Set `maxBodyBytes` to change the limit. For your own routes,

@@ -74,6 +74,31 @@ const streamRequest = (
     { headers: lastEventId ? { "last-event-id": lastEventId } : undefined },
   );
 
+const stop = (
+  routes: ReturnType<typeof createGenUIRoutes>,
+  { conversationId, turnId }: ReturnType<typeof streamIds>,
+  headers?: Record<string, string>,
+) =>
+  routes.stream.handle(
+    new Request(streamRequest(conversationId, turnId), {
+      method: "DELETE",
+      headers,
+    }),
+  );
+
+const assertStopReplaced = (html: string, body: string) => {
+  const control = html.match(
+    /id="([^"]+)"[^>]*>\s*<button [^>]*hx-delete="([^"]+)"[^>]*>Stop<\/button>/,
+  );
+  assertExists(control);
+  assertStringIncludes(html, `data-hsx-sse-connect="${control[2]}"`);
+  assertStringIncludes(html, "data-hsx-sse-resume");
+  assertStringIncludes(body, `id="${control[1]}"`);
+  assertStringIncludes(body, 'hx-swap-oob="innerMorph"');
+  assertStringIncludes(body, 'tabindex="-1"');
+  assertStringIncludes(body, "autofocus");
+};
+
 Deno.test("send rejects empty input with 400", async () => {
   const routes = createGenUIRoutes({
     handler: completeHandler(),
@@ -849,6 +874,7 @@ Deno.test("handler failures persist a safe error and close frame before failing"
   ).then((response) => response.text());
 
   assertStringIncludes(body, "Agent turn failed.");
+  assertStopReplaced(sent.html, body);
   assertStringIncludes(body, "event: message");
   assertStringIncludes(body, `id: ${ids.turnId}:1`);
   assertStringIncludes(body, `id: ${ids.turnId}:2`);
@@ -1048,6 +1074,174 @@ const streamBody = async (
   return body;
 };
 
+Deno.test("Stop checks origin before owner and accepts an ended turn", async () => {
+  const routes = createGenUIRoutes({
+    repository: createRepository(),
+    handler: completeHandler(),
+    owner: (request) =>
+      request.method === "DELETE"
+        ? request.headers.get("x-user") ?? undefined
+        : "alice",
+    allowedOrigins: ["https://partner.example"],
+  });
+  const { html } = await send(routes.send, "hello");
+  const ids = streamIds(html);
+  const body = await streamBody(routes, ids);
+  const alice = { "x-user": "alice", origin: "https://partner.example" };
+  const denied = await stop(routes, ids, { origin: "https://other.example" });
+  assertEquals(denied.status, 403);
+  assertEquals((await stop(routes, ids)).status, 401);
+  assertEquals((await stop(routes, ids, { "x-user": "bob" })).status, 404);
+  const missing = await stop(routes, { ...ids, turnId: "unknown" }, alice);
+  assertEquals(missing.status, 404);
+  assertEquals((await stop(routes, ids, alice)).status, 204);
+  assertStopReplaced(html, body);
+});
+
+Deno.test("Stop releases a stalled tool, closes open calls and replays the result", async () => {
+  const running = Promise.withResolvers<AbortSignal | undefined>();
+  const release = Promise.withResolvers<void>();
+  const reported: unknown[] = [];
+  let previous: readonly Message[] = [];
+  const routes = createGenUIRoutes({
+    repository: createRepository(),
+    reportError: (cause) => {
+      reported.push(cause);
+    },
+    handler: {
+      tools: [],
+      async *handleTurn({ message, signal, history }) {
+        previous = history;
+        if (message === "archive") {
+          yield {
+            tag: "transcript",
+            message: {
+              role: "assistant",
+              content: "",
+              toolCalls: [
+                { id: "a", name: "archive", arguments: {} },
+                { id: "b", name: "archive", arguments: {} },
+              ],
+            },
+          };
+          yield { tag: "frame", frame: { event: "message", data: "Ready" } };
+          running.resolve(signal);
+          await release.promise;
+        }
+        yield { tag: "frame", frame: { event: "message", data: "Done" } };
+        yield { tag: "completed" };
+      },
+    },
+  });
+  const { html } = await send(routes.send, "archive");
+  const ids = streamIds(html);
+  const signal = await running.promise;
+  try {
+    assertEquals((await stop(routes, ids)).status, 204);
+    assertEquals(signal?.aborted, true);
+    const body = await streamBody(routes, ids);
+    assertStopReplaced(html, body);
+    assertEquals(body.match(/Stopped\./g), ["Stopped."]);
+    assertStringIncludes(body, `event: ${SSE_CLOSE_EVENT}`);
+    assertEquals((await stop(routes, ids)).status, 204);
+    const next = await send(routes.send, "continue", ids.conversationId);
+    const reply = await streamBody(routes, streamIds(next.html));
+    assertStringIncludes(reply, "Done");
+    assertEquals(previous, [
+      { role: "user", content: "archive" },
+      {
+        role: "assistant",
+        content: "",
+        toolCalls: [
+          { id: "a", name: "archive", arguments: {} },
+          { id: "b", name: "archive", arguments: {} },
+        ],
+      },
+      {
+        role: "tool_result",
+        toolCallId: "a",
+        content: "Stopped. The action may have taken effect.",
+        isError: true,
+      },
+      {
+        role: "tool_result",
+        toolCallId: "b",
+        content: "Stopped. The action may have taken effect.",
+        isError: true,
+      },
+      { role: "assistant", content: "The user stopped this turn." },
+    ]);
+    const resumed = await routes.stream.handle(
+      streamRequest(ids.conversationId, ids.turnId, "turn-1:1"),
+    );
+    const replay = await resumed.text();
+    assertEquals(replay.includes("Ready"), false);
+    assertStringIncludes(replay, "Stopped.");
+    assertStringIncludes(replay, `event: ${SSE_CLOSE_EVENT}`);
+    assertStopReplaced(html, replay);
+    assertEquals(reported, []);
+  } finally {
+    release.resolve();
+  }
+});
+
+Deno.test("Stop reaches a queued turn and a provider only on the server that runs them", async () => {
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const submitted = new Set<string>();
+  const reported: unknown[] = [];
+  const reportError = (cause: unknown) => {
+    reported.push(cause);
+  };
+  const provider: AIProvider = {
+    async *stream(messages, _tools, signal) {
+      const prompt = messages.at(-1)?.content;
+      if (prompt !== undefined) submitted.add(prompt);
+      if (prompt === "one") {
+        signal?.addEventListener("abort", () => release.reject(signal.reason));
+        started.resolve();
+        await release.promise;
+      }
+      yield { tag: "text", content: "ran" };
+      yield { tag: "done" };
+    },
+  };
+  const repository = createRepository();
+  const handler = createGenUIHandler({
+    catalog: createCatalog([]),
+    provider,
+    reportError,
+  });
+  const routes = createGenUIRoutes({ repository, handler, reportError });
+  const remote = createGenUIRoutes({ repository, handler });
+  const first = streamIds((await send(routes.send, "one")).html);
+  await started.promise;
+  const second = streamIds(
+    (await send(routes.send, "two", first.conversationId)).html,
+  );
+  const other = await stop(remote, first);
+  const queued = await stop(routes, second);
+  const active = await stop(routes, first);
+  release.resolve();
+  assertEquals(other.status, 409);
+  assertEquals(await other.text(), "This server is not running this turn.");
+  assertEquals(queued.status, 204);
+  assertEquals(active.status, 204);
+  assertStringIncludes(await streamBody(routes, first), "Stopped.");
+  assertStringIncludes(await streamBody(routes, second), "Stopped.");
+  assertEquals(submitted, new Set(["one"]));
+  const conversation = await repository.getConversation(
+    asConversationId(first.conversationId),
+  );
+  assertEquals(conversation?.messages, [
+    { role: "user", content: "one" },
+    { role: "assistant", content: "The user stopped this turn." },
+    { role: "user", content: "two" },
+    { role: "assistant", content: "The user stopped this turn." },
+  ]);
+  assertEquals(reported, []);
+});
+
 Deno.test("a turn past turnTimeoutMs ends and frees the conversation", async () => {
   const late = Promise.withResolvers<void>();
   const signals: (AbortSignal | undefined)[] = [];
@@ -1074,9 +1268,11 @@ Deno.test("a turn past turnTimeoutMs ends and frees the conversation", async () 
     },
   });
 
-  const ids = streamIds((await send(routes.send, "one")).html);
+  const { html } = await send(routes.send, "one");
+  const ids = streamIds(html);
   const first = await streamBody(routes, ids);
   assertStringIncludes(first, "Agent turn timed out.");
+  assertStopReplaced(html, first);
   assertStringIncludes(first, `event: ${SSE_CLOSE_EVENT}`);
   assertEquals(signals[0]?.aborted, true);
   assertEquals(reported.length, 1);

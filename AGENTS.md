@@ -250,9 +250,9 @@ tool calling, streamed to the browser via SSE + HTMX.
   adapter with branded IDs, atomic turn claims, immutable snapshots, and bounded
   frame replay
 - `components.tsx` - `createGenUIRoutes()` provides the chat page, send route,
-  and replayable SSE stream route. Optional `owner` binds a conversation to a
-  user, `turnTimeoutMs` ends a stalled turn, and `maxBodyBytes` limits the send
-  body
+  and replayable SSE stream route. `DELETE` on the stream route stops the turn.
+  Optional `owner` binds a conversation to a user, `turnTimeoutMs` ends a
+  stalled turn, and `maxBodyBytes` limits the send body
 
 **GenUI Widget Catalog (packages/hsx-widgets/):**
 

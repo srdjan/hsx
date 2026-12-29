@@ -1,11 +1,11 @@
 // @light-fp adapter -- HTTP routes and views
-/** Durable GenUI POST and replayable SSE route adapters. */
+/** GenUI routes for sending, watching and stopping a turn. */
 
 import { hsxComponent, HsxHttpError, limitBody } from "@srdjan/hsx/components";
 import {
   createSSEResponse,
   encodeSSEFrame,
-  escapeHtml,
+  renderHtml,
   route,
   SSE_CLOSE_EVENT,
 } from "@srdjan/hsx/core";
@@ -40,7 +40,7 @@ export type GenUIChatOptions = {
   readonly reportError?: GenUIErrorReporter;
   readonly claimRetry?: GenUIClaimRetryOptions;
   /**
-   * Origins whose pages may post to the send route. The page's own origin needs
+   * Origins whose pages may send or stop a turn. The page's own origin needs
    * no entry on a loopback host, or on any host when `owner` is set.
    */
   readonly allowedOrigins?: ReadonlyArray<string>;
@@ -71,6 +71,7 @@ export type GenUIRoute = {
 export type GenUIRoutes = {
   readonly page: GenUIRoute;
   readonly send: GenUIRoute;
+  /** GET replays the turn. DELETE stops it on the server that started it. */
   readonly stream: GenUIRoute;
 };
 
@@ -108,20 +109,24 @@ const CHAT_STYLES = `
 .genui-error { color:var(--color-error,#dc2626); }
 `;
 
-const failureFrames = (
+const stopId = (turnId: TurnId): string => `genui-stop-${turnId}`;
+
+// The bus moves focus to the new status if the Stop button had focus.
+const statusFrame = (
   turnId: TurnId,
-  publicMessage: string,
-): ReadonlyArray<FrameDraft> => [{
+  status?: Renderable,
+): FrameDraft => ({
   event: "message",
-  data: `<div hx-swap-oob="beforeend:#${
-    assistantPlaceholderId(turnId)
-  }"><div class="genui-error"><p>Error: ${
-    escapeHtml(publicMessage)
-  }</p></div></div>`,
-}, {
-  event: SSE_CLOSE_EVENT,
-  data: "",
-}];
+  data: renderHtml(
+    <div id={stopId(turnId)} swapOob="innerMorph">
+      <span role={status ? "status" : undefined} tabindex={-1} autofocus>
+        {status}
+      </span>
+    </div>,
+  ),
+});
+
+const closeFrame = { event: SSE_CLOSE_EVENT, data: "" };
 
 const appendFailure = async (
   repository: ConversationRepository,
@@ -129,11 +134,13 @@ const appendFailure = async (
   turnId: TurnId,
   publicMessage: string,
 ): Promise<void> => {
-  await repository.failTurn(
-    conversationId,
-    turnId,
-    failureFrames(turnId, publicMessage),
-  );
+  await repository.failTurn(conversationId, turnId, [
+    statusFrame(
+      turnId,
+      <span class="genui-error">Error: {publicMessage}</span>,
+    ),
+    closeFrame,
+  ]);
 };
 
 const executeTurn = async (
@@ -146,6 +153,7 @@ const executeTurn = async (
   sourceRequest: Request,
   reporter: GenUIErrorReporter,
   turnTimeoutMs: number,
+  controller: AbortController,
 ): Promise<void> => {
   const userMessage = messages[userMessageIndex];
   if (!userMessage || userMessage.role !== "user") {
@@ -158,52 +166,54 @@ const executeTurn = async (
     return;
   }
 
-  // One deadline covers the whole turn. It races each step, so a provider or a
-  // tool that ignores the signal cannot hold the turn.
-  const controller = new AbortController();
-  let timer: number | undefined;
-  const deadline = new Promise<undefined>((resolve) => {
-    timer = setTimeout(() => {
-      resolve(undefined);
-      controller.abort(
-        new DOMException("Agent turn exceeded its timeout.", "TimeoutError"),
-      );
-    }, turnTimeoutMs);
-  });
+  // Race each step against both Stop and the deadline. A tool can ignore abort.
+  const { signal } = controller;
+  const timeout = new DOMException(
+    "Agent turn exceeded its timeout.",
+    "TimeoutError",
+  );
+  const timer = setTimeout(() => controller.abort(timeout), turnTimeoutMs);
+  const aborted = Promise.withResolvers<undefined>();
+  const onAbort = () => aborted.resolve(undefined);
+  signal.addEventListener("abort", onAbort);
   let iterator: AsyncIterator<RenderedTurnEvent> | undefined;
   let openCallIds: ReadonlyArray<string> = [];
   // A provider rejects a history with a tool call that has no result.
-  const failTurn = async (publicMessage: string): Promise<void> => {
+  const closeCalls = async (content: string): Promise<void> => {
     for (const toolCallId of openCallIds) {
       await repository.appendTranscript(conversationId, turnId, {
         role: "tool_result",
         toolCallId,
-        content: "Tool call failed.",
+        content,
         isError: true,
       });
     }
+    openCallIds = [];
+  };
+  const failTurn = async (publicMessage: string): Promise<void> => {
+    await closeCalls("Tool call failed.");
     await appendFailure(repository, conversationId, turnId, publicMessage);
   };
-  let terminal = false;
+  const completeTurn = async (status?: string): Promise<void> => {
+    await repository.appendFrame(
+      conversationId,
+      turnId,
+      statusFrame(turnId, status),
+    );
+    await repository.appendFrame(conversationId, turnId, closeFrame);
+    await repository.completeTurn(conversationId, turnId);
+  };
   try {
     iterator = handler.handleTurn({
       turnId,
       message: userMessage.content,
       history: messages.slice(0, userMessageIndex),
       sourceRequest,
-      signal: controller.signal,
+      signal,
     })[Symbol.asyncIterator]();
-    while (true) {
-      const next = controller.signal.aborted
-        ? undefined
-        : await Promise.race([deadline, iterator.next()]);
-      if (!next) {
-        report(reporter, controller.signal.reason);
-        await failTurn("Agent turn timed out.");
-        terminal = true;
-        return;
-      }
-      if (next.done) break;
+    while (!signal.aborted) {
+      const next = await Promise.race([aborted.promise, iterator.next()]);
+      if (!next || next.done || signal.aborted) break;
       const event = next.value;
       switch (event.tag) {
         case "frame":
@@ -225,37 +235,41 @@ const executeTurn = async (
           }
           break;
         case "completed":
-          await repository.appendFrame(conversationId, turnId, {
-            event: SSE_CLOSE_EVENT,
-            data: "",
-          });
-          await repository.completeTurn(conversationId, turnId);
-          terminal = true;
+          await completeTurn();
           return;
         case "failed":
           await failTurn(event.error.message);
-          terminal = true;
           return;
       }
     }
-    await failTurn("Agent turn failed.");
-    terminal = true;
+    if (!signal.aborted) {
+      await failTurn("Agent turn failed.");
+    } else if (signal.reason === timeout) {
+      report(reporter, timeout);
+      await failTurn("Agent turn timed out.");
+    } else {
+      await closeCalls("Stopped. The action may have taken effect.");
+      await repository.appendTranscript(conversationId, turnId, {
+        role: "assistant",
+        content: "The user stopped this turn.",
+      });
+      await completeTurn("Stopped.");
+    }
   } catch (cause) {
     report(reporter, cause);
-    if (!terminal) {
+    try {
+      await failTurn("Agent turn failed.");
+    } catch (failureCause) {
+      report(reporter, failureCause);
       try {
-        await failTurn("Agent turn failed.");
-      } catch (failureCause) {
-        report(reporter, failureCause);
-        try {
-          await repository.failTurn(conversationId, turnId);
-        } catch (terminalCause) {
-          report(reporter, terminalCause);
-        }
+        await repository.failTurn(conversationId, turnId);
+      } catch (terminalCause) {
+        report(reporter, terminalCause);
       }
     }
   } finally {
     clearTimeout(timer);
+    signal.removeEventListener("abort", onAbort);
     // Not awaited: a generator that waits on a hung step cannot return yet.
     void iterator?.return?.().catch((cause) => report(reporter, cause));
   }
@@ -381,11 +395,15 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
   const streamTemplate = route(
     `${basePath}/stream/:conversationId/:turnId` as `${string}/stream/:conversationId/:turnId`,
   );
+  const controllers = new Map<string, AbortController>();
+  const canChange = (request: Request) =>
+    originAllowed(request, allowedOrigins, options.owner !== undefined);
 
   const claimAndStart = async (
     conversationId: ConversationId,
     turnId: TurnId,
     sourceRequest: Request,
+    controller: AbortController,
   ): Promise<void> => {
     let uncertainClaim = false;
     for (let attempt = 1; attempt <= maxClaimAttempts; attempt++) {
@@ -394,7 +412,7 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
         const recoverAmbiguousClaim = claim.tag === "existing" &&
           uncertainClaim && claim.turn.state.tag === "running";
         if (claim.tag === "claimed" || recoverAmbiguousClaim) {
-          void executeTurn(
+          return executeTurn(
             repository,
             handler,
             conversationId,
@@ -404,8 +422,8 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
             sourceRequest,
             reportError,
             turnTimeoutMs,
+            controller,
           );
-          return;
         }
         if (claim.tag !== "existing" || claim.turn.state.tag !== "pending") {
           return;
@@ -474,9 +492,7 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
     allowedOrigins: options.allowedOrigins,
     reportError: options.reportError,
     async handler(request) {
-      if (
-        !originAllowed(request, allowedOrigins, options.owner !== undefined)
-      ) {
+      if (!canChange(request)) {
         throw new HsxHttpError(
           403,
           "Origin is not allowed. Check the allowedOrigins option.",
@@ -504,7 +520,12 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
         ? existing
         : await repository.createConversation(caller);
       const created = await repository.createTurn(conversation.id, message);
-      void claimAndStart(conversation.id, created.turn.id, request);
+      // Stop can arrive while this turn waits for its predecessor.
+      const key = `${conversation.id}:${created.turn.id}`;
+      const controller = new AbortController();
+      controllers.set(key, controller);
+      void claimAndStart(conversation.id, created.turn.id, request, controller)
+        .finally(() => controllers.delete(key));
       return {
         message,
         conversationId: conversation.id,
@@ -513,6 +534,7 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
       };
     },
     render({ message, conversationId, turnId, restarted }): Renderable {
+      const address = streamTemplate.bind({ conversationId, turnId }).path;
       return (
         <div class="genui-turn" id={`genui-turn-${turnId}`}>
           {restarted
@@ -529,9 +551,12 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
           >
             <div id={assistantTextId(turnId)} class="genui-text"></div>
           </div>
+          <div id={stopId(turnId)}>
+            <button type="button" delete={address}>Stop</button>
+          </div>
           <div
             class="genui-stream"
-            sseConnect={streamTemplate.bind({ conversationId, turnId }).path}
+            sseConnect={address}
             sseSwap="message"
             sseResume
             swap="beforeend"
@@ -552,10 +577,19 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
       return streamTemplate.match(pathname);
     },
     async handle(request) {
-      if (request.method !== "GET") {
+      const stop = request.method === "DELETE";
+      if (!stop && request.method !== "GET") {
         return new Response("Method Not Allowed", { status: 405 });
       }
       try {
+        if (stop && !canChange(request)) {
+          return new Response(
+            "Origin is not allowed. Check the allowedOrigins option.",
+            {
+              status: 403,
+            },
+          );
+        }
         const caller = await options.owner?.(request);
         if (options.owner && caller === undefined) {
           return new Response("Authentication is required.", { status: 401 });
@@ -567,7 +601,7 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
         if (!conversationId || !turnId) {
           return new Response("Invalid conversation turn", { status: 400 });
         }
-        const cursor = parseCursor(request, turnId);
+        const cursor = stop ? 0 : parseCursor(request, turnId);
         if (cursor === undefined) {
           return new Response("Invalid Last-Event-ID", { status: 400 });
         }
@@ -577,6 +611,19 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
           !lookup || (options.owner && lookup.conversation.owner !== caller)
         ) {
           return new Response("Conversation turn not found", { status: 404 });
+        }
+        if (stop) {
+          const { tag } = lookup.turn.state;
+          if (tag === "pending" || tag === "running") {
+            const controller = controllers.get(`${conversationId}:${turnId}`);
+            if (!controller) {
+              return new Response("This server is not running this turn.", {
+                status: 409,
+              });
+            }
+            controller.abort();
+          }
+          return new Response(null, { status: 204 });
         }
         const subscription = await repository.subscribe(
           conversationId,

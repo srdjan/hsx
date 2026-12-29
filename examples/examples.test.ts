@@ -1051,7 +1051,7 @@ Deno.test("gallery: a change in one window arrives in the other", () =>
       )
     ).toBe(1);
     await first.getByRole("button", { name: "Order one" }).click();
-    await expect(second.getByText("9 available")).toBeVisible();
+    await expect(second.getByRole("status")).toHaveText("9 available");
   }, GALLERY));
 
 // =============================================================================
@@ -1515,6 +1515,30 @@ Deno.test("print-room: two connections serve eighteen panels and a stop preserve
     );
     await other.close();
     await expect(page.getByText("1 connection, 9 live panels")).toBeVisible();
+  }));
+
+Deno.test("bulk-archive: Stop ends the turn, the other orders stay open, and the next message archives them", () =>
+  withExample("bulk-archive", async (page, url) => {
+    await page.goto(url);
+    const stop = page.getByRole("button", { name: "Stop" });
+    const send = page.getByRole("button", { name: "Send" });
+    const archived = page.getByRole("listitem").filter({ hasText: "Archived" });
+    await send.click();
+    await expect(archived).toHaveCount(2);
+    await stop.press("Enter");
+    await expect(page.getByText("Stopped.", { exact: true })).toBeFocused();
+    await expect(stop).toHaveCount(0);
+    const count = await archived.count();
+    assert(count < 5);
+    // The agent took 0.3 seconds for each order.
+    await page.waitForTimeout(700);
+    assertEquals(await archived.count(), count);
+
+    await send.click();
+    await expect(archived).toHaveCount(24, { timeout: 20_000 });
+    await expect(page.getByText("All orders are archived.")).toBeVisible();
+    await expect(stop).toHaveCount(0);
+    await expect(send).toBeFocused();
   }));
 
 /** The row of an item in the price list. */

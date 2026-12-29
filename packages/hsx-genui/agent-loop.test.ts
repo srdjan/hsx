@@ -114,6 +114,34 @@ Deno.test("runAgentLoop rejects duplicate tool call ids before any effect", asyn
   });
 });
 
+Deno.test("runAgentLoop starts no tool after an abort that the provider ignores", async () => {
+  const controller = new AbortController();
+  const ran: string[] = [];
+  const events = await collect(runAgentLoop({
+    provider: {
+      async *stream() {
+        controller.abort();
+        yield {
+          tag: "tool_call",
+          call: { id: "call-1", name: "add", arguments: {} },
+        };
+        yield { tag: "done" };
+      },
+    },
+    messages: initial,
+    tools: [],
+    maxTurns: 3,
+    signal: controller.signal,
+    executeTool: (call): ToolExecution<string> => {
+      ran.push(call.name);
+      return { output: "", observation: "" };
+    },
+  }));
+
+  assertEquals(ran, []);
+  assertEquals(events, []);
+});
+
 Deno.test("runAgentLoop returns typed provider, executor, and max-turn failures", async () => {
   const providerCause = new Error("provider secret");
   const provider: AIProvider = {

@@ -102,10 +102,13 @@ export async function* runAgentLoop<Output>(
         calls = [...calls, call];
       }
     } catch (cause) {
+      if (options.signal?.aborted) return;
       yield { tag: "failed", error: { tag: "provider_failure", cause } };
       return;
     }
 
+    // A provider can ignore the signal. No tool runs after the abort.
+    if (options.signal?.aborted) return;
     if (!done) {
       yield {
         tag: "failed",

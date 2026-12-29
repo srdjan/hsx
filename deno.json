@@ -98,6 +98,7 @@
     "example:inline-edit": "deno run --allow-net examples/inline-edit/server.tsx",
     "example:file-upload": "deno run --allow-net examples/file-upload/server.tsx",
     "example:price-desk": "deno run --allow-net examples/price-desk/server.tsx",
+    "example:bulk-archive": "deno run --allow-net examples/bulk-archive/server.tsx",
     "example:room-change": "deno run --allow-net=127.0.0.1 examples/room-change/server.tsx",
     "example:import-desk": "deno run --allow-net examples/import-desk/server.tsx",
     "example:votes": "deno run --allow-net examples/votes/server.tsx",
