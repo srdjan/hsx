@@ -66,9 +66,10 @@ const visitOf = (key: string): Visit => {
 const openVisit = (): string => {
   const key = crypto.randomUUID().slice(0, 8);
   // A Map keeps the order of insertion, so the first key is the oldest.
-  for (const old of [...visits.keys()].slice(0, visits.size + 1 - MAX_VISITS)) {
-    visits.get(old)?.streams.abort();
-    visits.delete(old);
+  const [oldest] = visits.keys();
+  if (visits.size >= MAX_VISITS && oldest) {
+    visits.get(oldest)?.streams.abort();
+    visits.delete(oldest);
   }
   visits.set(key, {
     downUntil: 0,
