@@ -831,6 +831,24 @@ A synchronous `check` runs only for a single value that passes the field rules.
 Return an error message to reject it or `undefined` to accept it. These checks
 do not change the agent schema.
 
+For a rule over two fields, read the second argument. It has each value that
+passes the field rules, so a missing field has no entry:
+
+```ts
+import { formFields } from "@srdjan/hsx";
+
+const stay = formFields({ from: { required: true }, to: { required: true } });
+const sent = stay.review(new URLSearchParams("from=2027-01-05&to=2027-01-04"), {
+  check: {
+    to: (to, { from }) =>
+      from && to < from ? "The last day is before the first day." : undefined,
+  },
+});
+console.log(sent.ok ? "" : sent.error.fields.to.issue); // the message, at `to`
+```
+
+A check of a row gets the values of that row.
+
 By default, the feedback keeps no values. `keep` preserves the original text,
 even when a custom check rejects it. It skips missing fields, repeated names,
 files and invalid choices. Unknown names set `unexpected` without exposing their

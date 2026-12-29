@@ -8,6 +8,10 @@ import type { AgentInputSchema } from "./hsx-component.ts";
 import { type BoundRoute, type Id, idName, ONCE_FIELD } from "./hsx-types.ts";
 import { fail, ok, type Result } from "./result.ts";
 
+type Flat<F extends Definition> = {
+  [K in keyof F as F[K] extends FormRows ? never : K]: F[K];
+};
+
 /** A text field, optionally restricted to a set of literal values. */
 export type FormField = {
   readonly required?: boolean;
@@ -96,14 +100,14 @@ export type ReviewOptions<
     readonly [Name in K]: F[Name] extends FormRows ? {
         readonly [C in keyof F[Name]["rows"]]?: (
           value: FieldValue<F[Name]["rows"][C]>,
+          row: Partial<FormValues<F[Name]["rows"]>>,
         ) => string | undefined;
       }
-      : (value: FieldValue<F[Name]>) => string | undefined;
+      : (
+        value: FieldValue<F[Name]>,
+        others: Partial<FormValues<Flat<F>>>,
+      ) => string | undefined;
   };
-};
-
-type Flat<F extends Definition> = {
-  [K in keyof F as F[K] extends FormRows ? never : K]: F[K];
 };
 
 type Control<N> = { readonly name: N; readonly required: boolean };
@@ -163,7 +167,7 @@ const errorAttrs =
 
 type Entry = readonly [string, FormDataEntryValue];
 type Entries = Iterable<Entry>;
-type Check = (value: string) => string | undefined;
+type Check = (value: string, others: Values) => string | undefined;
 type Checks = Readonly<
   Record<string, Check | Readonly<Record<string, Check>>>
 >;
@@ -246,13 +250,16 @@ const flatFields = (
         issues[name] = { tag: "missing" };
       }
     }
+    const valid = createValues();
     for (const name of names) {
+      if (!issues[name] && Object.hasOwn(values, name)) {
+        valid[name] = values[name];
+      }
+    }
+    for (const name of Object.keys(valid)) {
       const rule = Object.hasOwn(check, name) ? check[name] : undefined;
-      if (
-        issues[name] || typeof rule !== "function" ||
-        !Object.hasOwn(values, name)
-      ) continue;
-      const message = rule(values[name]);
+      if (typeof rule !== "function") continue;
+      const message = rule(valid[name], valid);
       if (message !== undefined) {
         issues[name] = { tag: "invalid", message: message };
       }

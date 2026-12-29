@@ -346,6 +346,77 @@ Deno.test("review keeps no values by default and preserves selected text exactly
   assertEquals(shown.error.fields.note.value, "");
 });
 
+const stay = formFields({
+  to: { required: true },
+  from: { required: true },
+  nights: { rows: { last: {}, first: {} }, max: 3 },
+});
+const isDay = (value: string) =>
+  /^\d{4}-\d\d-\d\d$/.test(value) ? undefined : "Enter a day.";
+const order = (last: string, first?: string) =>
+  isDay(last) ??
+    (first !== undefined && last < first ? "Too early." : undefined);
+
+function checkOtherValues(): void {
+  stay.review(new FormData(), {
+    check: {
+      // @ts-expect-error Another field can be missing or invalid.
+      to: (_to, { from }) => from.trim(),
+      // @ts-expect-error A check of a row gets the values of that row only.
+      nights: { last: (_last, { from }) => from },
+    },
+  });
+}
+void checkOtherValues;
+
+Deno.test("review: a check compares its value with the other valid values, in each order of the fields", () => {
+  const review = (query: string) => {
+    const sent = stay.review(new URLSearchParams(query), {
+      check: {
+        to: (to, { from }) => order(to, from),
+        from: isDay,
+        nights: {
+          last: (last, { first }) => order(last, first),
+          first: isDay,
+        },
+      },
+    });
+    return sent.ok ? undefined : {
+      to: sent.error.fields.to.issue,
+      from: sent.error.fields.from.issue,
+      nights: sent.error.fields.nights.map((row) => row.fields.last.issue),
+    };
+  };
+  const early = { tag: "invalid", message: "Too early." } as const;
+
+  assertEquals(review("from=2027-01-05&to=2027-01-07"), undefined);
+  // The field `to` comes before `from` in the declaration and in the request.
+  assertEquals(review("to=2027-01-04&from=2027-01-05"), {
+    to: early,
+    from: undefined,
+    nights: [],
+  });
+  assertEquals(review("from=2027-01-05&to=2027-01-04")?.to, early);
+  // A value that breaks a field rule is not compared.
+  assertEquals(
+    review("to=2027-01-04&from=2027-01-05&from=2027-01-06"),
+    { to: undefined, from: { tag: "duplicate" }, nights: [] },
+  );
+  assertEquals(review("to=2027-01-04&from="), {
+    to: undefined,
+    from: { tag: "empty" },
+    nights: [],
+  });
+  // Each row has its own values, and does not get the fields of the form.
+  assertEquals(
+    review(
+      "from=2027-01-05&to=2027-01-07&nights.a.last=2027-01-01&nights.a.first=2027-01-02" +
+        "&nights.b.first=2027-01-01&nights.b.last=2027-01-02&nights.c.last=2027-01-01",
+    ),
+    { to: undefined, from: undefined, nights: [early, undefined, undefined] },
+  );
+});
+
 Deno.test("review treats prototype names as fields, never as inherited checks", () => {
   const fields = formFields({
     ["__proto__"]: { required: true },

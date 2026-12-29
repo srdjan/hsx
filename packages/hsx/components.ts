@@ -84,9 +84,11 @@ export type FormFields<F extends Definition> = BaseFields<F> & {
   /**
    * Collect the first issue per field. Use `parse` for the first issue overall.
    * Each rule in `check` receives one valid submitted value and returns an
-   * error message or `undefined`. On failure, only fields listed in `keep`
-   * retain their values. Missing, malformed and repeated values are omitted.
-   * For rows, `keep` has the name of the group, and `check` has its columns.
+   * error message or `undefined`. For a rule over two fields, its second
+   * argument has each value that passes the field rules. On failure, only fields
+   * listed in `keep` retain their values. Missing, malformed and repeated values
+   * are omitted. For rows, `keep` has the name of the group, `check` has its
+   * columns, and the second argument has the values of the row.
    * Only the first invalid control of the form gets the focus.
    */
   readonly review: <K extends keyof F>(
