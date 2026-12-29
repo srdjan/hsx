@@ -263,7 +263,7 @@ const STYLES = `
     color: var(--color-text-secondary);
   }
   [data-page-stock] {
-    font-size: var(--font-size-xl);
+    font-size: var(--font-size-h5);
   }
 `;
 
