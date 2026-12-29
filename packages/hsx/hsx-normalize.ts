@@ -458,10 +458,18 @@ export function normalizeButtonProps(
   };
 }
 
+/** The rules in the page name this attribute, see `prefetch-script.ts`. */
+const withPrefetch = (props: Props): Props => ({
+  ...props,
+  prefetch: undefined,
+  "data-hsx-prefetch": props.prefetch === "tap" ? "tap" : "hover",
+});
+
 export function normalizeAnchorProps(
-  props: Props,
+  given: Props,
   ctx: RenderContext,
 ): Props {
+  const props = given.prefetch ? withPrefetch(given) : given;
   const behavior = props.behavior;
   const href = props.href;
   const hasRouteHref = href !== undefined && typeof href !== "string";

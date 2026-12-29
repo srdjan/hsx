@@ -1,8 +1,15 @@
 // @light-fp adapter -- browser tests
-/** Opens pages with boosted links and forms while older answers still wait. */
+/** Opens pages while older answers still wait, or after the browser loaded them. */
 import { assertEquals } from "@std/assert";
 import { expect } from "playwright/test";
-import { hsxPage, id, type Renderable, route } from "@srdjan/hsx";
+import {
+  hsxComponent,
+  hsxPage,
+  id,
+  type Renderable,
+  route,
+  serveComponents,
+} from "@srdjan/hsx";
 import { withPage } from "./test_support.ts";
 
 const partRoute = route("/part/:name");
@@ -95,3 +102,57 @@ Deno.test("a change drops a page that still loads, and a new page drops no chang
     await expect(heading).toHaveText("Page /save");
   });
 });
+
+for (
+  const [kind, attributes] of [
+    ["an HTMX form that leaves the page", { post: "/take" }],
+    ["a browser form without HTMX", { method: "post", action: "/take" }],
+  ] as const
+) {
+  Deno.test(`after ${kind}, a page that prefetch loaded before shows the change`, async () => {
+    let stock = 10;
+    const loads: (string | null)[] = [];
+    const List = hsxPage(() => (
+      <html lang="en">
+        <head>
+          <title>List</title>
+        </head>
+        <body>
+          <h1>{stock} left</h1>
+        </body>
+      </html>
+    ));
+    const Part = hsxPage(() => (
+      <html lang="en">
+        <head>
+          <title>Part</title>
+        </head>
+        <body>
+          <h1>Part</h1>
+          <a href="/list" prefetch>All parts</a>
+          <form {...attributes}>
+            <button type="submit">Take one</button>
+          </form>
+        </body>
+      </html>
+    ));
+    const Take = hsxComponent("/take", {
+      methods: ["POST"],
+      handler: () => ({ stock: --stock }),
+      render: () => <p>Taken</p>,
+      leave: () => route("/list").bind(),
+    });
+    await withPage((request) => {
+      if (new URL(request.url).pathname !== "/list") {
+        return serveComponents([Take], request) ?? Part.render();
+      }
+      loads.push(request.headers.get("sec-purpose"));
+      return List.render();
+    }, async (tab) => {
+      await tab.getByRole("link", { name: "All parts" }).hover();
+      await expect.poll(() => loads).toEqual(["prefetch"]);
+      await tab.getByRole("button", { name: "Take one" }).click();
+      await expect(tab.getByRole("heading")).toHaveText("9 left");
+    });
+  });
+}

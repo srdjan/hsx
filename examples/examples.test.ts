@@ -7,6 +7,7 @@ import { assert, assertEquals } from "@std/assert";
 import type { FrameLocator, Locator, Page } from "playwright";
 import { expect } from "playwright/test";
 import { withChrome, withServer } from "./test_support.ts";
+import { handler as partsCatalog } from "./parts-catalog/server.tsx";
 
 // =============================================================================
 // Helper
@@ -1178,6 +1179,56 @@ Deno.test("parts-catalog: the list, the filter, and the pages work without JavaS
       undefined,
       false,
     )));
+
+Deno.test("parts-catalog: Take one evicts a prefetched page, and a hover without a change sends no second request", async () => {
+  const listRequests: (string | null)[] = [];
+  const server = Deno.serve(
+    { hostname: "127.0.0.1", port: 0, onListen: () => {} },
+    (req) => {
+      if (new URL(req.url).pathname === "/") {
+        listRequests.push(req.headers.get("sec-purpose"));
+      }
+      return partsCatalog(req);
+    },
+  );
+  try {
+    const url = `http://127.0.0.1:${server.addr.port}`;
+    await withChrome(async (page) => {
+      await page.goto(`${url}/parts/1`);
+      await expect(page.getByText("12 in stock")).toBeVisible();
+
+      await page.getByRole("link", { name: "All parts" }).hover();
+      await expect.poll(() => listRequests).toEqual(["prefetch"]);
+
+      await page.getByRole("button", { name: "Take one" }).click();
+      await expect(page.getByText("11 in stock")).toBeVisible();
+
+      await page.getByRole("link", { name: "All parts" }).click();
+      await expect(page.getByRole("heading", { name: "Parts" })).toBeVisible();
+      await expect(page.getByRole("listitem").first()).toContainText(
+        "11 in stock",
+      );
+      assertEquals(listRequests.length, 2);
+
+      await page.getByRole("link", { name: /^P-001 / }).click();
+      await expect(page.getByText("11 in stock")).toBeVisible();
+      listRequests.length = 0;
+
+      await page.getByRole("link", { name: "All parts" }).hover();
+      await expect.poll(() => listRequests).toEqual(["prefetch"]);
+
+      await page.getByRole("link", { name: "All parts" }).click();
+      await expect(page.getByRole("heading", { name: "Parts" })).toBeVisible();
+      await expect(page.getByRole("listitem").first()).toContainText(
+        "11 in stock",
+      );
+      await expect(page.getByRole("status")).toHaveText(ONE_STREAM);
+      assertEquals(listRequests, ["prefetch"]);
+    });
+  } finally {
+    await server.shutdown();
+  }
+});
 
 // =============================================================================
 // Pages, forms, streams, and tools

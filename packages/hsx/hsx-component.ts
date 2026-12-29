@@ -450,6 +450,16 @@ const nativeResponse = (result: Response | BoundRoute): Response | null => {
     : new Response(null, { status: 303, headers: { Location: path } });
 };
 
+/**
+ * After this change, the browser opens a page that `prefetch` can have loaded
+ * before. The browser sends Sec-Fetch-Mode only where it accepts the header.
+ */
+const opensPage = ({ method, headers }: Request, answer: Response): boolean => {
+  const mode = headers.get("sec-fetch-mode");
+  return mode !== null && !READ_METHODS.has(method as HttpMethod) &&
+    (mode === "navigate" || answer.headers.has("hx-redirect"));
+};
+
 /** The page that sent this form, when it is on this host. */
 const formPage = (req: Request): string | undefined => {
   const page = req.headers.get("referer") ?? "";
@@ -842,10 +852,17 @@ export function hsxComponent<
   };
 
   // Handle function - the core of the component. HEAD is GET without the body.
-  const handle = async (req: Request): Promise<Response> =>
-    req.method === "HEAD" && methods.includes("GET")
-      ? new Response(null, await respond(new Request(req, { method: "GET" })))
-      : respond(req);
+  const handle = async (req: Request): Promise<Response> => {
+    if (req.method === "HEAD" && methods.includes("GET")) {
+      const get = new Request(req, { method: "GET" });
+      return new Response(null, await respond(get));
+    }
+    const response = await respond(req);
+    if (opensPage(req, response)) {
+      response.headers.append("clear-site-data", '"prefetchCache"');
+    }
+    return response;
+  };
 
   let agent: AgentDescriptor | undefined;
 

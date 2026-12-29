@@ -427,6 +427,44 @@ therefore also disables the matching `statusSwap` key, so under the default
 config the `4xx` and `5xx` keys never fire. Key on the exact code (`422`) or the
 tens class (`42x`), or shorten `noSwap`.
 
+### Prefetch a link
+
+`prefetch` on a link loads the page before the click. With `true` or `"hover"`,
+it loads after the pointer rests on the link for 200 ms. With `"tap"`, it loads
+when a press starts. The browser then shows the page from memory.
+
+```tsx
+import { hsxPage, PREFETCH_SCRIPT_HASH, route } from "@srdjan/hsx";
+
+const part = route("/parts/:number");
+const Page = hsxPage(() => (
+  <html lang="en">
+    <head>
+      <title>Parts</title>
+    </head>
+    <body>
+      <a href={part.bind({ number: 1 })} prefetch="tap">Part 1</a>
+      <a href="/" prefetch>All parts</a>
+    </body>
+  </html>
+));
+Page.render({
+  headers: {
+    "content-security-policy": `script-src 'self' '${PREFETCH_SCRIPT_HASH}'`,
+  },
+});
+```
+
+HSX adds one short script with fixed rules. A Content Security Policy must
+permit its hash, `PREFETCH_SCRIPT_HASH`. Firefox and Safari ignore it, and the
+link works as before.
+
+The browser keeps the page for at most 5 minutes. After a change that this
+person sends, it loads the page again. A change of another person can stay
+invisible until then, so do not use `prefetch` where each second counts. A GET
+must not change data, so never use it on a link that signs out. A boosted link
+does not use the loaded page: give it `behavior="link"`.
+
 ## Routes and IDs
 
 ### Routes

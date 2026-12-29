@@ -26,6 +26,7 @@ import {
 } from "./hsx-normalize.ts";
 import { isObject } from "./is-object.ts";
 import { plainAddress } from "./plain-address.ts";
+import { PREFETCH_SCRIPT } from "./prefetch-script.ts";
 import { BUS_HREF, HTMX_HREF } from "./script-hrefs.ts";
 
 const VOID_ELEMENTS = new Set([
@@ -372,13 +373,19 @@ function renderRawText(node: unknown): string {
  * The script tags that the HTML needs. Their order is irrelevant: the scripts
  * have no load-time coupling.
  */
-export function scriptTags(ctx: RenderContext): readonly string[] {
+export function scriptTags(
+  ctx: RenderContext,
+  html: string,
+): readonly string[] {
   return [
     (ctx.injectHtmxOverride ?? ctx.usesHtmx)
       ? `<script src="${HTMX_HREF}"></script>`
       : "",
     (ctx.injectBusOverride ?? ctx.usesBus)
       ? `<script src="${BUS_HREF}"></script>`
+      : "",
+    html.includes(' data-hsx-prefetch="')
+      ? `<script type="speculationrules">${PREFETCH_SCRIPT}</script>`
       : "",
   ];
 }
@@ -460,7 +467,7 @@ function renderElement(
   ctx.depth--;
 
   if (tag === "body") {
-    return `<body${attrs}>${inner}${scriptTags(ctx).join("")}</body>`;
+    return `<body${attrs}>${inner}${scriptTags(ctx, inner).join("")}</body>`;
   }
 
   const html = `${parts.open}${attrs}>${inner}${parts.close}`;

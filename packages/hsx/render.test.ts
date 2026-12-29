@@ -11,6 +11,7 @@ import {
   Fragment,
   hsxPage,
   isUnsafeHtml,
+  PREFETCH_SCRIPT_HASH,
   render,
   renderHtml,
   route,
@@ -1433,4 +1434,46 @@ Deno.test("doctype option prepends <!DOCTYPE html> once on renderHtml and render
   const pageHtml = renderHtml(jsx(page.Component, {}), { doctype: true });
   assertEquals(pageHtml.startsWith("<!DOCTYPE html><html>"), true);
   assertEquals(pageHtml.includes("<!DOCTYPE html><!DOCTYPE html>"), false);
+});
+
+Deno.test("a page has the prefetch rules one time, and only when a link needs them", () => {
+  const page = (...links: readonly Record<string, unknown>[]) =>
+    renderHtml(jsx("html", {
+      children: jsx("body", {
+        children: links.map((props) =>
+          jsx("a", { href: "/", ...props, children: "Link" })
+        ),
+      }),
+    }));
+  const link = '<a href="/">Link</a>';
+  assertEquals(
+    page({}, { prefetch: false }),
+    `<html><body>${link}${link}</body></html>`,
+  );
+  const rules = page({ prefetch: true }, { prefetch: "tap" })
+    .match(/<script[^>]*>/g);
+  assertEquals(rules, ['<script type="speculationrules">']);
+});
+
+Deno.test("PREFETCH_SCRIPT_HASH matches the text of the speculationrules script", async () => {
+  const html = renderHtml(
+    jsx("html", {
+      children: jsx("body", {
+        children: jsx("a", { href: "/all", prefetch: true, children: "All" }),
+      }),
+    }),
+  );
+  const open = '<script type="speculationrules">';
+  const close = "</script></body></html>";
+  const start = html.indexOf(open);
+  assertEquals(start > 0 && html.endsWith(close), true);
+  const text = html.slice(start + open.length, -close.length);
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(text),
+  );
+  const expected = `sha256-${
+    btoa(String.fromCharCode(...new Uint8Array(digest)))
+  }`;
+  assertEquals(PREFETCH_SCRIPT_HASH, expected);
 });

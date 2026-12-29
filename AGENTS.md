@@ -156,6 +156,11 @@ names such as `lines.k3.quantity`.
 form one time. The client bus sends only a form with this key again after a lost
 answer (`data-hsx-save`, events `saveLost` and `saveBack`).
 
+**Load before the click:** `<a href={...} prefetch>` loads a page when the
+pointer rests on the link, and `prefetch="tap"` when the press starts. The rules
+are a constant inline script (`PREFETCH_SCRIPT_HASH`). After a change, the page
+drops the loaded pages.
+
 **Uploads:** `sizeLimit` on a file input makes the browser refuse larger files
 before a request. A request with a file reports `uploadProgress` when an element
 listens for it, and `uploadStop` stops it. The bus then uses `XMLHttpRequest`.

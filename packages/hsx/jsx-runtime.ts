@@ -698,10 +698,28 @@ export namespace JSX {
     button: ButtonAttrs;
     a:
       & AnchorAttrs
-      & {
-        /** `boost` loads the page through HTMX. `link` turns an inherited boost off. Maps to hx-boost. */
-        behavior?: "boost" | "link";
-      };
+      & (
+        | {
+          /** `boost` loads the page through HTMX. `link` turns an inherited boost off. Maps to hx-boost. */
+          behavior?: "boost" | "link";
+          readonly prefetch?: false;
+        }
+        | {
+          /**
+           * Load this native link in Chromium before the click. `true` or `"hover"`
+           * loads on hover (`moderate`); `"tap"` loads when a press starts (`conservative`).
+           */
+          readonly prefetch?: boolean | "hover" | "tap";
+          readonly behavior?: "link";
+          readonly download?: never;
+          readonly get?: never;
+          readonly post?: never;
+          readonly put?: never;
+          readonly patch?: never;
+          readonly delete?: never;
+          readonly query?: never;
+        }
+      );
 
     // Generic containers
     div: GlobalAttrs;

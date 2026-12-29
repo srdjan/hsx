@@ -2,9 +2,9 @@
 // @ts-nocheck: This authored browser runtime is validated through browser tests.
 /**
  * What a native page gives and an HTMX swap does not: the newest click wins, a
- * screen reader hears the title of a new page, and a button that a request
- * disabled gets the focus back. `assets.ts` appends this file to HTMX, so it
- * starts one time.
+ * screen reader hears the title of a new page, a button that a request disabled
+ * gets the focus back, and a change makes a prefetched page old. `assets.ts`
+ * appends this file to HTMX, so it starts one time.
  */
 (() => {
   // This element is outside <body>, so a new page does not remove it. In a
@@ -34,6 +34,21 @@
       page.request.abort?.();
     }
     page = ctx.request.method === "GET" ? ctx : undefined;
+  });
+
+  // After a change, a page that `prefetch` loaded before is old. Chromium drops
+  // it with its rules, but not when the same rules come back at once.
+  on("after:request", ({ request }) => {
+    if (request.method === "GET") return;
+    for (
+      const old of document.querySelectorAll("script[type=speculationrules]")
+    ) {
+      const rules = document.createElement("script");
+      rules.type = old.type;
+      rules.textContent = old.textContent;
+      old.remove();
+      queueMicrotask(() => document.body.append(rules));
+    }
   });
 
   // HTMX sets `document.title` after this event. A screen reader reads an

@@ -31,6 +31,7 @@
 
 // Attribute names, for tools that read props through onElement
 export { HSX_ATTRIBUTES } from "./hsx-normalize.ts";
+export { PREFETCH_SCRIPT_HASH } from "./prefetch-script.ts";
 
 // Core rendering
 export {

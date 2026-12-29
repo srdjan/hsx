@@ -29,6 +29,28 @@ function assertJsxRouteTypes(): void {
 
 void assertJsxRouteTypes;
 
+function assertPrefetchAnchorTypes(): void {
+  const detail = route("/parts/:number");
+  void <a href="/parts" prefetch>All parts</a>;
+  void <a href="/parts" prefetch="hover">All parts</a>;
+  void <a href={detail.bind({ number: 1 })} prefetch="tap">Part 1</a>;
+  void <a href="/parts" prefetch={false}>All parts</a>;
+  void <a href="/parts" behavior="link" prefetch>All parts</a>;
+
+  // @ts-expect-error prefetch is only for native links without an HTMX get verb
+  void <a href="/parts" get="/parts" prefetch>All parts</a>;
+  // @ts-expect-error prefetch is only for native links without an HTMX post verb
+  void <a href="/logout" post="/logout" prefetch="tap">Sign out</a>;
+  // @ts-expect-error prefetch is only for native links without download
+  void <a href="/parts.csv" download prefetch>Export</a>;
+  // @ts-expect-error prefetch is only for native links without behavior="boost"
+  void <a href="/parts" behavior="boost" prefetch>All parts</a>;
+  // @ts-expect-error prefetch is only valid on <a>
+  void <button type="button" prefetch>All parts</button>;
+}
+
+void assertPrefetchAnchorTypes;
+
 function assertClosedAttributeTypes(): void {
   const list = id("list");
 

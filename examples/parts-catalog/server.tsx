@@ -153,7 +153,11 @@ const list = (filter: string, limit: number): Region<List, never> => ({
       <ul role="list" data-page-rows>
         {rows.map(({ number, name, bin, stock }) => (
           <li id={`row-${number}`}>
-            <a id={`part-${number}`} href={partRoute.bind({ number }).path}>
+            <a
+              id={`part-${number}`}
+              href={partRoute.bind({ number }).path}
+              prefetch="tap"
+            >
               {name}
             </a>
             <span>Bin {bin}</span>
@@ -317,10 +321,11 @@ const PartBody = ({ part }: { readonly part: Part }) => (
     <p>Bin {part.bin}</p>
     {place(partStock(part), <p>Loading...</p>, "morph")}
     <nav class="cluster" aria-label="Parts">
-      <a href="/">All parts</a>
+      <a href="/" prefetch>All parts</a>
       <a
         id="next"
         href={partRoute.bind({ number: part.number % PART_COUNT + 1 }).path}
+        prefetch
       >
         Next part
       </a>
