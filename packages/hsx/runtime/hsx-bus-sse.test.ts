@@ -2025,3 +2025,31 @@ Deno.test("a text for another target does not contain that target", async () => 
   doc.getElementById("source").dispatchEvent(new CustomEvent("back"));
   assertEquals(doc.getElementById("link").textContent, "Live again");
 });
+
+Deno.test("a region that joins after an outage is not lost while the others are live", async () => {
+  const page = await bootLive([
+    htmlAnswer(503, "busy"),
+    htmlAnswer(200, `<div id="stock">9</div>`),
+    htmlAnswer(200, `<div id="stock">10</div><div id="tea">Low</div>`),
+  ]);
+  try {
+    const doc = page.region.ownerDocument;
+    opened[0].close();
+    opened[0].emit("error");
+    await page.settle();
+    globalThis.dispatchEvent(new Event("online"));
+    await page.settle();
+    opened[1].emit("open");
+    // The stream stops again. No answer has come yet, so nothing is lost.
+    opened[1].close();
+    opened[1].emit("error");
+    const side = doc.body.appendChild(doc.createElement("section"));
+    side.innerHTML = stockPanel("tea");
+    doc.dispatchEvent(new CustomEvent("htmx:after:settle"));
+    assertEquals(doc.getElementById("tea").getAttribute("data-hsx-live"), "");
+    assertEquals(page.events, ["hsx:live-lost stock", "hsx:live-back stock"]);
+    await page.settle();
+  } finally {
+    page.restore();
+  }
+});

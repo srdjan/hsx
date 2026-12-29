@@ -4,5 +4,5 @@
  * in `hsx-page.test.ts` compares the versions and prints the correct ones.
  */
 export const HTMX_HREF = "/static/htmx.js?v=56c2b192a8adcedd";
-export const BUS_HREF = "/static/hsx-bus.js?v=024eab3b92960092";
+export const BUS_HREF = "/static/hsx-bus.js?v=92fb9e660502c673";
 export const DRAG_HREF = "/static/hsx-drag.js?v=bb2aa63b4e7e7363";

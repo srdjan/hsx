@@ -32,41 +32,50 @@
   if (document[RUNNING]) return;
   document[RUNNING] = true;
 
-  // HTMX can issue trigger="load" requests before the bus starts. Give
-  // the request and the later connection the same feed identity.
+  // ---- The feed of a panel ----------------------------------------------
+  // A panel is an element with sseConnect. The live regions of one address
+  // share a feed, and each other panel has its own. A binding holds what the
+  // bus knows about a panel at one feed: a new address gets a new binding.
+
   const CONNECT = "data-hsx-sse-connect";
   const LIVE = "data-hsx-live";
   const bindings = new WeakMap();
-  const refreshes = new WeakMap();
-  const keyFor = (el, url) => el.hasAttribute(LIVE) ? url : el;
-  const matches = (el, { key, url }) =>
-    el.getAttribute(CONNECT) === url && keyFor(el, url) === key;
-  const bindingFor = (el, url) => {
+  const requests = new WeakMap();
+  const keyOf = (el) => el.hasAttribute(LIVE) ? el.getAttribute(CONNECT) : el;
+  const isBound = (el, { url, key }) =>
+    el.getAttribute(CONNECT) === url && keyOf(el) === key;
+  const bindingOf = (el) => {
     if (!bindings.has(el)) {
-      bindings.set(el, { el, url, key: keyFor(el, url) });
+      bindings.set(el, { el, url: el.getAttribute(CONNECT), key: keyOf(el) });
     }
     return bindings.get(el);
   };
-  document.addEventListener("htmx:before:request", ({ detail }) => {
-    const el = detail?.ctx?.target;
-    const url = el?.getAttribute?.(CONNECT);
-    if (url) refreshes.set(detail.ctx, bindingFor(el, url));
+  // HTMX can issue trigger="load" requests before the bus starts. Give
+  // the request and the later connection the same binding.
+  document.addEventListener("htmx:before:request", ({ detail: { ctx } }) => {
+    if (ctx.target?.hasAttribute(CONNECT)) {
+      requests.set(ctx, bindingOf(ctx.target));
+    }
   });
 
   const run = () => {
-    const meta = document.querySelector('meta[name="hsx-bus-config"]');
-    const cfg = { root: "body", debug: false };
-    try {
-      const p = JSON.parse(meta?.getAttribute("content") || "{}");
-      if (typeof p.root === "string") cfg.root = p.root;
-      if (typeof p.debug === "boolean") cfg.debug = p.debug;
-    } catch { /* keep defaults */ }
+    /** The object in a JSON text, or an empty one. */
+    const readObject = (text) => {
+      try {
+        return Object(JSON.parse(text));
+      } catch {
+        return {};
+      }
+    };
+    const words = (text) => (text ?? "").trim().split(/\s+/);
 
-    const root = document.querySelector(cfg.root) || document.body;
-    // Event names with a registered listener.
-    const seen = new Set();
-    const isField = (el) => /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName);
-    const log = (...a) => cfg.debug && console.debug("[hsx-bus]", ...a);
+    const config = readObject(
+      document.querySelector('meta[name="hsx-bus-config"]')
+        ?.getAttribute("content"),
+    );
+    const root = document.querySelector(config.root ?? "body") ??
+      document.body;
+    const log = (...a) => config.debug && console.debug("[hsx-bus]", ...a);
 
     const announce = (name, detail) => {
       log("emit", name, detail);
@@ -85,215 +94,154 @@
 
     // ---- Publish --------------------------------------------------------
 
-    const triggerFor = (el) =>
-      el.tagName === "FORM" ? "submit" : isField(el) ? "change" : "click";
-
-    const ownsRequest = (el) =>
-      ["hx-get", "hx-post", "hx-put", "hx-patch", "hx-delete", "action"]
-        .some((a) => el.hasAttribute(a));
-
-    const publish = (el, ev) => {
-      const name = el.getAttribute("data-hsx-emit");
-      if (!name) return;
-      let detail = {};
-      try {
-        const p = JSON.parse(el.getAttribute("data-hsx-detail") || "{}");
-        if (p && typeof p === "object") detail = p;
-      } catch { /* {} */ }
-      // Form controls publish their current value unless the payload set one.
-      if (detail.value === undefined && isField(el)) detail.value = el.value;
-      // An emit-only form would navigate; stop it. When HTMX owns the form,
-      // let HTMX run its request and just emit alongside.
-      if (el.tagName === "FORM" && !ownsRequest(el)) ev.preventDefault();
-      announce(name, detail);
-    };
+    const isField = (el) => el.matches("input, select, textarea");
+    const triggerOf = (el) =>
+      el.getAttribute("data-hsx-trigger") ||
+      (el.matches("form") ? "submit" : isField(el) ? "change" : "click");
+    // The browser would send such a form itself. HTMX sends each other form.
+    const EMIT_ONLY_FORM = "form:not([hx-get], [hx-post], [hx-put], " +
+      "[hx-patch], [hx-delete], [action])";
 
     const onTrigger = (ev) => {
-      const el = ev.target?.closest?.("[data-hsx-emit]");
-      const want = el &&
-        (el.getAttribute("data-hsx-trigger") || triggerFor(el));
-      if (want === ev.type) publish(el, ev);
-    };
-
-    const publishTypes = new Set(["click", "submit", "change"]);
-    publishTypes.forEach((t) => root.addEventListener(t, onTrigger));
-    const addCustomTriggers = () => {
-      for (const el of document.querySelectorAll("[data-hsx-trigger]")) {
-        const t = el.getAttribute("data-hsx-trigger");
-        if (t && !publishTypes.has(t)) {
-          publishTypes.add(t);
-          root.addEventListener(t, onTrigger);
-        }
-      }
+      const el = ev.target.closest("[data-hsx-emit]");
+      const name = el?.getAttribute("data-hsx-emit");
+      if (!name || ev.type !== triggerOf(el)) return;
+      const detail = readObject(el.getAttribute("data-hsx-detail"));
+      // A form control publishes its current value unless the payload has one.
+      if (detail.value === undefined && isField(el)) detail.value = el.value;
+      if (el.matches(EMIT_ONLY_FORM)) ev.preventDefault();
+      announce(name, detail);
     };
 
     // ---- Subscribe ------------------------------------------------------
 
-    const resolve = (tok, detail) => {
-      if (!tok.startsWith("$detail")) return tok;
-      if (tok === "$detail") return String(detail);
-      // "$detail." is 8 chars.
-      const v = detail?.[tok.slice(8)];
-      return v == null ? "" : String(v);
+    const textOf = (detail, key) => String(detail[key] ?? "");
+    const resolve = (text, detail) =>
+      text === "$detail"
+        ? String(detail)
+        : text.startsWith("$detail")
+        ? textOf(detail, text.slice("$detail.".length))
+        : text;
+
+    const changeClass = (method) => (el, [name]) =>
+      name && el.classList[method](name);
+    const setHidden = (isHidden) => (el) => {
+      el.classList.toggle("hsx-hidden", isHidden);
+      el.toggleAttribute("hidden", isHidden);
     };
 
-    const cloneTemplate = (tokens, detail) => {
-      const tpl = document.getElementById((tokens[1] || "").replace(/^#/, ""));
-      if (!tpl || !("content" in tpl)) return;
-      const sel = tokens[tokens.indexOf("into") + 1];
-      const prepend = tokens.includes("as") &&
-        tokens[tokens.indexOf("as") + 1] === "prepend";
-      for (const dest of document.querySelectorAll(sel)) {
-        const frag = tpl.content.cloneNode(true);
-        for (const slot of frag.querySelectorAll("[data-hsx-slot]")) {
-          const v = detail?.[slot.getAttribute("data-hsx-slot")];
-          slot.textContent = v == null ? "" : String(v);
+    const VERBS = {
+      "toggle-class": changeClass("toggle"),
+      "add-class": changeClass("add"),
+      "remove-class": changeClass("remove"),
+      "set-attr": (el, [pair = ""], detail) => {
+        const at = pair.indexOf("=");
+        if (at < 1) return;
+        el.setAttribute(pair.slice(0, at), resolve(pair.slice(at + 1), detail));
+      },
+      "remove-attr": (el, [name]) => el.removeAttribute(name),
+      "set-text": (el, args, detail) => {
+        el.textContent = resolve(args.join(" "), detail);
+      },
+      "show": setHidden(false),
+      "hide": setHidden(true),
+      "remove": (el) => el.remove(),
+      // clone-template #id into <selector> [as append|prepend]
+      "clone-template": (_self, args, detail) => {
+        const [id = ""] = args;
+        const after = (word) => args[args.indexOf(word) + 1];
+        const template = document.getElementById(id.replace("#", ""));
+        if (!template?.content) return;
+        for (const dest of document.querySelectorAll(after("into"))) {
+          const copy = template.content.cloneNode(true);
+          for (const slot of copy.querySelectorAll("[data-hsx-slot]")) {
+            slot.textContent = textOf(
+              detail,
+              slot.getAttribute("data-hsx-slot"),
+            );
+          }
+          const added = [...copy.children];
+          if (after("as") === "prepend") dest.prepend(copy);
+          else dest.append(copy);
+          for (const node of added) {
+            const ttl = parseInt(node.getAttribute("data-hsx-ttl"), 10);
+            if (ttl > 0) setTimeout(() => node.remove(), ttl);
+          }
         }
-        const inserted = [...frag.children];
-        prepend && dest.prepend ? dest.prepend(frag) : dest.appendChild(frag);
-        for (const node of inserted) {
-          const ttl = parseInt(node.getAttribute?.("data-hsx-ttl"), 10);
-          if (ttl > 0) setTimeout(() => node.remove(), ttl);
-        }
-      }
+      },
     };
 
     const runAct = (act, self, detail) => {
-      let tokens = act.trim().split(/\s+/);
-      const verb = tokens[0];
-      if (!verb) return;
-      if (verb === "clone-template") return cloneTemplate(tokens, detail);
-
-      // Optional trailing "on <selector>" targets other elements (default: self).
-      let sel = null;
-      if (tokens.length >= 2 && tokens[tokens.length - 2] === "on") {
-        sel = tokens[tokens.length - 1];
-        tokens = tokens.slice(0, -2);
-      }
-      const args = tokens.slice(1);
-      for (const el of sel ? document.querySelectorAll(sel) : [self]) {
-        if (!el) continue;
-        switch (verb) {
-          case "toggle-class":
-            args[0] && el.classList.toggle(args[0]);
-            break;
-          case "add-class":
-            args[0] && el.classList.add(args[0]);
-            break;
-          case "remove-class":
-            args[0] && el.classList.remove(args[0]);
-            break;
-          case "set-attr": {
-            const i = (args[0] || "").indexOf("=");
-            if (i > 0) {
-              el.setAttribute(
-                args[0].slice(0, i),
-                resolve(args[0].slice(i + 1), detail),
-              );
-            }
-            break;
-          }
-          case "remove-attr":
-            args[0] && el.removeAttribute(args[0]);
-            break;
-          case "set-text":
-            el.textContent = resolve(args.join(" "), detail);
-            break;
-          case "show":
-            el.classList.remove("hsx-hidden");
-            el.removeAttribute("hidden");
-            break;
-          case "hide":
-            el.classList.add("hsx-hidden");
-            el.setAttribute("hidden", "");
-            break;
-          case "remove":
-            el.remove();
-            break;
-          default:
-            log("unknown verb", verb);
-        }
-      }
+      const [verb, ...args] = words(act);
+      const effect = VERBS[verb];
+      if (!effect) return log("unknown verb", verb);
+      // A last "on <selector>" names other targets.
+      const targets = args.at(-2) === "on"
+        ? document.querySelectorAll(args.splice(-2)[1])
+        : [self];
+      for (const el of targets) effect(el, args, detail);
     };
 
-    const onBusEvent = (ev) => {
-      const name = globalThis.CSS?.escape
-        ? CSS.escape(ev.type)
-        : ev.type.replace(/["\\]/g, "\\$&");
-      const subs = document.querySelectorAll(`[data-hsx-on~="${name}"]`);
-      log("recv", ev.type, subs.length);
+    const onBusEvent = ({ type, detail }) => {
+      const name = type.replace(/["\\]/g, "\\$&");
+      const subs = document.querySelectorAll(
+        `[data-hsx-on~="${name}"][data-hsx-act]`,
+      );
+      log("recv", type, subs.length);
       for (const sub of subs) {
-        const act = sub.getAttribute("data-hsx-act");
-        if (act) {
-          act.split(";").forEach((a) =>
-            a.trim() && runAct(a, sub, ev.detail || {})
-          );
+        for (const act of sub.getAttribute("data-hsx-act").split(";")) {
+          runAct(act, sub, detail || {});
         }
       }
     };
 
+    for (const type of ["click", "submit", "change"]) {
+      root.addEventListener(type, onTrigger);
+    }
+    /** Listens for each event name in the page. The DOM ignores a repeat. */
     const register = () => {
+      for (const el of document.querySelectorAll("[data-hsx-trigger]")) {
+        root.addEventListener(el.getAttribute("data-hsx-trigger"), onTrigger);
+      }
       for (const el of document.querySelectorAll("[data-hsx-on]")) {
-        for (const name of el.getAttribute("data-hsx-on").split(/\s+/)) {
-          if (name && !seen.has(name)) {
-            seen.add(name);
-            root.addEventListener(name, onBusEvent);
-          }
+        for (const name of words(el.getAttribute("data-hsx-on"))) {
+          root.addEventListener(name, onBusEvent);
         }
       }
     };
 
-    // ---- SSE ------------------------------------------------------------
-    // HTMX 4 dropped SSE from core, so the bus owns the EventSource. A live
-    // region shares a feed by URL and reads "#id" or "message". Each other
-    // element has its own feed and reads data-hsx-sse-swap or "message".
-    //
-    // The server's final "hsx-sse-close" frame closes the connection. Without
-    // it EventSource reconnects on every server close and replays the stream.
-    //
+    // ---- Swap of a frame --------------------------------------------------
     // Frames hold HTML from the app's own origin and are inserted the way HTMX
     // inserts a swap response, so the trust model is identical: never point
     // sseConnect at an origin you do not control.
 
-    const SSE_CLOSE = "hsx-sse-close";
-    // Live URL or raw element -> feed.
-    const feeds = new Map();
-
-    const POSITIONS = {
-      innerHTML: "innerHTML",
-      innerMorph: "innerMorph",
-      outerHTML: "outerHTML",
-      outerMorph: "outerHTML",
-      outerSync: "outerHTML",
-      textContent: "textContent",
-      beforebegin: "beforebegin",
-      before: "beforebegin",
-      afterbegin: "afterbegin",
-      prepend: "afterbegin",
-      beforeend: "beforeend",
-      append: "beforeend",
-      afterend: "afterend",
-      after: "afterend",
-      delete: "delete",
-      none: "none",
+    // The DOM method for each swap style of HTMX. "true" is the value of
+    // swapOob. Without the morph of HTMX, innerMorph replaces the children.
+    const METHODS = {
+      innerHTML: "replaceChildren",
+      innerMorph: "replaceChildren",
+      textContent: "replaceChildren",
+      outerHTML: "replaceWith",
+      outerMorph: "replaceWith",
+      outerSync: "replaceWith",
+      true: "replaceWith",
+      beforebegin: "before",
+      before: "before",
+      afterbegin: "prepend",
+      prepend: "prepend",
+      beforeend: "append",
+      append: "append",
+      afterend: "after",
+      after: "after",
+      delete: "remove",
+      none: "",
     };
-
+    const isInner = (style) => style === "innerHTML" || style === "innerMorph";
     // hx-swap carries modifiers after a space ("beforeend swap:100ms").
-    const positionOf = (el) =>
-      POSITIONS[(el.getAttribute("hx-swap") || "").trim().split(/\s+/)[0]] ||
-      "beforeend";
-
-    // The DOM method that puts nodes at each position.
-    const PLACE = new Map([
-      ["innerHTML", "replaceChildren"],
-      // Without the morph of HTMX, a morph position replaces the children.
-      ["innerMorph", "replaceChildren"],
-      ["outerHTML", "replaceWith"],
-      ["beforebegin", "before"],
-      ["afterbegin", "prepend"],
-      ["beforeend", "append"],
-      ["afterend", "after"],
-    ]);
+    const styleOf = (el) => {
+      const [style] = words(el.getAttribute("hx-swap"));
+      return style in METHODS ? style : "beforeend";
+    };
 
     // setHTMLUnsafe also attaches declarative shadow roots, which innerHTML
     // drops. A frame is parsed once, and its nodes are then moved: a second
@@ -305,19 +253,10 @@
       return tpl.content;
     };
 
-    // The elements that an out-of-band element replaces or fills.
-    const oobTargets = (node, selector) => {
-      if (!selector) {
-        const match = node.id && document.getElementById(node.id);
-        return match ? [match] : [];
-      }
-      try {
-        return [...document.querySelectorAll(selector)];
-      } catch {
-        log("oob bad selector", selector);
-        return [];
-      }
-    };
+    const isEmpty = (frame) =>
+      [...frame.childNodes].every((node) =>
+        node.nodeType === 3 && !node.textContent.trim()
+      );
 
     // The frame is parsed as HTML. In an SVG host such nodes do not draw, so
     // they need a second parse with the host as the context.
@@ -334,69 +273,100 @@
 
     // HTMX gives its morph function only to an extension. A page without HTMX,
     // or with a list of permitted extensions that omits this one, has none.
-    let htmxMorph = null;
-    const morphOf = () => {
-      globalThis.htmx?.registerExtension?.("hsx-bus", {
-        init: (api) => htmxMorph = api.morph,
+    let htmxMorph;
+    const findMorph = () => {
+      globalThis.htmx?.registerExtension("hsx-bus", {
+        init: (api) => {
+          htmxMorph = api.morph;
+        },
         // An ancestor can change while a retained panel is already newer.
         htmx_before_morph_node: (el, { newNode }) =>
-          !el.hasAttribute(CONNECT) ||
           compare(el, "outerMorph", newNode) !== "stale",
       });
-      return typeof htmxMorph === "function" ? htmxMorph : null;
+      return htmxMorph;
     };
 
-    const place = (el, pos, nodes) => {
-      // outerHTML, beforebegin, and afterend put the new nodes in the parent,
-      // so processing el would miss them.
-      const inParent = pos === "outerHTML" || pos === "beforebegin" ||
-        pos === "afterend";
-      const host = (inParent ? el.parentNode : el) ?? el;
-      const fresh = inNamespaceOf(host, nodes);
-      const morph = pos === "innerMorph" && morphOf();
-      if (morph) {
-        // The morph changes the present nodes to match the frame. Thus the
-        // focus, the selection, and the text that a person typed stay.
-        const frame = document.createDocumentFragment();
-        frame.append(...fresh);
-        // HTMX compares only light DOM. Move each shadow host intact after
-        // the morph. A closed widget exposes its tag but not its shadowRoot.
-        const hosts = [];
-        for (const node of frame.querySelectorAll("*")) {
-          if (
-            !node.shadowRoot &&
-            (!node.localName.includes("-") ||
-              node.localName !== node.getAttribute("data-widget"))
-          ) continue;
-          if (!frame.contains(node)) continue;
-          // Let HTMX match or skip the host under its normal morph rules.
-          const placeholder = node.cloneNode(false);
-          // HTML parsing replaces NUL, so no parsed comment can match this one.
-          const marker = document.createComment("\0");
-          placeholder.append(marker);
-          node.replaceWith(placeholder);
-          hosts.push([marker, node]);
-        }
-        const active = document.activeElement;
-        const before = el.querySelector("[autofocus]");
-        morph(el, frame, true);
-        for (const [marker, node] of hosts) {
-          if (!el.contains(marker)) continue;
-          const old = marker.parentNode;
-          // Force HTMX to release listeners without initializing them again.
-          old.setAttribute("hx-ignore", "");
-          globalThis.htmx.process(old, true);
-          old.replaceWith(node);
-        }
-        if (document.activeElement === document.body) {
-          const next = el.querySelector("[autofocus]");
-          // Without moveBefore, a node that moves loses the focus.
-          if (el.contains(active)) active.focus();
-          // A browser ignores autofocus after the load of the page.
-          else if (next !== before) next?.focus();
-        }
-      } else el[PLACE.get(pos)](...fresh);
-      globalThis.htmx?.process?.(host);
+    /**
+     * Changes the present nodes to match the new ones. Thus the focus, the
+     * selection, and the text that a person typed stay.
+     */
+    const morphInto = (el, nodes, morph) => {
+      const frame = document.createDocumentFragment();
+      frame.append(...nodes);
+      // HTMX compares only light DOM. Move each shadow host intact after
+      // the morph. A closed widget exposes its tag but not its shadowRoot.
+      const hosts = [];
+      for (const node of frame.querySelectorAll("*")) {
+        const isHost = node.shadowRoot || (node.localName.includes("-") &&
+          node.localName === node.getAttribute("data-widget"));
+        if (!isHost) continue;
+        // Let HTMX match or skip the host under its normal morph rules.
+        const placeholder = node.cloneNode(false);
+        // HTML parsing replaces NUL, so no parsed comment can match this one.
+        const marker = document.createComment("\0");
+        placeholder.append(marker);
+        node.replaceWith(placeholder);
+        hosts.push([marker, node]);
+      }
+      const active = document.activeElement;
+      const before = el.querySelector("[autofocus]");
+      morph(el, frame, true);
+      for (const [marker, node] of hosts) {
+        // The present host, or the placeholder of a host that HTMX skipped.
+        const old = marker.parentNode;
+        // Force HTMX to release listeners without initializing them again.
+        old.setAttribute("hx-ignore", "");
+        globalThis.htmx.process(old, true);
+        old.replaceWith(node);
+      }
+      if (document.activeElement !== document.body) return;
+      const next = el.querySelector("[autofocus]");
+      // Without moveBefore, a node that moves loses the focus.
+      if (el.contains(active)) active.focus();
+      // A browser ignores autofocus after the load of the page.
+      else if (next !== before) next?.focus();
+    };
+
+    /** Puts the content of the source at the swap position of the element. */
+    const swap = (el, style, source) => {
+      const method = METHODS[style];
+      if (!method) return;
+      if (style === "textContent") {
+        el.textContent = source.textContent;
+        return;
+      }
+      // These methods change the parent, so processing el would miss the nodes.
+      const isBeside = /^(replaceWith|before|after|remove)$/.test(method);
+      const host = (isBeside && el.parentNode) || el;
+      const nodes = inNamespaceOf(host, [...source.childNodes]);
+      const morph = style === "innerMorph" && findMorph();
+      if (morph) morphInto(el, nodes, morph);
+      else el[method](...nodes);
+      globalThis.htmx?.process(host);
+    };
+
+    /** The last element takes the source itself, which keeps its shadow roots. */
+    const swapEach = (targets, source, style) =>
+      targets.forEach((el, i) =>
+        swap(
+          el,
+          style ?? styleOf(el),
+          i < targets.length - 1 ? source.cloneNode(true) : source,
+        )
+      );
+
+    // The elements that an out-of-band element replaces or fills.
+    const oobTargets = (node, selector) => {
+      if (!selector) {
+        const match = node.id && document.getElementById(node.id);
+        return match ? [match] : [];
+      }
+      try {
+        return [...document.querySelectorAll(selector)];
+      } catch {
+        log("oob bad selector", selector);
+        return [];
+      }
     };
 
     // Out-of-band elements in a frame target the wider page, not the panel.
@@ -409,27 +379,19 @@
         // "true" means replace the element with the matching id; any other
         // value is "<style>" or "<style>:<selector>", as HTMX defines it.
         const spec = node.getAttribute("hx-swap-oob") || "true";
-        node.removeAttribute("hx-swap-oob");
-        node.remove();
         const [style, selector] = spec.split(/:(.*)/);
-        const position = style === "true"
-          ? "outerHTML"
-          : POSITIONS[style] || style;
-        const targets = oobTargets(node, selector);
-        targets.forEach((dest, i) => {
-          // The last target takes the node itself, which keeps its shadow roots.
-          const copy = i === targets.length - 1 ? node : node.cloneNode(true);
-          if (position === "textContent") dest.textContent = copy.textContent;
-          else if (position === "delete") dest.remove();
-          else if (position === "outerHTML") place(dest, position, [copy]);
-          else if (PLACE.has(position)) {
-            // HTMX strips the response wrapper for every non-outer OOB swap.
-            const from = copy.tagName === "TEMPLATE" ? copy.content : copy;
-            place(dest, position, [...from.childNodes]);
-          }
-        });
+        node.removeAttribute("hx-swap-oob");
+        const wrapper = document.createDocumentFragment();
+        wrapper.append(node);
+        // HTMX strips the response wrapper for every non-outer OOB swap.
+        const source = METHODS[style] === "replaceWith"
+          ? wrapper
+          : node.content ?? node;
+        swapEach(oobTargets(node, selector), source, style);
       }
     };
+
+    // ---- Revisions of a panel ---------------------------------------------
 
     const revision = (parent) => {
       const marker = parent.firstChild;
@@ -439,106 +401,113 @@
       if (Number.isSafeInteger(value)) return value;
     };
 
-    // An early refresh can remove the slot for the page's first snapshot.
-    // Route that snapshot only to the same mounted panel.
-    const pending = new Map();
-    document.addEventListener("hsx:displaced", ({ detail: part }) => {
-      if (!(part instanceof HTMLTemplateElement)) return;
-      const name = part.getAttribute("for");
-      const el = pending.get(name);
-      if (!el) return;
-      pending.delete(name);
-      const pos = positionOf(el);
-      if (el.isConnected && compare(el, pos, part.content) === "current") {
-        place(el, pos, [...part.content.childNodes]);
-      }
-    });
-    globalThis.addEventListener("DOMContentLoaded", () => pending.clear(), {
-      once: true,
-    });
-
-    // Remember only a revision that reached the DOM. A failed view can
-    // replace its marker, and another listener can cancel an HTTP swap.
-    const revisions = new WeakMap();
-    const compare = (el, pos, frame) => {
-      if (pos === "outerMorph") {
-        const url = frame?.getAttribute(CONNECT);
-        if (!url || !el.id || frame.id !== el.id) return;
-        if (url !== el.getAttribute(CONNECT)) {
-          return revision(frame) === undefined ? undefined : "current";
-        }
-      } else if (pos !== "innerHTML" && pos !== "innerMorph") return;
-      const shown = revision(el);
-      if (shown !== undefined) revisions.set(el, shown);
+    /** Compares new content with the newest revision that the panel showed. */
+    const compare = (el, style, frame) => {
+      if (!frame || !el.hasAttribute(CONNECT)) return;
       const next = revision(frame);
+      if (style === "outerMorph") {
+        const url = frame.getAttribute(CONNECT);
+        if (!url || !el.id || frame.id !== el.id) return;
+        // Another address starts its own revisions.
+        if (url !== el.getAttribute(CONNECT)) {
+          return next === undefined ? undefined : "current";
+        }
+      } else if (!isInner(style)) return;
+      const binding = bindingOf(el);
+      // Remember only a revision that reached the DOM. A failed view can
+      // replace its marker, and another listener can cancel an HTTP swap.
+      binding.shown = revision(el) ?? binding.shown;
       if (next === undefined) return;
-      if (document.readyState === "loading" && shown === undefined) {
-        const n = el.firstChild;
-        const text = n?.nodeType === 7
-          ? "?" + n.target + " " + n.data
-          : n?.nodeType === 8 && n.data;
-        const slot = /^\?start name="(h\d+)"$/.exec(text);
-        if (slot) pending.set(slot[1], el);
-      }
-      return next < (revisions.get(el) ?? 0) ? "stale" : "current";
+      // An early refresh can remove the slot for the page's first snapshot.
+      const slot = /^(?:\?start )?name="(h\d+)"$/.exec(el.firstChild?.data);
+      if (slot) binding.slot = slot[1];
+      return next < (binding.shown ?? 0) ? "stale" : "current";
     };
 
-    document.addEventListener("htmx:before:swap", (event) => {
-      // Install the node hook even if the first frame did not use a morph.
-      if (!htmxMorph) morphOf();
-      const tasks = event.detail?.tasks;
-      const task = tasks?.find((t) => t.type === "main");
-      if (!task?.target) return;
-      const prior = refreshes.get(event.detail.ctx);
-      if (
-        prior?.el === task.target && prior !== bindings.get(task.target) &&
-        (task.swapSpec.style === "innerHTML" ||
-          task.swapSpec.style === "innerMorph")
-      ) {
-        tasks.splice(tasks.indexOf(task), 1);
-        return;
+    // Route that snapshot only to the same mounted panel.
+    document.addEventListener("hsx:displaced", ({ detail: part }) => {
+      const name = part.getAttribute("for");
+      const el = [...document.querySelectorAll(`[${CONNECT}]`)]
+        .find((panel) => bindings.get(panel)?.slot === name);
+      if (!el) return;
+      const style = styleOf(el);
+      if (compare(el, style, part.content) === "current") {
+        swap(el, style, part.content);
       }
-      if (!task.target.hasAttribute?.(CONNECT)) return;
-      const { style } = task.swapSpec;
-      const frame = style === "outerMorph"
-        ? task.fragment.firstElementChild
-        : task.fragment;
-      const order = compare(task.target, style, frame);
+    });
+
+    document.addEventListener("htmx:before:swap", ({ detail }) => {
+      // Install the node hook even if the first frame did not use a morph.
+      findMorph();
+      const { ctx, tasks } = detail;
+      const task = tasks.find(({ type }) => type === "main");
+      if (!task?.target) return;
+      const { target, fragment, swapSpec } = task;
+      const { style } = swapSpec;
+      const asked = requests.get(ctx);
+      const isOld = isInner(style) && asked?.el === target &&
+        asked !== bindings.get(target);
+      const order = isOld ? "stale" : compare(
+        target,
+        style,
+        style === "outerMorph" ? fragment.firstElementChild : fragment,
+      );
       if (order === "stale") tasks.splice(tasks.indexOf(task), 1);
       // A delayed insertion could overwrite a newer frame after this check.
       if (order === "current") {
-        task.swapSpec = { ...task.swapSpec, swap: 0, transition: false };
+        task.swapSpec = { ...swapSpec, swap: 0, transition: false };
       }
     });
 
-    const isBlank = (node) => node.nodeType === 3 && !node.textContent.trim();
-
-    const insert = (el, pos, frame) => {
-      if (compare(el, pos, frame) === "stale") return;
+    const insert = (el, frame) => {
+      const style = styleOf(el);
+      if (compare(el, style, frame) === "stale") return;
       takeOob(frame);
-      const nodes = [...frame.childNodes];
-      if (pos === "none" || nodes.every(isBlank)) return;
-      if (pos === "delete") return el.remove();
-      if (pos === "textContent") {
-        el.textContent = frame.textContent;
-        return;
-      }
-      place(el, pos, nodes);
+      if (!isEmpty(frame)) swap(el, style, frame);
     };
 
-    // ---- Recovery of a live region ---------------------------------------
-    // place() marks a live region with data-hsx-live. Its route also answers
-    // HTML, so a plain request tells why the stream stopped. A stream without
-    // the mark can repeat an effect, and never gets a second request.
+    // ---- A lost answer ----------------------------------------------------
 
     const MAX_WAIT_S = 30;
-    const waitMs = (tries, retryAfter) =>
-      Math.min(retryAfter > 0 ? retryAfter : 2 ** tries, MAX_WAIT_S) * 1000 *
-      (1 + Math.random() / 4);
+    /**
+     * A Retry-After in seconds replaces the doubling wait. The random part
+     * spreads the clients.
+     */
+    const waitMs = (tries, answer) => {
+      const retryAfter = Number(answer?.headers.get("retry-after"));
+      return Math.min(retryAfter > 0 ? retryAfter : 2 ** tries, MAX_WAIT_S) *
+        1000 * (1 + Math.random() / 4);
+    };
+    /** Ends after the time, with the network, or with the event. */
+    const pause = async (ms, target, type) => {
+      const done = new AbortController();
+      const { signal } = done;
+      await new Promise((resolve) => {
+        setTimeout(resolve, ms);
+        globalThis.addEventListener("online", resolve, { signal });
+        target.addEventListener(type, resolve, { signal });
+      });
+      done.abort();
+    };
+
+    // ---- Feeds ------------------------------------------------------------
+    // HTMX 4 dropped SSE from core, so the bus owns the EventSource. A live
+    // region shares a feed by URL and reads "#id" or "message". Each other
+    // element has its own feed and reads data-hsx-sse-swap or "message".
+    //
+    // The server's final "hsx-sse-close" frame closes the connection. Without
+    // it EventSource reconnects on every server close and replays the stream.
+    //
+    // A feed in the map has a stream in `src`, or it recovers. Since the last
+    // open stream, `tries` counts its losses, and `answered` tells if a request
+    // got the state.
+
+    const SSE_CLOSE = "hsx-sse-close";
+    const SSE_ERROR = "data-hsx-sse-error";
     const STREAM_ALERT =
       '<p role="alert">Stream unavailable. Refresh to recover.</p>';
-    // Feeds between a failed stream and the next one.
-    const waiting = new Set();
+    // Live URL or raw element -> feed.
+    const feeds = new Map();
     // A swap can reset the attribute, so the events do not depend on it.
     const lost = new WeakSet();
 
@@ -546,11 +515,11 @@
       const isLost = state === "lost";
       el.setAttribute(LIVE, state);
       setBusy(el, isLost);
-      if (isLost === lost.has(el)) return;
+      const wasLost = lost.delete(el);
       if (isLost) lost.add(el);
-      else lost.delete(el);
-      if (state === "ended") return;
-      announceLost("live", isLost, el);
+      if (isLost !== wasLost && state !== "ended") {
+        announceLost("live", isLost, el);
+      }
     };
 
     const drop = (feed) => {
@@ -558,50 +527,50 @@
       feed.src = null;
     };
 
-    const forget = (el) => {
-      bindings.delete(el);
-      revisions.delete(el);
-      for (const [slot, panel] of pending) {
-        if (panel === el) pending.delete(slot);
-      }
+    const release = (feed) => {
+      drop(feed);
+      feeds.delete(feed.key);
     };
 
-    const release = (feed, finished = false) => {
-      drop(feed);
-      clearTimeout(feed.timer);
-      waiting.delete(feed);
-      feeds.delete(feed.key);
-      if (finished) {
-        for (const el of feed.panels) bindings.get(el).finished = true;
-      }
+    /** A finished panel never opens the same feed again. */
+    const finish = (feed) => {
+      for (const el of feed.panels) bindingOf(el).finished = true;
+      release(feed);
     };
 
     // A panel can leave by any route, including a delete without a settle
     // event. A panel that only moved is back by the time the observer runs.
     const prune = (feed) => {
       for (const el of feed.panels) {
-        if (!document.contains(el) || !matches(el, feed)) {
+        if (!document.contains(el) || !isBound(el, feed)) {
           feed.panels.delete(el);
         }
       }
       if (!feed.panels.size) release(feed);
       return feed.panels.size;
     };
+    /** False after a release, also when a new feed has the same key. */
+    const isCurrent = (feed) => feeds.get(feed.key) === feed && prune(feed);
 
-    // Keep the last state, and ask again later. A Retry-After in seconds
-    // replaces the doubling wait. The random part spreads the clients.
-    const lose = (feed, retryAfter) => {
+    // Recovery of a live region. place() marks it with data-hsx-live. Its route
+    // also answers HTML, so a plain request tells why the stream stopped. A
+    // stream without the mark can repeat an effect, and never gets a second
+    // request. A hidden page sends no request.
+
+    /** Keeps the last state, and asks again later. */
+    const lose = async (feed, answer) => {
       for (const el of feed.panels) setLive(el, "lost");
-      feed.timer = setTimeout(
-        () => ask(feed),
-        waitMs(feed.tries++, retryAfter),
-      );
+      await pause(waitMs(feed.tries++, answer), document, "visibilitychange");
+      ask(feed);
     };
 
     const ask = async (feed) => {
-      clearTimeout(feed.timer);
-      if (feed.asking || document.hidden || !prune(feed)) return;
-      feed.asking = true;
+      if (document.hidden) {
+        await new Promise((resolve) =>
+          document.addEventListener("visibilitychange", resolve, { once: true })
+        );
+      }
+      if (!isCurrent(feed)) return;
       // A redirect usually leads to a full sign-in page. Do not follow it.
       const answer = await fetch(feed.url, {
         headers: { accept: "text/html" },
@@ -612,52 +581,186 @@
       const html = /html/.test(answer?.headers.get("content-type"))
         ? await answer.text().catch(() => "")
         : "";
-      feed.asking = false;
-      if (!waiting.has(feed) || !prune(feed)) return;
+      if (!isCurrent(feed)) return;
       const status = answer?.status;
       if (!answer || status === 408 || status === 429 || status >= 500) {
-        return lose(feed, Number(answer?.headers.get("retry-after")));
+        return lose(feed, answer);
       }
-      waiting.delete(feed);
       // A full document does not belong in a region.
-      const part = /^\s*<(!doctype|html)/i.test(html) ? "" : html;
-      if (status === 200) {
-        // Even a single panel can be the last member of a list. Move the
-        // original nodes so revision comments and shadow roots stay intact.
-        const frame = parse(part);
-        const parts = new Map();
-        for (const node of frame.childNodes) {
-          if (node.tagName === "DIV" && node.id) parts.set(node.id, node);
-        }
-        for (const el of feed.panels) {
-          const view = parts.get(el.id) ?? (feed.panels.size === 1 && frame);
-          if (view) insert(el, positionOf(el), view);
-        }
-        feed.answered = true;
-        if (document.hidden) release(feed);
-        else if (prune(feed)) openFeed(feed);
-      } else {
-        release(feed);
-        const frame = parse(part);
-        takeOob(frame);
-        const view = [...frame.childNodes].every(isBlank)
-          ? parse(STREAM_ALERT)
-          : frame;
-        const panels = [...feed.panels];
-        panels.forEach((el, i) => {
-          forget(el);
-          bindingFor(el, feed.url).finished = true;
-          // The last region takes the view itself, which keeps its shadow roots.
-          const copy = i === panels.length - 1 ? view : view.cloneNode(true);
-          place(el, positionOf(el), [...copy.childNodes]);
-          setLive(el, "ended");
-        });
-      }
-      addCustomTriggers();
+      const frame = parse(/^\s*<(!doctype|html)/i.test(html) ? "" : html);
+      if (status === 200) restore(feed, frame);
+      else end(feed, frame);
       register();
     };
 
-    globalThis.addEventListener("online", () => waiting.forEach(ask));
+    /** Shows the present state, and opens the stream again. */
+    const restore = (feed, frame) => {
+      // Even a single panel can be the last member of a list. Move the
+      // original nodes so revision comments and shadow roots stay intact.
+      const parts = [...frame.children];
+      for (const el of feed.panels) {
+        const part = parts.find(({ id }) => id === el.id) ??
+          (feed.panels.size === 1 && frame);
+        if (part) insert(el, part);
+      }
+      feed.answered = true;
+      if (document.hidden) release(feed);
+      else if (prune(feed)) openFeed(feed);
+    };
+
+    /** Shows the refusal in place of the last state. */
+    const end = (feed, frame) => {
+      const panels = [...feed.panels];
+      // A request from before the refusal must not bring the last state back.
+      panels.forEach((el) => bindings.delete(el));
+      finish(feed);
+      takeOob(frame);
+      swapEach(panels, isEmpty(frame) ? parse(STREAM_ALERT) : frame);
+      panels.forEach((el) => setLive(el, "ended"));
+    };
+
+    const openFeed = (feed) => {
+      const { key, url, panels } = feed;
+      drop(feed);
+      const src = feed.src = new EventSource(url);
+      const on = (type, receive) =>
+        src.addEventListener(type, (ev) => {
+          if (feed.src !== src) return;
+          log("sse", type, url);
+          receive(ev);
+        });
+      const show = (targets) => ({ data }) => {
+        for (const el of targets) {
+          if (!panels.has(el)) continue;
+          insert(el, parse(data));
+          // A frame that removes its own panel is the last one.
+          if (!document.contains(el)) bindingOf(el).finished = true;
+        }
+        // An SSE insert has no settle event to register its bus attributes.
+        register();
+      };
+      on(SSE_CLOSE, () => finish(feed));
+
+      if (key !== url) {
+        on(key.getAttribute("data-hsx-sse-swap") || "message", show(panels));
+        on("error", () => {
+          const canResume = key.hasAttribute("data-hsx-sse-resume");
+          // Native retry sends Last-Event-ID for durable GenUI turns.
+          if (canResume && src.readyState === EventSource.CONNECTING) return;
+          // A generic stream can repeat an effect on a new GET.
+          key.setAttribute(SSE_ERROR, "");
+          if (canResume) {
+            const style = styleOf(key);
+            swap(
+              key,
+              style === "none" || style === "textContent" ? "append" : style,
+              parse(STREAM_ALERT),
+            );
+          }
+          finish(feed);
+        });
+        return;
+      }
+
+      on("message", show(panels));
+      for (const el of panels) on("#" + el.id, show([el]));
+      let isOpen = false;
+      on("open", () => {
+        isOpen = true;
+        feed.tries = 0;
+        feed.answered = false;
+        for (const el of panels) setLive(el, "");
+      });
+      on("error", () => {
+        // The first stop can be the planned end. Let EventSource try once
+        // after its normal wait. A second stop is a loss.
+        if (isOpen && src.readyState === EventSource.CONNECTING) {
+          isOpen = false;
+          return;
+        }
+        drop(feed);
+        // An answer of 200 with no stream after it is also a loss.
+        if (feed.answered) lose(feed);
+        else ask(feed);
+      });
+    };
+
+    /** Forgets the feed that a panel had before its address changed. */
+    const unbind = (el, keepsMarker) => {
+      bindings.delete(el);
+      el.removeAttribute(SSE_ERROR);
+      if (!el.hasAttribute(LIVE) && lost.delete(el)) setBusy(el, false);
+      if (!keepsMarker && revision(el) !== undefined) el.firstChild.remove();
+    };
+
+    /** Gives each panel its feed. `isNew` tells if a panel has a new marker. */
+    const connect = (panels, isNew) => {
+      feeds.forEach(prune);
+      const start = new Set();
+      for (const el of panels) {
+        const previous = bindings.get(el);
+        if (previous && !isBound(el, previous)) unbind(el, isNew?.(el));
+        const url = el.getAttribute(CONNECT);
+        if (!url) continue;
+        const { key, finished } = bindingOf(el);
+        if (finished || el.hasAttribute(SSE_ERROR)) continue;
+        // A hidden page is not a viewer of a live region.
+        if (document.hidden && el.hasAttribute(LIVE)) continue;
+        // Same-origin only, matching the fetch mode HTMX pins for its own
+        // requests. A frame is inserted as HTML, so an off-origin stream would
+        // be script injection with extra steps.
+        if (!isOwnOrigin(url)) {
+          log("sse blocked", url);
+          continue;
+        }
+        const feed = feeds.get(key) ??
+          { key, url, panels: new Set(), tries: 0 };
+        if (feed.panels.has(el)) continue;
+        // A new panel needs the first snapshot, so an open stream starts again.
+        // During a recovery, the panel waits with the others.
+        if (feed.src || !feed.panels.size) start.add(feed);
+        else if (feed.tries) setLive(el, "lost");
+        feeds.set(key, feed);
+        feed.panels.add(el);
+      }
+      // Batch all joins from this scan.
+      for (const feed of start) openFeed(feed);
+    };
+
+    const reconcile = (records, morph) => {
+      const changed = records.filter((r) =>
+        r.type === "attributes" && r.target.isConnected
+      ).map((r) => r.target);
+      // A morph can reuse an identical marker. Outside a morph only
+      // a marker inserted with the new URL belongs to the new feed.
+      connect(changed, (target) =>
+        morph?.contains(target) ||
+        records.some((r) =>
+          r.target === target && [...r.addedNodes].includes(target.firstChild)
+        ));
+    };
+    const observer = new MutationObserver((records) => reconcile(records));
+    document.addEventListener("htmx:before:settle", ({ detail: { task } }) => {
+      if (/Morph$/.test(task.swapSpec?.style)) {
+        reconcile(observer.takeRecords(), task.target);
+      }
+    });
+    const scan = () => {
+      reconcile(observer.takeRecords());
+      register();
+      connect(document.querySelectorAll(`[${CONNECT}]`));
+    };
+
+    // A hidden page is not a viewer: a tab in the background, or a page in the
+    // back/forward cache, where an open stream also uses one of the six
+    // connections of the browser. The first event of each new stream has the
+    // present state, so nothing is lost.
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) return scan();
+      for (const feed of feeds.values()) {
+        if (feed.key === feed.url && feed.src) release(feed);
+      }
+    });
 
     // ---- A request with a file -------------------------------------------
     // fetch gives no progress of an upload. When an element listens for the
@@ -682,7 +785,7 @@
       target.reportValidity();
     });
 
-    const upload = (source, send) => (url, request) =>
+    const withProgress = (source, send) => (url, request) =>
       // XMLHttpRequest follows a redirect to each origin, and fetch does not.
       !isOwnOrigin(url)
         ? send(url, request)
@@ -722,18 +825,6 @@
           xhr.send(body);
         });
 
-    // This listener comes before the one of once(), which wraps ctx.fetch.
-    document.addEventListener("htmx:before:request", ({ detail: { ctx } }) => {
-      const body = ctx.request?.body;
-      if (
-        !(body instanceof FormData) ||
-        ![...body.values()].some((value) => value instanceof File)
-      ) return;
-      uploads.add(ctx);
-      if (document.querySelector(`[data-hsx-on~="${PROGRESS}"]`)) {
-        ctx.fetch = upload(ctx.sourceElement, ctx.fetch);
-      }
-    });
     document.addEventListener(
       "htmx:finally:request",
       ({ detail }) => uploads.delete(detail.ctx),
@@ -761,31 +852,13 @@
       announceLost("save", isLost, form);
     };
 
-    /** Ends after the time, with the network, or with an abort. */
-    const pause = (ms, signal) =>
-      new Promise((resolve) => {
-        const end = () => {
-          clearTimeout(timer);
-          globalThis.removeEventListener("online", end);
-          signal.removeEventListener("abort", end);
-          resolve();
-        };
-        const timer = setTimeout(end, ms);
-        globalThis.addEventListener("online", end);
-        signal.addEventListener("abort", end);
-      });
-
-    document.addEventListener("htmx:before:request", ({ detail: { ctx } }) => {
-      const { form, body, signal } = ctx.request ?? {};
-      // An extension can replace the form data with a string.
-      const key = body?.get?.(ONCE);
-      if (!form || !key) return;
+    const withRepeats = (ctx, key, send) => {
+      const { form, signal, timeout } = ctx.request;
       // HTMX limits the time of the request. Here, each try has this limit.
       clearTimeout(ctx.requestTimeout);
       const limit = globalThis.htmx.parseInterval(
-        ctx.request.timeout ?? globalThis.htmx.config.defaultTimeout,
+        timeout ?? globalThis.htmx.config.defaultTimeout,
       );
-      const send = ctx.fetch;
       const attempt = async (url, request) => {
         const time = limit ? [AbortSignal.timeout(limit)] : [];
         const answer = await send(url, {
@@ -796,11 +869,16 @@
         await answer.clone().arrayBuffer();
         return answer;
       };
-      // A person who changes the form does not want the old one to go out.
-      const onEdit = () => form.hasAttribute(SAVE) && ctx.request.abort();
-      const edits = ["input", "reset"];
-      ctx.fetch = async (url, request) => {
-        edits.forEach((type) => form.addEventListener(type, onEdit));
+      return async (url, request) => {
+        const done = new AbortController();
+        // A person who changes the form does not want the old one to go out.
+        for (const type of ["input", "reset"]) {
+          form.addEventListener(
+            type,
+            () => form.hasAttribute(SAVE) && ctx.request.abort(),
+            { signal: done.signal },
+          );
+        }
         try {
           for (let tries = 0;; tries++) {
             const answer = await attempt(url, request).catch(() => null);
@@ -815,190 +893,33 @@
               return answer;
             }
             setSave(form, true);
-            const retryAfter = Number(answer?.headers.get("retry-after"));
-            await pause(waitMs(tries, retryAfter), signal);
+            await pause(waitMs(tries, answer), signal, "abort");
             if (!form.isConnected) ctx.request.abort();
             signal.throwIfAborted();
           }
         } finally {
-          edits.forEach((type) => form.removeEventListener(type, onEdit));
+          done.abort();
           setSave(form, false);
         }
       };
+    };
+
+    document.addEventListener("htmx:before:request", ({ detail: { ctx } }) => {
+      const { form, body } = ctx.request ?? {};
+      if (
+        body instanceof FormData &&
+        [...body.values()].some((value) => value instanceof File)
+      ) {
+        uploads.add(ctx);
+        if (document.querySelector(`[data-hsx-on~="${PROGRESS}"]`)) {
+          ctx.fetch = withProgress(ctx.sourceElement, ctx.fetch);
+        }
+      }
+      // An extension can replace the form data with a string.
+      const key = body?.get?.(ONCE);
+      if (form && key) ctx.fetch = withRepeats(ctx, key, ctx.fetch);
     });
 
-    // A hidden page is not a viewer: a tab in the background, or a page in the
-    // back/forward cache, where an open stream also uses one of the six
-    // connections of the browser. The first event of each new stream has the
-    // present state, so nothing is lost.
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) {
-        waiting.forEach(ask);
-        return connectSSE();
-      }
-      for (const feed of feeds.values()) {
-        if (feed.key === feed.url && feed.src) release(feed);
-      }
-    });
-
-    const openFeed = (feed) => {
-      const { key, url, panels } = feed;
-      const raw = key === url ? null : key;
-      drop(feed);
-      const src = new EventSource(url);
-      feed.src = src;
-      const active = () => feed.src === src && prune(feed);
-      log("sse open", url);
-
-      const receive = ({ type, data }) => {
-        if (feed.src !== src) return;
-        const targets = raw || type === "message"
-          ? panels
-          : [document.getElementById(type.slice(1))];
-        for (const el of targets) {
-          if (
-            !panels.has(el) || !document.contains(el) || !matches(el, feed)
-          ) continue;
-          insert(el, positionOf(el), parse(data));
-          if (!document.contains(el)) {
-            bindings.get(el).finished = true;
-            panels.delete(el);
-            if (!panels.size) release(feed);
-          }
-        }
-        // An SSE insert has no settle event to register its bus attributes.
-        addCustomTriggers();
-        register();
-      };
-      src.addEventListener(
-        raw?.getAttribute("data-hsx-sse-swap") || "message",
-        receive,
-      );
-      if (!raw) {
-        for (const el of panels) src.addEventListener("#" + el.id, receive);
-      }
-      src.addEventListener(SSE_CLOSE, () => {
-        if (!active()) return;
-        log("sse close", url);
-        release(feed, true);
-      });
-      let open = false;
-      src.addEventListener("open", () => {
-        if (raw || !active()) return;
-        open = true;
-        feed.tries = 0;
-        feed.answered = false;
-        for (const el of panels) setLive(el, "");
-      });
-      src.addEventListener("error", () => {
-        if (!active()) return;
-        if (!raw) {
-          // The first stop can be the planned end. Let EventSource try once
-          // after its normal wait. A second stop is a loss.
-          if (open && src.readyState === EventSource.CONNECTING) {
-            open = false;
-            return;
-          }
-          drop(feed);
-          waiting.add(feed);
-          // An answer of 200 with no stream after it is also a loss.
-          return feed.answered ? lose(feed) : ask(feed);
-        }
-        const resume = raw.hasAttribute("data-hsx-sse-resume");
-        if (resume && src.readyState === EventSource.CONNECTING) {
-          // Native retry sends Last-Event-ID for durable GenUI turns.
-          log("sse retry", url);
-          return;
-        }
-        // A generic stream can repeat an effect on a new GET.
-        log("sse error", url);
-        raw.setAttribute("data-hsx-sse-error", "");
-        if (resume) {
-          const pos = positionOf(raw);
-          const alert = parse(STREAM_ALERT);
-          if (pos === "none" || pos === "textContent") {
-            raw.append(...alert.childNodes);
-          } else insert(raw, pos, alert);
-        }
-        release(feed, resume);
-      });
-    };
-
-    const connectSSE = (
-      panels = document.querySelectorAll(`[${CONNECT}]`),
-      keepMarker,
-    ) => {
-      const start = new Set();
-      for (const el of panels) {
-        const url = el.getAttribute(CONNECT);
-        const previous = bindings.get(el);
-        if (previous && !matches(el, previous)) {
-          const old = feeds.get(previous.key);
-          if (old) prune(old);
-          forget(el);
-          if (!el.hasAttribute(LIVE) && lost.delete(el)) {
-            el.removeAttribute("aria-busy");
-          }
-          el.removeAttribute("data-hsx-sse-error");
-          if (!keepMarker?.(el) && revision(el) !== undefined) {
-            el.firstChild.remove();
-          }
-        }
-        if (!url || bindings.get(el)?.finished) continue;
-        const { key } = bindingFor(el, url);
-        const current = feeds.get(key);
-        if (current?.panels.has(el)) continue;
-        if (document.hidden && el.hasAttribute(LIVE)) continue;
-        if (el.hasAttribute("data-hsx-sse-error")) continue;
-
-        // Same-origin only, matching the fetch mode HTMX pins for its own
-        // requests. A frame is inserted as HTML, so an off-origin stream would
-        // be script injection with extra steps.
-        if (!isOwnOrigin(url)) {
-          log("sse blocked", url);
-          continue;
-        }
-
-        const feed = current ?? { key, url, panels: new Set(), tries: 0 };
-        feeds.set(key, feed);
-        feed.panels.add(el);
-        if (!waiting.has(feed)) start.add(feed);
-        else if (feed.timer) setLive(el, "lost");
-      }
-      // Batch all joins from this scan. A new panel needs the first snapshot.
-      start.forEach(openFeed);
-    };
-
-    const reconcile = (records, morph) => {
-      if (!records.length) return;
-      feeds.forEach(prune);
-      const changed = records.filter((r) =>
-        r.type === "attributes" && r.target.isConnected
-      ).map((r) => r.target);
-      // A morph can reuse an identical marker. Outside a morph only
-      // a marker inserted with the new URL belongs to the new feed.
-      if (changed.length) {
-        connectSSE(changed, (target) =>
-          morph?.contains(target) ||
-          records.some((r) =>
-            r.target === target && [...r.addedNodes].includes(target.firstChild)
-          ));
-      }
-    };
-    const observer = new MutationObserver((records) => reconcile(records));
-    document.addEventListener("htmx:before:settle", ({ detail }) => {
-      const task = detail?.task;
-      const style = task?.swapSpec?.style;
-      if (style === "innerMorph" || style === "outerMorph") {
-        reconcile(observer.takeRecords(), task.target);
-      }
-    });
-    const scan = () => {
-      reconcile(observer.takeRecords());
-      addCustomTriggers();
-      register();
-      connectSSE();
-    };
     scan();
     observer.observe(document, {
       childList: true,
@@ -1011,7 +932,7 @@
     document.addEventListener("htmx:after:settle", scan);
     // A streamed page adds elements while it loads.
     document.addEventListener("hsx:part", scan);
-    log("ready", cfg.root);
+    log("ready", root);
   };
 
   let started = false;
