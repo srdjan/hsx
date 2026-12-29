@@ -27,7 +27,8 @@ export type DesignGuidelines = {
 
 const DEFAULT_COLORS = `Use the hsx-styles CSS custom properties for all colors:
 - --color-text-primary: Main text color
-- --color-text-muted: Secondary/muted text
+- --color-text-secondary: Secondary text
+- --color-text-muted: Captions and hints
 - --color-bg-base: Page background
 - --color-bg-raised: Card and field background
 - --color-border-subtle: Default border color
@@ -37,7 +38,7 @@ Prefer deriving variants from tokens instead of hardcoding extra colors.
 All colors must work in both light and dark modes. For a color that is not a
 token, write both values: light-dark(<light>, <dark>).`;
 
-const DEFAULT_TYPOGRAPHY = `Font: system-ui, -apple-system, sans-serif
+const DEFAULT_TYPOGRAPHY = `Font: The page sets the font. Do not set another.
 Weights: Headings, labels, and buttons have their weight. Do not set another.
 Casing: Sentence case everywhere. Never Title Case or ALL CAPS.
 Sizes: Use rem units. Base is 1rem (16px).`;
@@ -54,13 +55,17 @@ const DEFAULT_SPACING =
 - --space-8: 40px`;
 
 const DEFAULT_COMPONENTS =
-  `Layout: prefer semantic HTML plus the classes stack, cluster, and grid
-Cards: use class="card" or match its token model (surface, border, radius, padding)
-Buttons: prefer native buttons with data-variant="primary|secondary|ghost|danger"
-Status: use class="badge" or class="callout" with data-tone="neutral|accent|info|success|danger"
+  `Layout: prefer semantic HTML plus the classes stack (column), cluster (wrapping row), and grid (columns). Set --gap on one of them for another gap.
+Cards: use <section class="card">. Do not set its surface, border, radius, or padding.
+Buttons: prefer native buttons with data-variant="primary|secondary|ghost|danger", and data-size="sm" for a small one
+Status: use <span class="badge" data-tone="success">Paid</span>. The tones are neutral, accent, info, success, and danger.
+Notices: use <div class="callout" data-tone="danger"><p>message</p></div> with the same tones
+Fields: use <div><label for="email">Email</label><input id="email" name="email" type="email"></div>
 Lists: use <ul class="stack" role="list"> for a list without markers
-Tables: use a plain <table> with <th scope="col"> headers, and <td><data value="1200">1,200</data></td> for a number
-Figures: use <dl class="stats"> with one <div><dt>label</dt><dd>value</dd></div> for each figure`;
+Tables: use a plain <table> with <th scope="col"> headers, and <td><data value="1200">1,200</data></td> for a number. To compare amounts, set data-bars on the table to the largest value.
+Figures: use <dl class="stats"> with one <div><dt>label</dt><dd><data value="1200">1,200</data></dd></div> for each figure
+Shares: use <meter min="0" max="100" value="40" aria-label="Storage used">40%</meter>
+Progress: use <ol class="steps" role="list"> with aria-current="step" on the present <li>`;
 
 const DEFAULT_CONSTRAINTS =
   `Streaming-safe: No gradients, box-shadows, or blur - they flash during DOM updates.

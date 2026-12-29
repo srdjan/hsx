@@ -10,6 +10,7 @@ import {
 } from "@srdjan/hsx";
 import { defer, ok, type Result, serveRegion } from "@srdjan/hsx/regions";
 import { createHsxManifest } from "@srdjan/hsx-lens";
+import { createDesignGuidelines } from "@srdjan/hsx-widgets";
 import { jsx } from "hsx/jsx-runtime";
 import { handler as tabs } from "../examples/tabs-modal/server.tsx";
 import { handler as votes } from "../examples/votes/server.tsx";
@@ -103,6 +104,12 @@ Deno.test("Semantik knows each value that a shortcut accepts", () => {
       }
     }
   }
+});
+
+Deno.test("Semantik accepts the markup that the guidelines give a model", () => {
+  const { components } = createDesignGuidelines();
+  assertStringIncludes(components, "<dd><data ");
+  assertEquals(checkHtml(components), []);
 });
 
 Deno.test("Semantik accepts the tabs page and its replacement", async () => {

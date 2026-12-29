@@ -189,7 +189,7 @@ Deno.test("catalog.guidelines includes widget descriptions", () => {
 
 Deno.test("createDesignGuidelines uses defaults", () => {
   const guidelines = createDesignGuidelines();
-  assertStringIncludes(guidelines.typography, "system-ui");
+  assertStringIncludes(guidelines.typography, "Sentence case");
   assertStringIncludes(guidelines.constraints, "Streaming-safe");
 });
 
@@ -207,7 +207,7 @@ Deno.test("createDesignGuidelines accepts overrides", () => {
   });
   assertEquals(guidelines.colors, "Custom color system");
   // Other fields use defaults
-  assertStringIncludes(guidelines.typography, "system-ui");
+  assertStringIncludes(guidelines.typography, "Sentence case");
 });
 
 Deno.test("formatForAI produces structured string", () => {
