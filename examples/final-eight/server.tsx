@@ -4,7 +4,14 @@
  * second window with the other update rate. Both show the same race, and they
  * end with the same result.
  */
-import { hsxComponent, hsxPage, id, route, serveComponents } from "@srdjan/hsx";
+import {
+  hsxComponent,
+  hsxPage,
+  id,
+  route,
+  serveComponents,
+  ServerTabs,
+} from "@srdjan/hsx";
 import { serveAssets } from "@srdjan/hsx/assets";
 import {
   changes,
@@ -122,6 +129,7 @@ const Board = ({ race, finished, updates }: Standings) => {
               id={`bib-${bib}`}
               data-page-line={index === 7 || undefined}
               data-page-watch={bib === 17 || undefined}
+              data-tone={bib === 17 ? "accent" : undefined}
             >
               <td>{index + 1}</td>
               <th scope="row">
@@ -161,15 +169,15 @@ const STYLES = `
     font-variant-numeric: tabular-nums;
   }
   [data-page-race] header { justify-content: space-between; }
-  [data-page-race] [aria-current] { font-weight: bold; text-decoration: none; }
+  [data-page-panel] { padding: var(--space-5); }
   [data-page-results] caption { text-align: start; font-weight: bold; }
   [data-page-results] th:last-child { text-align: end; }
   [data-page-results] [data-page-line] {
     border-block-end: 3px solid var(--color-primary-1);
   }
   [data-page-watch] {
-    background: var(--tint-primary-light-1, var(--color-primary-light-1));
-    color: var(--ink-primary-dark-1, var(--color-primary-dark-1));
+    background: var(--tone-bg);
+    color: var(--tone-fg);
     font-weight: bold;
   }
 `;
@@ -192,17 +200,18 @@ const Page = hsxPage(({ rate }: { readonly rate: Rate }) => (
               <button type="submit" variant="primary">Start race</button>
             </form>
           </header>
-          <nav class="cluster" aria-label="Update rate">
-            {(["quarter", "every"] as const).map((each) => (
-              <a
-                href={homeOf(each)}
-                aria-current={each === rate ? "page" : undefined}
-              >
-                {RATES[each].name}
-              </a>
-            ))}
-          </nav>
-          {place(results(rate), <Board {...standings(rate)} />, "morph")}
+          <ServerTabs
+            label="Update rate"
+            current={rate}
+            panel={{ "aria-label": "Standings", "data-page-panel": true }}
+            items={(["quarter", "every"] as const).map((each) => ({
+              key: each,
+              label: RATES[each].name,
+              url: homeOf(each),
+              render: () =>
+                place(results(each), <Board {...standings(each)} />, "morph"),
+            }))}
+          />
         </main>
       </div>
     </body>

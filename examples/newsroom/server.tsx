@@ -12,6 +12,7 @@ import {
   hsxPage,
   type Renderable,
   serveComponents,
+  ServerTabs,
 } from "@srdjan/hsx";
 import { serveAssets } from "@srdjan/hsx/assets";
 import {
@@ -69,8 +70,8 @@ const listHref = ({ tag, page }: View): string => {
 // The page
 const STYLES = `
   [data-page-nav] > p { margin-inline-start: auto; }
-  [data-page-rows] > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); padding-block: var(--space-2); border-block-end: 1px solid var(--color-border-subtle); }
-  [data-page-tags] [aria-current] { font-weight: 700; }
+  [data-page-rows] > li { justify-content: space-between; padding-block: var(--space-2); border-block-end: 1px solid var(--color-border-subtle); }
+  [data-page-panel] { padding: var(--space-5); }
 `;
 
 /** The favorites of all articles. Each answer of "Favorite" brings it again. */
@@ -132,23 +133,12 @@ const List = ({ tag, page }: View) => {
   const found = [...articles.values()].filter((one) => !tag || one.tag === tag);
   const pages = Math.max(1, Math.ceil(found.length / SIZE));
   const at = Math.min(page, pages);
-  return (
+  const panel = () => (
     <>
-      <nav class="cluster" aria-label="Tags" data-page-tags>
-        <a href="/" aria-current={tag ? undefined : "true"}>All</a>
-        {TAGS.map((one) => (
-          <a
-            href={listHref({ tag: one, page: 1 })}
-            aria-current={one === tag ? "true" : undefined}
-          >
-            {one}
-          </a>
-        ))}
-      </nav>
       {found.length === 0 && <p>No articles.</p>}
       <ul role="list" data-page-rows>
         {found.slice((at - 1) * SIZE, at * SIZE).map((article) => (
-          <li>
+          <li class="cluster">
             <a href={Story.bind({ slug: article.slug }).path}>
               {article.title}
             </a>
@@ -162,6 +152,23 @@ const List = ({ tag, page }: View) => {
         {at < pages && <a href={listHref({ tag, page: at + 1 })}>Next</a>}
       </nav>
     </>
+  );
+  return (
+    <ServerTabs
+      label="Tags"
+      current={tag ?? "all"}
+      panel={{
+        class: "stack",
+        "aria-label": "Articles",
+        "data-page-panel": true,
+      }}
+      items={[undefined, ...TAGS].map((one) => ({
+        key: one ?? "all",
+        label: one ?? "All",
+        url: listHref({ tag: one, page: 1 }),
+        render: panel,
+      }))}
+    />
   );
 };
 

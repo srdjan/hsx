@@ -79,7 +79,7 @@ const STYLES = `
   [data-page-nav] > form { margin-inline-start: auto; }
   [data-page-search] { display: grid; gap: var(--space-2) var(--space-3); align-items: end; }
   [data-page-search] label { margin: 0; }
-  [data-page-rows] > li { display: flex; justify-content: space-between; gap: var(--space-3); padding-block: var(--space-2); border-block-end: 1px solid var(--color-border-subtle); }
+  [data-page-rows] > li { justify-content: space-between; padding-block: var(--space-2); border-block-end: 1px solid var(--color-border-subtle); }
   [data-page-rows] small { display: block; }
   @media (min-width: 40rem) {
     [data-page-search] { grid-template-columns: 1fr 10rem auto; }
@@ -123,11 +123,11 @@ type Labels = Readonly<{ label: string; type?: "date"; sent?: FieldFeedback }>;
 const Field = ({ label, sent, ...at }: Labels & Control) => {
   const error = id(`${at.name}-error`);
   return (
-    <div class="stack">
+    <div>
       <label for={at.name}>{label}</label>
       <input id={at.name} {...at} {...sent?.attrs(error)} value={sent?.value} />
       {sent?.issue && (
-        <p id={idName(error)} role="alert">
+        <p id={idName(error)} role="alert" tone="danger">
           {sent.issue.tag === "invalid"
             ? sent.issue.message
             : `Enter the ${label.toLowerCase()}.`}
@@ -215,7 +215,7 @@ const ItemList = ({ q = "", kind }: Filters) => {
       <p role="status">{found.length} of {items.length} items</p>
       <ul role="list" data-page-rows>
         {found.map((item) => (
-          <li>
+          <li class="cluster">
             <a href={Rent.bind({ item: item.id }).path}>Rent {item.name}</a>
             <span>{money(item.cents)} a day</span>
           </li>
@@ -331,12 +331,14 @@ const marks = formFields({ saved: {} });
 const RentList = ({ mark }: { readonly mark?: string }) => (
   <div class="stack">
     {rentals.some((rental) => String(rental.id) === mark) && (
-      <p class="callout" role="status">Rental {mark} is saved.</p>
+      <div class="callout" tone="success">
+        <p>Rental {mark} is saved.</p>
+      </div>
     )}
     {rentals.length === 0 && <p>No rentals.</p>}
     <ul role="list" data-page-rows>
       {rentals.map(({ id: key, item, user, from, to }) => (
-        <li>
+        <li class="cluster">
           <div>
             {key}. {item.name}{" "}
             {String(key) === mark && <strong class="badge">New</strong>}

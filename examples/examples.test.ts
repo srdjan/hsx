@@ -2657,7 +2657,7 @@ const rentKayak = async (page: Page): Promise<void> => {
 
   await page.getByLabel("Last day").fill("2027-01-07");
   await page.getByRole("button", { name: "Rent" }).click();
-  await expect(page.getByRole("status")).toHaveText("Rental 1 is saved.");
+  await expect(page.getByText("Rental 1 is saved.")).toBeVisible();
   await expect(page.getByRole("listitem")).toHaveText([
     /1\. Kayak B2 New\s*Mira, Jan 5, 2027 to Jan 7, 2027\s*\$66\.75/,
   ]);

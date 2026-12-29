@@ -135,14 +135,14 @@ const desk = share((): Region<WorkState<Progress>, never> => ({
     return (
       <div class="stack">
         {/* Only this text is announced. It changes with the status. */}
-        <p
+        <div
           id="status"
           role="status"
           class="callout"
           tone={status === "failed" ? "danger" : "info"}
         >
-          {text}
-        </p>
+          <p>{text}</p>
+        </div>
         <div class="stack" data-page-bar>
           <label for="bar">Rows read</label>
           <progress id="bar" value={value.rows} max={ROWS} />

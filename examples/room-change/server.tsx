@@ -48,9 +48,9 @@ const Plan = ({ attendance }: Workshop) => (
 );
 
 const Moved = () => (
-  <p role="status" class="callout" tone="success" tabindex={-1} autofocus>
-    The workshop is in Room B.
-  </p>
+  <div role="status" class="callout" tone="success" tabindex={-1} autofocus>
+    <p>The workshop is in Room B.</p>
+  </div>
 );
 
 const Move = hsxComponent("/move", {
@@ -77,7 +77,11 @@ const Move = hsxComponent("/move", {
           </button>
         </>
       ),
-    changed: <p role="alert">The plan changed. Check the new details.</p>,
+    changed: (
+      <div class="callout" tone="danger" role="alert">
+        <p>The plan changed. Check the new details.</p>
+      </div>
+    ),
     page: (proposal): Response => Page.render({ proposal }),
   },
   handler: (_req, _params, change) => {
@@ -145,7 +149,11 @@ const Overview = ({ error }: { readonly error?: string }) =>
         </div>
         <button type="submit" id="save">Save</button>
       </form>
-      {error && <p role="alert" tabindex={-1} autofocus>{error}</p>}
+      {error && (
+        <div class="callout" tone="danger" role="alert" tabindex={-1} autofocus>
+          <p>{error}</p>
+        </div>
+      )}
       <form
         id="open"
         action={Move.bind().path}

@@ -322,7 +322,6 @@ const week = share((): Region<readonly Booking[], never> => ({
 
 const STYLES = `
   [data-page-notice] { min-block-size: var(--control-height); }
-  [data-page-notice] p { margin: 0; }
   [data-page-week] { overflow-x: auto; padding-block-end: 7rem; }
   [data-page-days] { --slot: 1.75rem; --head: 2rem; position: relative; display: grid; min-inline-size: 52rem; padding-inline-start: 3rem; }
   [data-page-days] { grid-template: var(--head) repeat(${SLOTS}, var(--slot)) / repeat(7, minmax(7rem, 1fr)); }

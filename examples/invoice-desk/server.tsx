@@ -202,11 +202,15 @@ function desk(draft: Draft): Renderable {
         swap="outerHTML"
         statusSwap={{ "422": "swap:outerHTML" }}
       >
-        <header class="cluster" data-page-heading>
+        <header>
           <h1>Invoice desk</h1>
           <button type="submit" variant="primary">Send invoice</button>
         </header>
-        {draft.error && <p role="alert">{draft.error}</p>}
+        {draft.error && (
+          <div class="callout" tone="danger" role="alert">
+            <p>{draft.error}</p>
+          </div>
+        )}
         {draft.message && <p role="status">{draft.message}</p>}
         {input("Customer", invoice.attrs.customer, draft.customer)}
         {draft.lines.map((line, index) => {
@@ -262,7 +266,6 @@ const Page = hsxPage((draft: Draft) => (
       <style>
         {`
         [data-page-desk] { --grid-min: 18rem; --gap: var(--space-5); align-items: start; overflow-wrap: anywhere; }
-        [data-page-heading] { justify-content: space-between; }
         [data-page-line] { border-block-start: 1px solid var(--color-border-subtle); padding: var(--space-4) 0 0; }
         [data-page-line] legend { float: inline-start; font-weight: 600; }
         [data-page-line] > button { justify-self: start; align-self: start; }

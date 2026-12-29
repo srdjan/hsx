@@ -147,7 +147,11 @@ const editor = (text: string) => (
 
 const messages = (wall: Wall, off: boolean, error?: string) => (
   <>
-    {error && <p role="alert">{error}</p>}
+    {error && (
+      <div class="callout" tone="danger" role="alert">
+        <p>{error}</p>
+      </div>
+    )}
     <ol aria-label="Messages" ignore>
       {wall.messages.map((html) => (
         <li>
@@ -166,7 +170,6 @@ const STYLES = `
   [data-page-wall] textarea { font-family: var(--font-family-mono); }
   [data-page-wall] li { padding-block: var(--space-2); }
   [data-page-wall] .grid { align-items: start; }
-  [data-page-wall] a { display: inline-flex; align-items: center; min-block-size: 44px; }
 `;
 
 const show = (wall: Wall, off: boolean, url: URL, error?: string) => {
@@ -194,7 +197,10 @@ const show = (wall: Wall, off: boolean, url: URL, error?: string) => {
           <main class="center stack" data-width="narrow" data-page-wall>
             <header class="cluster">
               <h1>Message wall</h1>
-              <a href={`/${off ? "wall" : "off"}/${wall.key}`}>
+              <a
+                href={`/${off ? "wall" : "off"}/${wall.key}`}
+                variant="secondary"
+              >
                 {off ? "Policy on" : "Policy off"}
               </a>
             </header>

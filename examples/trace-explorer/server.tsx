@@ -171,7 +171,7 @@ const newerRegion = (since: number, f: Filter) => ({
   }),
   view: (n: number) =>
     n === 0 ? null : (
-      <div class="callout" tone="info" data-page-head>
+      <div class="callout" tone="info">
         <p>{n} newer {n === 1 ? "trace" : "traces"}</p>
         <button
           type="button"
@@ -342,7 +342,7 @@ const STYLES = `
   @media (min-width: 720px) { [data-page-filters] { grid-template-columns: 2fr 1fr auto; align-items: end; } }
   [data-page-filters] :is(input:not([type=checkbox]), select) { margin-block-start: var(--space-1); }
   [data-page-check] { min-block-size: var(--control-height); } [data-page-main] #more { margin-inline: auto; }
-  [data-page-head], [data-page-ticks] { display: flex; justify-content: space-between; }
+  [data-page-ticks] { display: flex; justify-content: space-between; }
   [data-page-count], [data-page-main] td[data-tone] { font-weight: var(--font-weight-semibold); }
   [data-page-chart] { padding: var(--space-4); --gap: var(--space-2); }
   [data-page-chart] svg { display: block; inline-size: 100%; } [data-page-chart] rect { rx: 3px; fill: var(--color-primary-1); }

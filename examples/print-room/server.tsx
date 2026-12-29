@@ -105,6 +105,7 @@ const press = (title: string, index: number) => {
       <form post={Stop.bind({ press: key })}>
         <button
           type={stopped ? "button" : "submit"}
+          size="lg"
           id={`stop-${key}`}
           aria-label={`Stop press ${key}`}
           aria-disabled={stopped ? "true" : undefined}
@@ -167,16 +168,11 @@ const liveWall = [...panels, { ...connections, source: counts }];
 const STYLES = `
   [data-tone="warning"] { --tone: #b45309; }
   [data-page-tools] { justify-content: space-between; }
-  [data-page-tools] a { display: inline-flex; align-items: center; }
-  [data-page-tools] a, [data-page-press] button {
-    min-block-size: var(--control-height-lg);
-  }
   [data-page-wall] { --grid-min: 16rem; --gap: var(--space-4); }
   [data-page-press] { --gap: var(--space-2); font-variant-numeric: tabular-nums; }
   [data-page-press] header { margin: 0; }
   [data-page-press] strong { font-size: var(--font-size-h5); }
   [data-page-press] progress { inline-size: 100%; accent-color: var(--color-primary-1); }
-  [data-page-press] [aria-disabled] { color: var(--color-text-secondary); cursor: default; }
 `;
 
 const Page = hsxPage(() => (
@@ -197,7 +193,7 @@ const Page = hsxPage(() => (
               <div role="status">
                 {place(connections, connections.view(viewers.size), "morph")}
               </div>
-              <a href="/">Refresh</a>
+              <a href="/" variant="secondary" data-size="lg">Refresh</a>
             </div>
           </header>
           <div class="grid" data-page-wall>

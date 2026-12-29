@@ -391,12 +391,6 @@ const STYLES = `
   [data-page-card] {
     padding: var(--space-3);
   }
-  [data-page-card] [aria-disabled] {
-    opacity: 0.4;
-  }
-  [data-page-card] p {
-    margin: 0;
-  }
   [data-page-card] small {
     align-self: start;
   }

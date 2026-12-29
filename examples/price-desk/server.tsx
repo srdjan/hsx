@@ -160,15 +160,15 @@ const CutCard = ({ category, percent, rows }: Cut): Renderable => (
 const Note = (
   { done, children }: { readonly done?: true; readonly children?: Renderable },
 ) => (
-  <p
+  <div
     role={done ? "status" : "alert"}
     class="callout"
     tone={done ? "success" : "danger"}
     tabindex={-1}
     autofocus={done}
   >
-    {children}
-  </p>
+    <p>{children}</p>
+  </div>
 );
 
 const home = route("/");

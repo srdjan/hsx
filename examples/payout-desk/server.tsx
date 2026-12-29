@@ -180,7 +180,11 @@ const Desk = ({ answer }: { readonly answer?: Answer }) => {
         statusSwap={{ "409": "swap:outerHTML", "422": "swap:outerHTML" }}
       >
         <input {...payouts.field()} />
-        {refusal && <p id="refusal" role="alert">{refusal.error}</p>}
+        {refusal && (
+          <div id="refusal" class="callout" tone="danger" role="alert">
+            <p>{refusal.error}</p>
+          </div>
+        )}
         <div>
           <label for="payee">Payee</label>
           <select id="payee" {...fields.attrs.payee}>

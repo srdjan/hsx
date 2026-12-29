@@ -127,7 +127,7 @@ const wall = (visit: string): Region<Wall, never> => ({
   revision: ({ update }) => update,
   view: ({ update, services, note }) => (
     <div class="stack">
-      <p data-page-update>
+      <p tone="neutral" data-page-update>
         Update <data id="update" value={String(update)}>{update % 10_000}</data>
       </p>
       <ul role="list" class="stack" data-page-services>
@@ -240,9 +240,6 @@ const STYLES = `
   [data-page-services] li > :first-child {
     flex: 1;
     font-weight: var(--font-weight-semibold);
-  }
-  [data-page-update] {
-    color: var(--color-text-secondary);
   }
   [data-page-link] {
     min-block-size: 1.5em;

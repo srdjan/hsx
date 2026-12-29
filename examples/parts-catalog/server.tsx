@@ -130,7 +130,7 @@ const listPath = (filter: string, limit: number): string =>
 // The regions. Each page has one, so each visible page has one stream.
 
 const StreamCount = ({ count }: { readonly count: number }) => (
-  <p role="status" data-page-streams>
+  <p role="status" tone="neutral">
     Open streams on the server: <data value={String(count)}>{count}</data>
   </p>
 );
@@ -152,7 +152,7 @@ const list = (filter: string, limit: number): Region<List, never> => ({
       <p>{rows.length} of {total} parts</p>
       <ul role="list" data-page-rows>
         {rows.map(({ number, name, bin, stock }) => (
-          <li id={`row-${number}`}>
+          <li id={`row-${number}`} class="cluster">
             <a
               id={`part-${number}`}
               href={partRoute.bind({ number }).path}
@@ -248,19 +248,12 @@ const STYLES = `
     inline-size: auto;
   }
   [data-page-rows] li {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2) var(--space-4);
     min-block-size: 3rem;
     border-block-end: 1px solid var(--color-border-subtle);
     padding-block: var(--space-2);
   }
   [data-page-rows] a {
     flex: 1 1 14rem;
-  }
-  [data-page-streams] {
-    color: var(--color-text-secondary);
   }
   [data-page-stock] {
     font-size: var(--font-size-h5);
@@ -291,23 +284,19 @@ const ListBody = (
 ) => (
   <>
     <h1>Parts</h1>
-    <form
-      class="cluster"
-      role="search"
-      method="get"
-      action="/"
-      data-page-filter
-    >
-      <label for="q">Filter</label>
-      <input
-        id="q"
-        name="q"
-        type="search"
-        value={filter}
-        maxLength={MAX_FILTER}
-      />
-      <button type="submit">Filter</button>
-    </form>
+    <search>
+      <form class="cluster" method="get" action="/" data-page-filter>
+        <input
+          type="search"
+          id="q"
+          name="q"
+          aria-label="Filter"
+          value={filter}
+          maxLength={MAX_FILTER}
+        />
+        <button type="submit">Filter</button>
+      </form>
+    </search>
     {place(list(filter, limit), <p>Loading...</p>, "morph")}
   </>
 );

@@ -78,18 +78,18 @@ const sales: GenUIWidget<SalesProps> = {
   },
   styles: "",
   render: ({ quarters }) => (
-    <table>
+    <table data-bars={String(Math.max(1, ...quarters.map(({ sold }) => sold)))}>
       <caption>Sales</caption>
       <thead>
         <tr>
-          <th>Quarter</th>
-          <th>Sold</th>
+          <th scope="col">Quarter</th>
+          <th scope="col">Sold</th>
         </tr>
       </thead>
       <tbody>
         {quarters.map(({ name, sold }) => (
           <tr>
-            <td>{name}</td>
+            <th scope="row">{name}</th>
             <td>
               <data value={String(sold)}>{sold}</data>
             </td>

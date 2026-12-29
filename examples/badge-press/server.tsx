@@ -117,7 +117,9 @@ const editor = ({ roster, error }: Draft): Renderable => (
       or Sponsor).
     </p>
     {error && (
-      <p role="alert" id="error" class="callout" tone="danger">{error}</p>
+      <div role="alert" id="error" class="callout" tone="danger">
+        <p>{error}</p>
+      </div>
     )}
     <textarea
       {...fields.attrs.roster}
@@ -132,7 +134,7 @@ const editor = ({ roster, error }: Draft): Renderable => (
       {roster.startsWith("\n") ? "\n" : ""}
       {roster}
     </textarea>
-    <button type="submit" variant="primary">Prepare badges</button>
+    <button type="submit" variant="primary" size="lg">Prepare badges</button>
   </form>
 );
 
@@ -163,7 +165,7 @@ const sheets = (job: Job) => (
   <>
     <div class="cluster" data-page-summary>
       {summary(job)}
-      <a href="/">New roster</a>
+      <a href="/" variant="secondary" data-size="lg">New roster</a>
     </div>
     {Array.from(
       { length: sheetCount(job) },
@@ -196,9 +198,6 @@ const STYLES = `
   [data-page-editor] textarea {
     field-sizing: fixed;
     font-family: var(--font-family-mono);
-  }
-  [data-page-editor] button, [data-page-summary] a {
-    min-block-size: 3rem;
   }
   [data-page-summary] {
     justify-content: space-between;
@@ -273,6 +272,7 @@ const Prepare = hsxComponent("/jobs", {
             href={Completed.bind({ id: result.value.id })}
             autoFocus
             variant="primary"
+            data-size="lg"
           >
             Open job
           </a>

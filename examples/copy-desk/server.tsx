@@ -230,10 +230,10 @@ const editor = ({ base, draft, message, review }: Editor) => (
       "422": "target:#feedback swap:innerHTML",
     }}
   >
-    <div class="cluster">
+    <header>
       <h2 data-page-title>Draft</h2>
       <span class="badge">Revision {base}</span>
-    </div>
+    </header>
     <input type="hidden" name="base" value={base} />
     {review && (
       <input type="hidden" name="seen" value={review.published.revision} />

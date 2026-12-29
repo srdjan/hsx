@@ -40,6 +40,12 @@ const remaining = (seats: Seats) => (
   </div>
 );
 
+const problem = (message: string) => (
+  <div class="callout" tone="danger" role="alert">
+    <p>{message}</p>
+  </div>
+);
+
 const trial = async (request: Request, expected: number) => {
   const office = boxOffice();
   const { pathname, search } = new URL(request.url);
@@ -94,7 +100,7 @@ const styles = `
   [data-page-counts] { font-variant-numeric: tabular-nums; font-weight: bold; }
   [data-page-book], [data-page-check] { align-items: end; gap: var(--space-3); }
   [data-page-book] div, [data-page-check] div { flex: 1 1 8rem; min-inline-size: 0; }
-  [data-page-office] :is(button,select) { min-block-size: 3rem; }
+  [data-page-office] { --control-height: 3rem; }
   @media (min-width: 42rem) {
     [data-page-results] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
@@ -130,7 +136,7 @@ export const boxOffice = () => {
     render: (error) => (
       <>
         {remaining(seats)}
-        {error && <p role="alert">{error}</p>}
+        {error && problem(error)}
       </>
     ),
     native: (bookingError): Response | BoundRoute =>
@@ -188,8 +194,7 @@ export const boxOffice = () => {
         ]),
       };
     },
-    render: ({ checks, error }) =>
-      error ? <p role="alert">{error}</p> : results(checks),
+    render: ({ checks, error }) => error ? problem(error) : results(checks),
     native: (state): Response => Page.render(state, { headers }),
   });
 
@@ -213,7 +218,7 @@ export const boxOffice = () => {
                 <h2>Book seats</h2>
                 <div id="remaining" role="status">
                   {remaining(seats)}
-                  {bookingError && <p role="alert">{bookingError}</p>}
+                  {bookingError && problem(bookingError)}
                 </div>
                 {booking("15")}
                 {booking("19", sample)}
@@ -242,7 +247,7 @@ export const boxOffice = () => {
                   <button id="run-check" type="submit">Run check</button>
                 </form>
                 <div id="results" data-page-results role="status">
-                  {error ? <p role="alert">{error}</p> : results(checks)}
+                  {error ? problem(error) : results(checks)}
                 </div>
               </section>
             </div>

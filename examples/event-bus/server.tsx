@@ -154,7 +154,7 @@ const Page = hsxPage(() => (
 
           <template id="toast-tpl">
             <div class="callout" tone="success" data-hsx-ttl="3500">
-              <span data-hsx-slot="message"></span>
+              <p data-hsx-slot="message"></p>
             </div>
           </template>
           <template id="todo-row-tpl">
