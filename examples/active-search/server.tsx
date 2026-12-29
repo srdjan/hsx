@@ -4,7 +4,7 @@
  *
  * Demonstrates HSX features:
  * - `get` attribute for AJAX requests
- * - `trigger` with modifiers (keyup, changed, delay)
+ * - `trigger` with two events and a delay
  * - `target` with branded IDs
  * - `swap` strategies
  * - `vals` for passing additional data
@@ -78,7 +78,7 @@ const ACTIVE_SEARCH_STYLES = `
   [data-page-indicator] {
     visibility: hidden;
   }
-  .htmx-request ~ [data-page-indicator] {
+  search:has(.htmx-request) ~ [data-page-indicator] {
     visibility: visible;
   }
 `;
@@ -156,9 +156,12 @@ const Search = hsxComponent("/search", {
       <span id="search-count" swapOob="innerHTML">{countLabel(contacts)}</span>
     </>
   ),
+  native: (found): Response => Page.render(found),
 });
 
-const Page = hsxPage(() => (
+type Found = { readonly contacts: Contact[]; readonly query: string };
+
+const Page = hsxPage(({ contacts, query }: Found) => (
   <html lang="en">
     <head>
       <meta charSet="utf-8" />
@@ -173,17 +176,23 @@ const Page = hsxPage(() => (
           <h1>Contact Search</h1>
           <div class="card stack">
             <div>
-              <input
-                type="search"
-                name="q"
-                aria-label="Search contacts"
-                placeholder="Search contacts..."
-                get={Search.bind()}
-                trigger="keyup changed delay:300ms, search"
-                target={ids.results}
-                swap="innerHTML"
-                autofocus
-              />
+              <search>
+                <form
+                  get={Search.bind()}
+                  trigger="input delay:300ms, submit"
+                  target={ids.results}
+                  swap="innerHTML"
+                >
+                  <input
+                    type="search"
+                    name="q"
+                    aria-label="Search contacts"
+                    placeholder="Search contacts..."
+                    value={query}
+                    autofocus
+                  />
+                </form>
+              </search>
               <small id="search-count" role="status">
                 {countLabel(contacts)}
               </small>{" "}
@@ -195,7 +204,7 @@ const Page = hsxPage(() => (
               aria-label="Contacts"
               tabIndex={0}
             >
-              <SearchResults contacts={contacts} query="" />
+              <SearchResults contacts={contacts} query={query} />
             </div>
           </div>
         </main>
@@ -215,7 +224,7 @@ export const handler = (req: Request): Response | Promise<Response> => {
   if (url.pathname === "/favicon.ico") {
     return new Response(null, { status: 204 });
   }
-  if (url.pathname === "/") return Page.render();
+  if (url.pathname === "/") return Page.render({ contacts, query: "" });
 
   const components = [Search];
   return serveAssets(req) ??

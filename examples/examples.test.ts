@@ -84,6 +84,23 @@ Deno.test("active-search: typing filters the contacts", () =>
     await expect(page.getByRole("status")).toHaveText("2 contacts");
   }));
 
+Deno.test("active-search: without JavaScript, Enter shows the page with the contacts found", () =>
+  withServer("active-search", (url) =>
+    withChrome(
+      async (page) => {
+        await page.goto(url);
+        await page.getByLabel("Search contacts").fill("acme");
+        await page.keyboard.press("Enter");
+        await expect(page.getByRole("heading", { name: "Contact Search" }))
+          .toBeVisible();
+        await expect(page.getByLabel("Search contacts")).toHaveValue("acme");
+        await expect(page.getByText("alice@example.com")).toBeVisible();
+        await expect(page.getByText("2 contacts")).toBeVisible();
+      },
+      undefined,
+      false,
+    )));
+
 Deno.test("lazy-loading: deferred content appears", () =>
   withExample("lazy-loading", async (page, url) => {
     await page.goto(url);
