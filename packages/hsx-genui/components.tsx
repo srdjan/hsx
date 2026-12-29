@@ -137,7 +137,9 @@ const appendFailure = async (
   await repository.failTurn(conversationId, turnId, [
     statusFrame(
       turnId,
-      <span class="genui-error">Error: {publicMessage}</span>,
+      <span class="genui-error" data-tone="danger">
+        Error: {publicMessage}
+      </span>,
     ),
     closeFrame,
   ]);

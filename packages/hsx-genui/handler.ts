@@ -106,7 +106,9 @@ const renderWidgetHtml = (html: string): string =>
   `<div class="genui-widget">${html}</div>`;
 
 const renderErrorChunk = (message: string): string =>
-  `<div class="genui-error"><p>Error: ${escapeHtml(message)}</p></div>`;
+  `<div class="genui-error" data-tone="danger"><p>Error: ${
+    escapeHtml(message)
+  }</p></div>`;
 
 /** A reporter that throws or rejects cannot change the public behavior. */
 export const report = (

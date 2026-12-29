@@ -88,7 +88,9 @@ const renderToolInsert = (
   `hx-swap-oob="beforeend:#${assistantPlaceholderId(turnId)}">${html}</div>`;
 
 const renderErrorChunk = (message: string): string =>
-  `<div class="agent-error"><p>Error: ${escapeHtml(message)}</p></div>`;
+  `<div class="agent-error" data-tone="danger"><p>Error: ${
+    escapeHtml(message)
+  }</p></div>`;
 
 const projectObservation = (
   status: number,

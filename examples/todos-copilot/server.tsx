@@ -53,7 +53,6 @@ const STYLES = `
     border-radius: var(--surface-radius);
     background: var(--color-bg-sunken);
   }
-  [data-page-chat] .agent-error { color: var(--color-error); }
   [data-page-chat] .agent-result:empty { display: none; }
 `;
 

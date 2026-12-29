@@ -3,7 +3,7 @@
  * Runs each example server as a separate process and uses it in Chrome.
  */
 import { Buffer } from "node:buffer";
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import type { FrameLocator, Locator, Page } from "playwright";
 import { expect } from "playwright/test";
 import { withChrome, withServer } from "./test_support.ts";
@@ -541,6 +541,7 @@ Deno.test("todos-copilot: the chat clears the finished todos", async () => {
         stop(0),
         ended("end_turn"),
       ),
+    () => new Response(null, { status: 400 }),
   ];
   const requests: { readonly messages: unknown[] }[] = [];
   // A local twin of the Messages API, so the test makes no paid call.
@@ -571,6 +572,17 @@ Deno.test("todos-copilot: the chat clears the finished todos", async () => {
         .toHaveText("I cleared every finished todo.");
       await expect(page.locator("#todo-list li"))
         .toHaveText(["No todos yet. Add one, or ask the copilot."]);
+
+      await page.getByPlaceholder("Ask the copilot...").fill("Thanks");
+      await page.getByRole("button", { name: "Send" }).click();
+      const color = (text: string) =>
+        page.getByText(text).evaluate((element) =>
+          getComputedStyle(element).color
+        );
+      assertNotEquals(
+        await color("Error: Agent turn failed."),
+        await color("I cleared every finished todo."),
+      );
     }, {
       flags: ["--allow-env"],
       env: {
@@ -582,7 +594,7 @@ Deno.test("todos-copilot: the chat clears the finished todos", async () => {
     await twin.shutdown();
   }
 
-  assertEquals(requests.length, 3);
+  assertEquals(requests.length, 4);
   assertEquals(requests[1], requests[0]);
   assertEquals(requests[2].messages.slice(1), [{
     role: "assistant",
