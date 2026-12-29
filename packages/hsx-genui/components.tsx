@@ -70,8 +70,8 @@ export type GenUIRoute = {
 
 export type GenUIRoutes = {
   readonly page: GenUIRoute;
+  /** Starts a turn. With `stop_turn`, it stops one that this server runs. */
   readonly send: GenUIRoute;
-  /** GET replays the turn. DELETE stops it on the server that started it. */
   readonly stream: GenUIRoute;
 };
 
@@ -396,8 +396,6 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
     `${basePath}/stream/:conversationId/:turnId` as `${string}/stream/:conversationId/:turnId`,
   );
   const controllers = new Map<string, AbortController>();
-  const canChange = (request: Request) =>
-    originAllowed(request, allowedOrigins, options.owner !== undefined);
 
   const claimAndStart = async (
     conversationId: ConversationId,
@@ -458,6 +456,24 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
     }
   };
 
+  const stopTurn = async (key: string, caller?: string): Promise<void> => {
+    const [conversation = "", turn = ""] = key.split("/");
+    const conversationId = parseConversationId(conversation);
+    const turnId = parseTurnId(turn);
+    const lookup = conversationId && turnId &&
+      await repository.getTurn(conversationId, turnId);
+    if (!lookup || (options.owner && lookup.conversation.owner !== caller)) {
+      throw new HsxHttpError(404, "Conversation turn not found");
+    }
+    const { tag } = lookup.turn.state;
+    if (tag !== "pending" && tag !== "running") return;
+    const controller = controllers.get(key);
+    if (!controller) {
+      throw new HsxHttpError(409, "This server is not running this turn.");
+    }
+    controller.abort();
+  };
+
   const page = hsxComponent(basePath || "/", {
     methods: ["GET"],
     reportError: options.reportError,
@@ -492,7 +508,9 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
     allowedOrigins: options.allowedOrigins,
     reportError: options.reportError,
     async handler(request) {
-      if (!canChange(request)) {
+      if (
+        !originAllowed(request, allowedOrigins, options.owner !== undefined)
+      ) {
         throw new HsxHttpError(
           403,
           "Origin is not allowed. Check the allowedOrigins option.",
@@ -503,6 +521,11 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
         throw new HsxHttpError(401, "Authentication is required.");
       }
       const form = await readForm(limitBody(request, maxBodyBytes));
+      const stopKey = form.get("stop_turn");
+      if (typeof stopKey === "string") {
+        await stopTurn(stopKey, caller);
+        return undefined;
+      }
       const rawMessage = form.get("message");
       const message = typeof rawMessage === "string" ? rawMessage.trim() : "";
       if (message === "") throw new HsxHttpError(400, "Message is required.");
@@ -521,7 +544,7 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
         : await repository.createConversation(caller);
       const created = await repository.createTurn(conversation.id, message);
       // Stop can arrive while this turn waits for its predecessor.
-      const key = `${conversation.id}:${created.turn.id}`;
+      const key = `${conversation.id}/${created.turn.id}`;
       const controller = new AbortController();
       controllers.set(key, controller);
       void claimAndStart(conversation.id, created.turn.id, request, controller)
@@ -533,7 +556,10 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
         restarted: requestedId !== undefined && conversation !== existing,
       };
     },
-    render({ message, conversationId, turnId, restarted }): Renderable {
+    status: (sent) => sent ? 200 : 204,
+    render(sent): Renderable {
+      if (!sent) return null;
+      const { message, conversationId, turnId, restarted } = sent;
       const address = streamTemplate.bind({ conversationId, turnId }).path;
       return (
         <div class="genui-turn" id={`genui-turn-${turnId}`}>
@@ -552,7 +578,13 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
             <div id={assistantTextId(turnId)} class="genui-text"></div>
           </div>
           <div id={stopId(turnId)}>
-            <button type="button" delete={address}>Stop</button>
+            <button
+              type="button"
+              post={`${basePath}/send`}
+              vals={{ stop_turn: `${conversationId}/${turnId}` }}
+            >
+              Stop
+            </button>
           </div>
           <div
             class="genui-stream"
@@ -577,19 +609,10 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
       return streamTemplate.match(pathname);
     },
     async handle(request) {
-      const stop = request.method === "DELETE";
-      if (!stop && request.method !== "GET") {
+      if (request.method !== "GET") {
         return new Response("Method Not Allowed", { status: 405 });
       }
       try {
-        if (stop && !canChange(request)) {
-          return new Response(
-            "Origin is not allowed. Check the allowedOrigins option.",
-            {
-              status: 403,
-            },
-          );
-        }
         const caller = await options.owner?.(request);
         if (options.owner && caller === undefined) {
           return new Response("Authentication is required.", { status: 401 });
@@ -601,7 +624,7 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
         if (!conversationId || !turnId) {
           return new Response("Invalid conversation turn", { status: 400 });
         }
-        const cursor = stop ? 0 : parseCursor(request, turnId);
+        const cursor = parseCursor(request, turnId);
         if (cursor === undefined) {
           return new Response("Invalid Last-Event-ID", { status: 400 });
         }
@@ -611,19 +634,6 @@ export function createGenUIRoutes(options: GenUIChatOptions): GenUIRoutes {
           !lookup || (options.owner && lookup.conversation.owner !== caller)
         ) {
           return new Response("Conversation turn not found", { status: 404 });
-        }
-        if (stop) {
-          const { tag } = lookup.turn.state;
-          if (tag === "pending" || tag === "running") {
-            const controller = controllers.get(`${conversationId}:${turnId}`);
-            if (!controller) {
-              return new Response("This server is not running this turn.", {
-                status: 409,
-              });
-            }
-            controller.abort();
-          }
-          return new Response(null, { status: 204 });
         }
         const subscription = await repository.subscribe(
           conversationId,

@@ -79,19 +79,23 @@ const stop = (
   { conversationId, turnId }: ReturnType<typeof streamIds>,
   headers?: Record<string, string>,
 ) =>
-  routes.stream.handle(
-    new Request(streamRequest(conversationId, turnId), {
-      method: "DELETE",
+  routes.send.handle(
+    new Request("http://localhost/genui/send", {
+      method: "POST",
+      body: new URLSearchParams({ stop_turn: `${conversationId}/${turnId}` }),
       headers,
     }),
   );
 
 const assertStopReplaced = (html: string, body: string) => {
   const control = html.match(
-    /id="([^"]+)"[^>]*>\s*<button [^>]*hx-delete="([^"]+)"[^>]*>Stop<\/button>/,
+    /id="([^"]+)"[^>]*>\s*<button ([^>]*)>Stop<\/button>/,
   );
   assertExists(control);
-  assertStringIncludes(html, `data-hsx-sse-connect="${control[2]}"`);
+  // The button uses the route that each chat application already has.
+  assertStringIncludes(control[2], 'hx-post="/genui/send"');
+  const { conversationId, turnId } = streamIds(html);
+  assertStringIncludes(control[2], `${conversationId}/${turnId}`);
   assertStringIncludes(html, "data-hsx-sse-resume");
   assertStringIncludes(body, `id="${control[1]}"`);
   assertStringIncludes(body, 'hx-swap-oob="innerMorph"');
@@ -1075,26 +1079,29 @@ const streamBody = async (
 };
 
 Deno.test("Stop checks origin before owner and accepts an ended turn", async () => {
+  let user: string | undefined = "alice";
   const routes = createGenUIRoutes({
     repository: createRepository(),
     handler: completeHandler(),
-    owner: (request) =>
-      request.method === "DELETE"
-        ? request.headers.get("x-user") ?? undefined
-        : "alice",
+    owner: () => user,
     allowedOrigins: ["https://partner.example"],
   });
   const { html } = await send(routes.send, "hello");
   const ids = streamIds(html);
   const body = await streamBody(routes, ids);
-  const alice = { "x-user": "alice", origin: "https://partner.example" };
-  const denied = await stop(routes, ids, { origin: "https://other.example" });
-  assertEquals(denied.status, 403);
-  assertEquals((await stop(routes, ids)).status, 401);
-  assertEquals((await stop(routes, ids, { "x-user": "bob" })).status, 404);
-  const missing = await stop(routes, { ...ids, turnId: "unknown" }, alice);
-  assertEquals(missing.status, 404);
-  assertEquals((await stop(routes, ids, alice)).status, 204);
+  const stopAs = async (name: string | undefined, origin?: string) => {
+    user = name;
+    const headers = origin ? { origin } : undefined;
+    return (await stop(routes, ids, headers)).status;
+  };
+  assertEquals(await stopAs(undefined, "https://other.example"), 403);
+  assertEquals(await stopAs(undefined), 401);
+  assertEquals(await stopAs("bob"), 404);
+  assertEquals(await stopAs("alice", "https://partner.example"), 204);
+  for (const turnId of ["unknown", "", "a/b"]) {
+    const missing = await stop(routes, { ...ids, turnId });
+    assertEquals(missing.status, 404);
+  }
   assertStopReplaced(html, body);
 });
 
