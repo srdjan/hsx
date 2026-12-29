@@ -102,8 +102,18 @@ HSX is a monorepo with seven packages:
 table. The standard JSX factory marks its elements, and only marked elements
 expand shortcuts. `plain-jsx-runtime.ts` makes elements without the mark.
 `tools/semantik.test.tsx` checks each value with the kit checker in
-`vendor/semantik/`. Keep that checker and the stylesheets in
-`packages/hsx-styles/vendor/` on the same Semantik release.
+`vendor/semantik/`.
+
+**Latest Semantik, used its own way:** Before you change a view, and before each
+release, compare the tag in `vendor/semantik/README.md` with the latest one:
+`git ls-remote --tags --refs --sort=-v:refname https://github.com/srdjan/semantik.git | head -1`.
+If the latest tag is newer, first update the checker and the stylesheets in
+`packages/hsx-styles/vendor/` together. Then write each view in this order of
+preference: a part from `docs/reference.md` of that Semantik tag, a typed
+shortcut, `SplitStats` or `ServerTabs`, a raw `data-*` attribute, page CSS. Use
+a raw `data-tone` only for a tone that the page defines.
+`examples/semantik.test.ts` sends the pages of each example through the checker.
+It does not see a state after a click, or page CSS that repeats a kit part.
 
 **Type System:**
 
