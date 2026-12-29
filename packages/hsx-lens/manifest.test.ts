@@ -665,3 +665,29 @@ Deno.test("createHsxLens with diagnostics true renders clean state and empty com
   assertStringIncludes(emptyHtml, "No agent-callable components.");
   assertEquals(emptyHtml.includes("<script"), false);
 });
+
+Deno.test("the manifest names a missing target only for a selector of one ID", () => {
+  const warningsFor = (target: string) =>
+    createHsxManifest({
+      appName: "Shop",
+      pages: [{
+        name: "Shop",
+        path: "/",
+        render: () =>
+          jsx("main", {
+            children: [
+              jsx("section", { id: "card", class: "active" }),
+              jsx("section", { id: "größe" }),
+              jsx("form", { get: "/cards", target }),
+            ],
+          }),
+      }],
+    }).warnings.map((warning) => warning.tag);
+
+  for (const present of ["#card", "#card.active", "#größe"]) {
+    assertEquals(warningsFor(present), [], present);
+  }
+  for (const missing of ["#gone", "#_gone", "#-gone", "#größer"]) {
+    assertEquals(warningsFor(missing), ["missing_target"], missing);
+  }
+});

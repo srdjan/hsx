@@ -460,6 +460,13 @@ Deno.test("the HTMX headers name the source, the target and a full page", () => 
   ]);
 });
 
+Deno.test("a target ID can have letters outside ASCII", () => {
+  const { htmx } = open(
+    '<form hx-post="/" hx-target="#größe"></form><p id="größe"></p>',
+  );
+  assertEquals(htmx.headers.get("HX-Target"), "p#gr%C3%B6%C3%9Fe");
+});
+
 Deno.test("text is cleaned as the browser does for each input type", () => {
   const field = (attributes: string, value: string) => {
     const html = `<form><input name="v" ${attributes} value="${value}"></form>`;

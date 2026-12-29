@@ -231,9 +231,14 @@ function isBoundRoute(value: unknown): value is {
     typeof value.template === "string";
 }
 
-function isSimpleIdSelector(selector: string): selector is `#${string}` {
-  return /^#[A-Za-z][A-Za-z0-9_.:-]*$/.test(selector);
-}
+/** Dots and colons in an HTML ID need CSS escaping in a selector. */
+export const isIdSelector = (
+  value: string | undefined,
+): value is HsxTarget["selector"] =>
+  value !== undefined &&
+  /^#(?:-?[a-zA-Z_\u0080-\u{10ffff}]|--)[a-zA-Z0-9_\u0080-\u{10ffff}-]*$/u.test(
+    value,
+  );
 
 function firstVerb(
   props: Props,
@@ -426,7 +431,7 @@ function collectMissingTargetWarnings(
     ] as const;
 
     for (const [attr, selector] of candidates) {
-      if (!selector || !isSimpleIdSelector(selector) || known.has(selector)) {
+      if (!isIdSelector(selector) || known.has(selector)) {
         continue;
       }
       warnings.push({

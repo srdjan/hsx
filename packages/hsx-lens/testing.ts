@@ -1,7 +1,7 @@
 // @light-fp adapter -- parse rendered HTML and construct HTTP requests
 import { type Document, DOMParser, type Element } from "@b-fuze/deno-dom";
 import { fail, ok, type Result } from "@srdjan/hsx/regions";
-import { isRecord } from "./manifest.ts";
+import { isIdSelector, isRecord } from "./manifest.ts";
 
 /** The selector, control ID or attribute that prevented submission. */
 export type FormProblem = {
@@ -364,7 +364,7 @@ function htmxRequest(
     return unsupported("hx-headers");
   }
   const selector = source.getAttribute("hx-target") || "this";
-  if (!/^(this|body|#-?[a-zA-Z_][\w-]*)$/.test(selector)) {
+  if (!/^(this|body)$/.test(selector) && !isIdSelector(selector)) {
     return unsupported("hx-target");
   }
   const target = selector === "this"

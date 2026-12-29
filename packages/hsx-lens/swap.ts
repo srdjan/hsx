@@ -8,6 +8,7 @@ import {
   type HsxInteraction,
   type HsxPageSample,
   type HsxTarget,
+  isIdSelector,
   isRecord,
 } from "./manifest.ts";
 
@@ -123,13 +124,6 @@ const unsupported = (
   reason: Extract<HsxSwapError, { tag: "unsupported_swap" }>["reason"],
 ): Result<never, HsxSwapError> => fail({ tag: "unsupported_swap", reason });
 
-// Dots and colons in an HTML ID need CSS escaping in a selector.
-const simple = (value: string | undefined): value is Selector =>
-  value !== undefined &&
-  /^#(?:-?[a-zA-Z_\u0080-\u{10ffff}]|--)[a-zA-Z0-9_\u0080-\u{10ffff}-]*$/u.test(
-    value,
-  );
-
 const styles = ["innerHTML", "outerHTML", "beforeend", "afterbegin"] as const;
 const styleOf = (name: string) => styles.find((style) => style === name);
 
@@ -205,7 +199,7 @@ const extraWrite = (
 ): HsxResponseWrite | null => {
   const [name, target = selector, rest] = String(marker || true).split(":");
   const swap = name === "true" ? "outerHTML" : styleOf(name);
-  if (!swap || rest !== undefined || !simple(target)) return null;
+  if (!swap || rest !== undefined || !isIdSelector(target)) return null;
   return { kind: "oob", target, swap };
 };
 
@@ -308,7 +302,7 @@ const changes = (
     (["target", "indicator"] as const).flatMap((attr) => {
       const { action, selector: id } = element;
       const selector = action?.[attr];
-      if (!action || !simple(selector) || after.has(selector)) return [];
+      if (!action || !isIdSelector(selector) || after.has(selector)) return [];
       // A control that stays reports only a target that these writes removed.
       if (!before.has(selector) && elements.includes(element)) return [];
       const source = id ?? action.elementPath;
@@ -347,7 +341,7 @@ const statusRule = (
   let target: string | undefined;
   let swap: string | undefined;
   for (const field of (rules.get(rule) ?? "").trim().split(/\s+/)) {
-    if (field.startsWith("target:") && simple(field.slice(7))) {
+    if (field.startsWith("target:") && isIdSelector(field.slice(7))) {
       target = field.slice(7);
     } else if (/^swap:(innerHTML|outerHTML|none)$/.test(field)) {
       swap = field.slice(5);
@@ -434,7 +428,7 @@ export function traceHsxSwap(
     if (!unused.ok) return unused;
     return ok({ status, rule, swap: "none", reason: skipped, warnings: [] });
   }
-  if (!simple(target)) return unsupported("target");
+  if (!isIdSelector(target)) return unsupported("target");
   if (swap !== "innerHTML" && swap !== "outerHTML") return unsupported("swap");
   const root = unique(before, target, "target");
   if (!root.ok) return root;
@@ -481,7 +475,7 @@ export function traceHsxResponse(
   }
   let mainSkipped: HsxResponseTrace["mainSkipped"] = skipped;
   if (!mainSkipped) {
-    if (!simple(target)) return unsupported("target");
+    if (!isIdSelector(target)) return unsupported("target");
     // By default, an empty response clears the target only without extras.
     const [name, modifier = `swapEmpty:${!parts.length}`, ...rest] = spec
       .trim().split(/\s+/);
