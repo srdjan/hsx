@@ -25,12 +25,12 @@ type FieldValue<T> = T extends
 
 /** Rows that a person adds and removes. `key` names a row, so no column can. */
 export type FormRows = {
-  readonly rows: Record<string, FormField> & { readonly key?: never };
+  readonly rows: Readonly<Record<string, FormField>> & { readonly key?: never };
   readonly max: number;
 };
 
 /** The fields of a form, and its groups of rows. */
-export type Definition = Record<string, FormField | FormRows>;
+export type Definition = Readonly<Record<string, FormField | FormRows>>;
 
 type Cell<T> = T extends FormRows
   ? readonly ({ readonly key: string } & FormValues<T["rows"]>)[]
@@ -171,11 +171,11 @@ type Check = (value: string, others: Values) => string | undefined;
 type Checks = Readonly<
   Record<string, Check | Readonly<Record<string, Check>>>
 >;
-type Values = Record<string, string>;
+type Values = Readonly<Record<string, string>>;
 
 const flatFields = (
   definition: Record<string, FormField>,
-  createValues: () => Values,
+  createValues: () => Record<string, string>,
 ) => {
   const names = Object.keys(definition);
   const required = names.filter((name) => definition[name].required);
@@ -217,7 +217,9 @@ const flatFields = (
     values[field] = value;
     return undefined;
   };
-  const parse = (data: Entries): Result<Values, FormFieldError> => {
+  const parse = (
+    data: Entries,
+  ): Result<Record<string, string>, FormFieldError> => {
     const values = createValues();
     for (const [field, value] of data) {
       if (field === ONCE_FIELD) continue;
@@ -296,6 +298,33 @@ const isRowKey = (key: string): boolean =>
   key.length > 0 && key.length <= 64 &&
   [...key].every((char) => KEY_CHARACTERS.includes(char));
 
+/** The untyped fields. `formFields` adds `link` and gives the public type. */
+type BuiltFields = {
+  readonly attrs: Readonly<
+    Record<
+      string,
+      | Control<string>
+      | ((key: string) => Readonly<Record<string, Control<string>>>)
+    >
+  >;
+  readonly schema: {
+    readonly type: string;
+    readonly properties: Readonly<Record<string, unknown>>;
+    readonly required: readonly string[];
+    readonly additionalProperties: boolean;
+  };
+  readonly parse: (data: Entries) => Result<unknown, FormFieldError>;
+  readonly review: (
+    data: Entries,
+    options:
+      | { readonly keep?: readonly string[]; readonly check?: Checks }
+      | undefined,
+  ) => Result<
+    unknown,
+    { readonly unexpected: boolean; readonly fields: unknown }
+  >;
+};
+
 /**
  * Each row is a small form of its own, so its columns work as flat fields. The
  * name of a control in a row is "lines.k3.quantity".
@@ -303,7 +332,7 @@ const isRowKey = (key: string): boolean =>
 export const buildFields = (
   definition: Definition,
   createValues: <T>() => Record<string, T>,
-) => {
+): BuiltFields => {
   const names = Object.keys(definition);
   const flat = flatFields(
     Object.fromEntries(names.flatMap((name) => {

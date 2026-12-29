@@ -26,7 +26,9 @@ import type {
 // =============================================================================
 
 /** Props type for JSX elements */
-export type JsxProps = Record<string, unknown> & { children?: Renderable };
+export type JsxProps = Readonly<Record<string, unknown>> & {
+  children?: Renderable;
+};
 
 /** Props passed to a component, always include optional children */
 export type ComponentProps<P> = P & { children?: Renderable };
@@ -126,7 +128,7 @@ type HsxAttrs = {
   swap?: HsxSwap;
   trigger?: HsxTrigger;
   vals?: Params;
-  headers?: Record<string, string>;
+  headers?: Readonly<Record<string, string>>;
   /** Element(s) to receive the htmx-request class while the request is in flight. Maps to hx-indicator. */
   indicator?: Id<string> | string;
   /** Element(s) to disable for the duration of the request. Maps to hx-disable (HTMX 4; replaces v2 hx-disabled-elt). */
@@ -154,14 +156,14 @@ type HsxAttrs = {
   /** Run native form validation before the request. Maps to hx-validate. */
   validate?: boolean;
   /** Per-element request configuration in HCON or JSON. Maps to hx-config. */
-  config?: string | Record<string, unknown>;
+  config?: string | Readonly<Record<string, unknown>>;
   /**
    * Per-status swap overrides, e.g. {"422": "target:#errors"}. Maps to
    * hx-status:CODE. Named `statusSwap`, not `status`, because `status` is a
    * plausible attribute on a custom element and claiming it would turn a
    * working page into a render error.
    */
-  statusSwap?: Record<string, string>;
+  statusSwap?: Readonly<Record<string, string>>;
   /** Leave this element untouched when morphing. Maps to hx-morph-skip. */
   morphSkip?: boolean;
   /** Leave this element's children untouched when morphing. Maps to hx-morph-skip-children. */
@@ -188,7 +190,7 @@ type HsxAttrs = {
   /** Confirmation prompt for every request inside. Maps to hx-confirm:inherited. */
   confirmInherited?: string;
   /** Headers attached to every request inside. Maps to hx-headers:inherited. */
-  headersInherited?: Record<string, string>;
+  headersInherited?: Readonly<Record<string, string>>;
   /** Shared loading indicator for descendants. Maps to hx-indicator:inherited. */
   indicatorInherited?: Id<string> | string;
   /** Element(s) descendants disable during their request. Maps to hx-disable:inherited. */
@@ -204,7 +206,7 @@ type HsxAttrs = {
   /** History replace behavior for descendants. Maps to hx-replace-url:inherited. */
   replaceUrlInherited?: boolean | string;
   /** Request configuration for descendants. Maps to hx-config:inherited. */
-  configInherited?: string | Record<string, unknown>;
+  configInherited?: string | Readonly<Record<string, unknown>>;
   /** Body encoding for descendants. Maps to hx-encoding:inherited. */
   encodingInherited?: string;
   /** Native form validation for descendants. Maps to hx-validate:inherited. */
@@ -348,7 +350,7 @@ interface GlobalAttrs extends HsxAttrs, StandardGlobalAttrs {
   id?: string;
   className?: string;
   class?: string;
-  style?: string | Record<string, string | number>;
+  style?: string | Readonly<Record<string, string | number>>;
   title?: string;
   lang?: string;
   dir?: "ltr" | "rtl" | "auto";
@@ -662,7 +664,7 @@ interface IframeAttrs extends GlobalAttrs {
 }
 
 /** Accepts any attribute, for elements that HSX cannot describe. */
-type ExtensibleAttrs = Record<string, unknown>;
+type ExtensibleAttrs = Readonly<Record<string, unknown>>;
 
 /** Attributes common to SVG elements. Uses ExtensibleAttrs as a base since SVG
  *  has a very large attribute surface (presentation, geometry, filter primitives,

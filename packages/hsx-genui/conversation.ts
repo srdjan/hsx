@@ -192,7 +192,7 @@ type TurnEntry = {
   readonly conversationId: ConversationId;
   readonly messages: Message[];
   state: TurnState;
-  frames: ReplayFrame[];
+  readonly frames: ReplayFrame[];
   frameBytes: number;
   nextSequence: number;
   readonly subscribers: Set<Subscriber>;

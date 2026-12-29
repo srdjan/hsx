@@ -5,13 +5,13 @@ export interface RenderContext {
   depth: number;
   nodes: number;
   readonly maxDepth?: number;
-  maxNodes?: number;
+  readonly maxNodes?: number;
   usesHtmx: boolean;
   /** set when any client-bus attribute (emit/on/act/...) is encountered */
   usesBus: boolean;
   /** set when an element has `drag` or `drop` */
   usesDrag: boolean;
-  ancestors: string[];
+  readonly ancestors: string[];
   onElement?: (
     tag: string,
     props: Record<string, unknown>,
@@ -37,7 +37,7 @@ export type RenderLate = (
   ctx: RenderContext,
 ) => string | undefined;
 
-export type Props = Record<string, unknown>;
+export type Props = Readonly<Record<string, unknown>>;
 
 /**
  * HTTP verbs that map to hx-* attributes. HTMX 4.0.0 added `query`, the safe
@@ -292,7 +292,7 @@ function needsHsxNormalization(props: Props): boolean {
  */
 function normalizeStatus(
   value: unknown,
-  next: Props,
+  next: Record<string, unknown>,
   ctx: RenderContext,
 ): void {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -376,7 +376,7 @@ function baseNormalize(
 
   // Slow path: copy the plain props, then add the output of each alias. This
   // visits only the keys that the element has, not each entry of the tables.
-  const next: Props = {};
+  const next: Record<string, unknown> = {};
   const aliases: Alias[] = [];
   for (const key of Object.keys(props)) {
     const value = props[key];
@@ -484,7 +484,7 @@ export function normalizeAnchorProps(
   const needsAnchorNorm = behavior !== undefined || hasRouteHref;
 
   // Get base normalization (may or may not copy)
-  let next = baseNormalize(props, ctx);
+  let next: Record<string, unknown> = baseNormalize(props, ctx);
 
   // Anchor-specific normalization
   if (needsAnchorNorm) {

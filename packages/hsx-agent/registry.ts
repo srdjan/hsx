@@ -10,19 +10,19 @@ export type AgentToolFailure =
 export type AgentToolResolution =
   | {
     readonly tag: "ready";
-    readonly args: Record<string, unknown>;
+    readonly args: Readonly<Record<string, unknown>>;
     readonly component: AgentComponent;
   }
   | AgentToolFailure;
 
 export type AgentRegistry = {
   readonly tools: ReadonlyArray<ToolDefinition>;
-  resolve(name: string, args: unknown): AgentToolResolution;
+  readonly resolve: (name: string, args: unknown) => AgentToolResolution;
 };
 
 type RegisteredAgentTool = {
   readonly component: AgentComponent;
-  readonly validate: ValidateFunction<Record<string, unknown>>;
+  readonly validate: ValidateFunction<Readonly<Record<string, unknown>>>;
 };
 
 /** Discover, compile, and index every agent-callable component once. */

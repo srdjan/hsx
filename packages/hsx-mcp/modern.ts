@@ -53,7 +53,7 @@ const nameMatches = (
 export const requestError = (
   message: Extract<ParsedMessage, { readonly tag: "request" }>,
   headers: RepeatedHeaders,
-): Record<string, unknown> | null => {
+): Readonly<Record<string, unknown>> | null => {
   const params = message.params;
   const mismatch = rpcError(
     message.id,

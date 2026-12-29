@@ -37,14 +37,14 @@ export type Message =
  */
 export type ProviderContent = {
   readonly provider: string;
-  readonly content: readonly Record<string, unknown>[];
+  readonly content: readonly Readonly<Record<string, unknown>>[];
 };
 
 /** A tool call made by the AI model. */
 export type ToolCall = {
   readonly id: string;
   readonly name: string;
-  readonly arguments: Record<string, unknown>;
+  readonly arguments: Readonly<Record<string, unknown>>;
 };
 
 // =============================================================================

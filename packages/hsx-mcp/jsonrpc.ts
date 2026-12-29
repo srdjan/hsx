@@ -31,7 +31,7 @@ export type ParsedMessage =
     readonly tag: "request";
     readonly id: JsonRpcId;
     readonly method: string;
-    readonly params: Record<string, unknown>;
+    readonly params: Readonly<Record<string, unknown>>;
   }
   | { readonly tag: "notification"; readonly method: string }
   | { readonly tag: "batch" }
@@ -42,7 +42,9 @@ export type ParsedMessage =
   };
 
 /** Narrow an unknown to a plain object record. */
-export function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(
+  value: unknown,
+): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -79,8 +81,8 @@ export function parseMessage(body: unknown): ParsedMessage {
 /** Build a JSON-RPC result envelope. */
 export function rpcOk(
   id: JsonRpcId,
-  result: Record<string, unknown>,
-): Record<string, unknown> {
+  result: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> {
   return { jsonrpc: "2.0", id, result };
 }
 
@@ -89,8 +91,8 @@ export function rpcError(
   id: JsonRpcId,
   code: number,
   message: string,
-  data?: Record<string, unknown>,
-): Record<string, unknown> {
+  data?: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> {
   return {
     jsonrpc: "2.0",
     id,

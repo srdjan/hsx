@@ -54,7 +54,7 @@ const MAX_CACHED_NAMES = 256;
 const MAX_CACHED_NAME_LENGTH = 64;
 
 /** Map of characters to their HTML entity equivalents */
-const HTML_ESCAPE_MAP: Record<string, string> = {
+const HTML_ESCAPE_MAP: Readonly<Record<string, string>> = {
   "&": "&amp;",
   "<": "&lt;",
   ">": "&gt;",
@@ -604,7 +604,7 @@ export interface RenderHtmlOptions {
    * Called for each HTML element during rendering, before its children are rendered.
    * Throw an Error to reject the element. Used by hsxPage for structural validation.
    */
-  onElement?: (
+  readonly onElement?: (
     tag: string,
     props: Record<string, unknown>,
     ancestors: ReadonlyArray<string>,

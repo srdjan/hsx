@@ -94,5 +94,5 @@ export type McpHandler = {
   /** Tool definitions derived from the shared agent registry. */
   readonly tools: ReadonlyArray<ToolDefinition>;
   /** Returns null when the request is not for basePath; otherwise a Response. */
-  handle(req: Request): Promise<Response> | null;
+  readonly handle: (req: Request) => Promise<Response> | null;
 };

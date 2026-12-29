@@ -23,26 +23,26 @@ type Decoded<Value> = Result<Value, ClaudeProtocolFailure>;
 /** `start` is the block of content_block_start. Deltas add to the other fields. */
 type TextBlock = {
   readonly tag: "text";
-  readonly start: Record<string, unknown>;
+  readonly start: Readonly<Record<string, unknown>>;
   readonly text: string;
 };
 type ToolBlock = {
   readonly tag: "tool";
-  readonly start: Record<string, unknown>;
+  readonly start: Readonly<Record<string, unknown>>;
   readonly id: string;
   readonly name: string;
-  readonly initialInput: Record<string, unknown>;
+  readonly initialInput: Readonly<Record<string, unknown>>;
   readonly json: string;
 };
 type ThinkingBlock = {
   readonly tag: "thinking";
-  readonly start: Record<string, unknown>;
+  readonly start: Readonly<Record<string, unknown>>;
   readonly thinking: string;
   readonly signature: string;
 };
 type RedactedBlock = {
   readonly tag: "redacted";
-  readonly start: Record<string, unknown>;
+  readonly start: Readonly<Record<string, unknown>>;
 };
 type UnknownBlock = { readonly tag: "unknown" };
 type ContentBlock =
@@ -58,7 +58,8 @@ export type ClaudeCodecState = {
   readonly phase: "awaiting_message" | "streaming" | "stopped";
   readonly blocks: ReadonlyMap<number, ContentBlock>;
   /** Stopped blocks with their index, as a later request sends them back. */
-  readonly content: readonly (readonly [number, Record<string, unknown>])[];
+  readonly content:
+    readonly (readonly [number, Readonly<Record<string, unknown>>])[];
   readonly stop: "truncated" | "refused" | undefined;
   /** Why the arguments of a stopped tool call are not usable. */
   readonly invalidCall: Fail<ClaudeProtocolFailure> | undefined;

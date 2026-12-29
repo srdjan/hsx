@@ -18,6 +18,7 @@
     "light-fp/type-forms": 2
   },
   "packages/hsx-agent/types.ts": {
+    "light-fp/function-forms": 1,
     "light-fp/type-forms": 2
   },
   "packages/hsx-genui/agent-loop.ts": {
@@ -141,7 +142,7 @@
     "light-fp/operator-forms": 20,
     "light-fp/prefer-type-for-data": 1,
     "light-fp/pure-module": 5,
-    "light-fp/readonly-data": 10,
+    "light-fp/readonly-data": 9,
     "light-fp/statement-forms": 1,
     "light-fp/type-forms": 8
   },

@@ -32,7 +32,7 @@ export type GenUIError =
 export type ToolDefinition = {
   readonly name: string;
   readonly description: string;
-  readonly parameters: Record<string, unknown>;
+  readonly parameters: Readonly<Record<string, unknown>>;
 };
 
 /** Options for creating a catalog. */
@@ -47,13 +47,16 @@ export type WidgetCatalog = {
   readonly widgets: ReadonlyMap<string, ErasedGenUIWidget>;
 
   /** Generate tool definitions for an AI provider. */
-  toTools(): ReadonlyArray<ToolDefinition>;
+  readonly toTools: () => ReadonlyArray<ToolDefinition>;
 
   /** Render a widget by tag name with raw props (validated internally). */
-  render(tag: string, rawProps: unknown): Result<string, GenUIError>;
+  readonly render: (
+    tag: string,
+    rawProps: unknown,
+  ) => Result<string, GenUIError>;
 
   /** Get design guidelines as an AI-readable string. */
-  guidelines(): string;
+  readonly guidelines: () => string;
 };
 
 // =============================================================================

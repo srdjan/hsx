@@ -31,7 +31,7 @@ export type HsxLensComponent = {
 export type HsxLensWidget = {
   readonly tag: string;
   readonly description?: string;
-  readonly schema?: Record<string, unknown>;
+  readonly schema?: Readonly<Record<string, unknown>>;
   readonly category?: string;
   readonly shadow?: "open" | "closed" | "none";
   readonly observed?: ReadonlyArray<string>;
@@ -50,14 +50,14 @@ export type HsxManifestComponent = {
     readonly name: string;
     readonly description: string;
     readonly method: HttpMethod;
-    readonly schema: Record<string, unknown>;
+    readonly schema: Readonly<Record<string, unknown>>;
   };
 };
 
 export type HsxManifestWidget = {
   readonly tag: string;
   readonly description?: string;
-  readonly schema?: Record<string, unknown>;
+  readonly schema?: Readonly<Record<string, unknown>>;
   readonly category?: string;
   readonly shadow?: "open" | "closed" | "none";
   readonly observed?: ReadonlyArray<string>;
@@ -93,10 +93,10 @@ export type HsxInteraction = {
   readonly sync?: string;
   readonly confirm?: string;
   readonly swapOob?: string;
-  readonly vals?: Record<string, unknown>;
-  readonly headers?: Record<string, unknown>;
+  readonly vals?: Readonly<Record<string, unknown>>;
+  readonly headers?: Readonly<Record<string, unknown>>;
   /** Each other HSX attribute of the element, such as `emit` or `targetInherited`. */
-  readonly attrs?: Record<string, unknown>;
+  readonly attrs?: Readonly<Record<string, unknown>>;
 };
 
 export type HsxWarning =
@@ -157,7 +157,7 @@ export type HsxManifestOptions = {
 // Internal helpers
 // =============================================================================
 
-type Props = Record<string, unknown>;
+type Props = Readonly<Record<string, unknown>>;
 
 type PageCollection = {
   readonly targets: HsxTarget[];
@@ -191,7 +191,9 @@ const FIELD_ATTRS: readonly string[] = [
   "headers",
 ];
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(
+  value: unknown,
+): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 

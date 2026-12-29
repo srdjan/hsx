@@ -15,12 +15,12 @@ type PathParams<Path extends string> = Path extends
 
 /** Values accepted while binding a route template. */
 export type BuildParamsFromPath<Path extends string> =
-  [PathParams<Path>] extends [never] ? Record<string, never>
+  [PathParams<Path>] extends [never] ? Readonly<Record<string, never>>
     : { readonly [Name in PathParams<Path>]: string | number };
 
 /** Values returned after matching and decoding a pathname. */
 export type MatchedParamsFromPath<Path extends string> =
-  [PathParams<Path>] extends [never] ? Record<string, never>
+  [PathParams<Path>] extends [never] ? Readonly<Record<string, never>>
     : { readonly [Name in PathParams<Path>]: string };
 
 /** A route value that is safe to place in HTML and HTMX URL attributes. */
@@ -31,16 +31,16 @@ export type BoundRoute<Path extends string = string> = {
 };
 
 type RouteBinder<Path extends string> = [PathParams<Path>] extends [never] ? {
-    bind(): BoundRoute<Path>;
+    readonly bind: () => BoundRoute<Path>;
   }
   : {
-    bind(params: BuildParamsFromPath<Path>): BoundRoute<Path>;
+    readonly bind: (params: BuildParamsFromPath<Path>) => BoundRoute<Path>;
   };
 
 /** A route template that must be bound before it can be rendered as a URL. */
 export type Route<Path extends string> = {
   readonly path: Path;
-  match(pathname: string): MatchedParamsFromPath<Path> | null;
+  readonly match: (pathname: string) => MatchedParamsFromPath<Path> | null;
 } & RouteBinder<Path>;
 
 const fail = (message: string): never => {
@@ -212,14 +212,16 @@ export const emitProps = <Name extends string, Detail extends Params>(
  * The client bus sends this event when a live region that `place()` made loses
  * its stream. The region keeps its last state. `target` is the ID of the region.
  */
-export const liveLost: EventName<"hsx:live-lost", { target: string }> = event(
-  "hsx:live-lost",
-);
+export const liveLost: EventName<"hsx:live-lost", { readonly target: string }> =
+  event(
+    "hsx:live-lost",
+  );
 
 /** The client bus sends this event when a lost live region is live again. */
-export const liveBack: EventName<"hsx:live-back", { target: string }> = event(
-  "hsx:live-back",
-);
+export const liveBack: EventName<"hsx:live-back", { readonly target: string }> =
+  event(
+    "hsx:live-back",
+  );
 
 /** The name of the hidden key of `once()`. */
 export const ONCE_FIELD = "hsx-once";
@@ -228,17 +230,19 @@ export const ONCE_FIELD = "hsx-once";
  * The client bus sends this event when a form with a `once()` key gets no
  * answer, and goes out again. `target` is the ID of the form.
  */
-export const saveLost: EventName<"hsx:save-lost", { target: string }> = event(
-  "hsx:save-lost",
-);
+export const saveLost: EventName<"hsx:save-lost", { readonly target: string }> =
+  event(
+    "hsx:save-lost",
+  );
 
 /**
  * The client bus sends this event when the wait after `saveLost` ends: an
  * answer arrived, or the person changed the form.
  */
-export const saveBack: EventName<"hsx:save-back", { target: string }> = event(
-  "hsx:save-back",
-);
+export const saveBack: EventName<"hsx:save-back", { readonly target: string }> =
+  event(
+    "hsx:save-back",
+  );
 
 /**
  * The client bus sends this event while a request with a file goes out, when
@@ -247,7 +251,7 @@ export const saveBack: EventName<"hsx:save-back", { target: string }> = event(
  */
 export const uploadProgress: EventName<
   "hsx:upload-progress",
-  { target: string; percent: number }
+  { readonly target: string; readonly percent: number }
 > = event("hsx:upload-progress");
 
 /**
@@ -281,10 +285,10 @@ export type HsxTrigger =
   | "revealed"
   | "load"
   | `every ${number}s`
-  | (string & Record<never, never>);
+  | (string & Readonly<Record<never, never>>);
 
 /** A URL that is already concrete and safe to serialize. */
 export type Urlish = string | BoundRoute;
 
 /** JSON-like attribute values such as hx-vals and event details. */
-export type Params = Record<string, unknown>;
+export type Params = Readonly<Record<string, unknown>>;

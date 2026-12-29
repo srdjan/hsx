@@ -61,7 +61,7 @@ export type ProtocolOptions = {
 /** Resolved dispatch context. */
 export type ProtocolContext = {
   readonly tools: ReadonlyArray<ToolDefinition>;
-  readonly listedTools: readonly Record<string, unknown>[];
+  readonly listedTools: readonly Readonly<Record<string, unknown>>[];
   readonly registry: AgentRegistry;
   readonly invokeTool: AgentToolInvoker;
   readonly reportError: AgentErrorReporter;
@@ -190,10 +190,10 @@ export async function dispatch(
   ctx: ProtocolContext,
   id: JsonRpcId,
   method: string,
-  params: Record<string, unknown>,
+  params: Readonly<Record<string, unknown>>,
   sourceRequest: Request,
   origin: string,
-): Promise<Record<string, unknown>> {
+): Promise<Readonly<Record<string, unknown>>> {
   const modern = isModern(params);
   if (!modern && method === "ping") return rpcOk(id, {});
   if (!modern && method === "initialize") {

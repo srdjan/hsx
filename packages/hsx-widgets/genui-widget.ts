@@ -35,7 +35,7 @@ export type GenUIWidget<P> = Widget<P> & {
   readonly description: string;
 
   /** JSON Schema for props, used to generate AI tool parameters. */
-  readonly schema: Record<string, unknown>;
+  readonly schema: Readonly<Record<string, unknown>>;
 
   /**
    * Optional example prompt-to-props mappings for few-shot guidance.

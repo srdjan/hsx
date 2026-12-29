@@ -41,7 +41,7 @@
     "ajv": "npm:ajv@8.20.0",
     "playwright": "npm:playwright@1.66.1",
     "playwright/test": "npm:playwright@1.66.1/test",
-    "light-fp-lint": "jsr:@srdjan/light-fp-lint@0.15.0"
+    "light-fp-lint": "jsr:@srdjan/light-fp-lint@0.16.0"
   },
   "compilerOptions": {
     "jsx": "react-jsx",
