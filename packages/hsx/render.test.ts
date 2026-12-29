@@ -142,6 +142,62 @@ Deno.test("escapes all special characters", () => {
   assertEquals(html, "<span>&lt;&gt;&amp;&quot;&#x27;</span>");
 });
 
+Deno.test("an address that is code gets a scheme that no browser runs", () => {
+  const code = [
+    "javascript:alert(1)",
+    "JavaScript:alert(1)",
+    " \u0001java\nscript\t:alert(1)",
+    "js:alert(1)",
+  ];
+  const addresses = [
+    ["a", "href"],
+    ["a", "xlink:href"],
+    ["iframe", "src"],
+    ["object", "data"],
+    ["form", "action"],
+    ["button", "formAction"],
+    ["button", "get"],
+    ["button", "post"],
+    ["button", "put"],
+    ["button", "patch"],
+    ["button", "delete"],
+    ["button", "query"],
+  ];
+  for (const [tag, name] of addresses) {
+    for (const value of code) {
+      const element = new DOMParser().parseFromString(
+        renderHtml(jsx(tag, { [name]: value }), { injectHtmx: false }),
+        "text/html",
+      ).querySelector(tag);
+      assertEquals(
+        [...element?.attributes ?? []].map((attribute) => attribute.value),
+        [`unsafe:${value}`],
+        `${name}=${value}`,
+      );
+    }
+  }
+});
+
+Deno.test("only a complete code scheme changes an address, and other text stays", () => {
+  const same = (tag: string, name: string, value: string): void =>
+    assertEquals(
+      renderHtml(jsx(tag, { [name]: value })),
+      `<${tag} ${name}="${value}"></${tag}>`,
+    );
+  for (
+    const address of [
+      "/js:1",
+      "jsx",
+      "js/app.js",
+      "javascript.html",
+      "?q=js:1",
+      "#js:",
+    ]
+  ) same("a", "href", address);
+  same("p", "title", "js: the good parts");
+  same("button", "value", "javascript:");
+});
+
 // =============================================================================
 // CSS Injection Prevention Tests
 // =============================================================================

@@ -3276,8 +3276,11 @@ markup.
 - **Style objects.** HSX leaves out a declaration that can load a file, such as
   `url()` or `image-set()`, and one with a backslash. Put these in a stylesheet.
   HSX does not check a `style` string.
-- **URLs.** Your application owns the values of attributes such as `href`,
-  `src`, and `srcdoc`. Validate untrusted values first.
+- **URLs.** A browser runs an address that starts with `javascript:` as code.
+  HSX puts `unsafe:` before it in `href`, `src`, `action`, and each request
+  attribute, so a click does nothing. HTMX also runs a `confirm` text that
+  starts with `js:`, and HSX makes it plain text. Your application owns each
+  other check of an address, and the content of `srcdoc`.
 - **Route parameters.** `match()` returns strings from the URL. Validate them in
   the handler.
 - **Compression.** The size of a compressed page can expose a secret, such as a

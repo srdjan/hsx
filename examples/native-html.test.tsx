@@ -189,6 +189,37 @@ Deno.test("data-hx attributes in sanitized HTML send no request", async () => {
   assertEquals(requests, ["/more"]);
 });
 
+Deno.test("an address or a question that a person wrote never runs as code", async () => {
+  const code = (name: string) => `window.ran = "${name}"`;
+  const tree = (
+    <body boostInherited>
+      <a href={`javascript:void(${code("link")})`}>Link</a>
+      <a href={` Java\tScript:void(${code("hidden")})`}>Hidden</a>
+      <a href={`js:${code("boosted")}`}>Boosted</a>
+      <form method="post" action={`javascript:void(${code("form")})`}>
+        <button type="submit">Form</button>
+      </form>
+      <button type="button" delete="/item" confirm={`js:${code("question")}`}>
+        Question
+      </button>
+    </body>
+  );
+  await withPage(() => render(tree, { doctype: true }), async (page) => {
+    const questions: string[] = [];
+    page.on("dialog", (dialog) => {
+      questions.push(dialog.message().trim());
+      return dialog.dismiss();
+    });
+    for (const name of ["Link", "Hidden", "Boosted", "Form", "Question"]) {
+      await page.getByText(name, { exact: true }).click();
+      await page.waitForTimeout(50);
+      assertEquals(await page.evaluate("window.ran"), undefined, name);
+    }
+    assertEquals(questions, [`js:${code("question")}`]);
+    // Chrome tells the developer that it did not open the address.
+  }, { path: "/", status: "Failed to launch 'unsafe:'" });
+});
+
 Deno.test("a form on another site cannot change the application", async () => {
   let saves = 0;
   const Save = hsxComponent("/save", {

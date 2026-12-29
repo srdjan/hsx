@@ -24,6 +24,7 @@ import {
   type RenderLate,
 } from "./hsx-normalize.ts";
 import { isObject } from "./is-object.ts";
+import { plainAddress } from "./plain-address.ts";
 import { BUS_HREF, HTMX_HREF } from "./script-hrefs.ts";
 
 const VOID_ELEMENTS = new Set([
@@ -245,7 +246,7 @@ function propsToAttrs(props: Props): string {
           ID_REFERENCES.includes(attrName.toLowerCase())
         ? text.slice(1)
         : text;
-      result += ` ${attrName}="${escapeHtml(bare)}"`;
+      result += ` ${attrName}="${escapeHtml(plainAddress(attrName, bare))}"`;
       continue;
     }
 
