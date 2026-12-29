@@ -9,7 +9,7 @@ async function assertEmptyList(body: FormData | URLSearchParams) {
   const html = await response.text();
   assertStringIncludes(html, 'id="todo-list"');
   assertStringIncludes(html, 'hx-swap-oob="outerMorph"');
-  assertStringIncludes(html, 'data-empty="true"');
+  assertStringIncludes(html, "No todos yet");
 }
 
 Deno.test("AddTodo leaves the list empty when text is repeated", () =>

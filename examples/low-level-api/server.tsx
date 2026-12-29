@@ -6,6 +6,11 @@
  */
 import { HtmxConfig, id, render, renderHtml, route } from "@srdjan/hsx";
 import { serveAssets } from "@srdjan/hsx/assets";
+import {
+  HSX_STYLES_HREF,
+  HSX_STYLES_PATH,
+  hsxStyles,
+} from "@srdjan/hsx-styles";
 
 const routes = {
   time: route("/time"),
@@ -25,41 +30,34 @@ function Page() {
         {/* hsxPage adds this for you; the low-level path declares it. */}
         <HtmxConfig />
         <title>Low-Level HSX API</title>
-        <style>
-          {`
-body { font-family: system-ui, sans-serif; margin: 2rem; }
-main { max-width: 32rem; }
-button { padding: 0.5rem 0.75rem; margin-right: 0.5rem; }
-#output { margin-top: 1rem; padding: 1rem; border: 1px solid #ddd; min-height: 3rem; }
-`}
-        </style>
+        <link rel="stylesheet" href={HSX_STYLES_HREF} />
       </head>
       <body>
-        <main>
-          <header>
+        <div class="shell">
+          <main class="center stack" data-width="narrow">
             <h1>Low-Level HSX API</h1>
-          </header>
-          <p>Directly using render/renderHtml and manual route handling.</p>
-          <div>
-            <button
-              type="button"
-              get={routes.time.bind()}
-              target={ids.output}
-              swap="innerHTML"
-            >
-              Show Time
-            </button>
-            <button
-              type="button"
-              get={routes.joke.bind()}
-              target={ids.output}
-              swap="innerHTML"
-            >
-              Tell Joke
-            </button>
-          </div>
-          <div id="output">Click a button to load content.</div>
-        </main>
+            <p>Directly using render/renderHtml and manual route handling.</p>
+            <div class="cluster">
+              <button
+                type="button"
+                get={routes.time.bind()}
+                target={ids.output}
+                swap="innerHTML"
+              >
+                Show Time
+              </button>
+              <button
+                type="button"
+                get={routes.joke.bind()}
+                target={ids.output}
+                swap="innerHTML"
+              >
+                Tell Joke
+              </button>
+            </div>
+            <div id="output" class="card">Click a button to load content.</div>
+          </main>
+        </div>
       </body>
     </html>
   );
@@ -98,7 +96,7 @@ export const handler = (req: Request): Response | Promise<Response> => {
   if (url.pathname === routes.time.path) return handleTime();
   if (url.pathname === routes.joke.path) return handleJoke();
 
-  return serveAssets(req) ??
+  return serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
     new Response("Not found", { status: 404 });
 };
 

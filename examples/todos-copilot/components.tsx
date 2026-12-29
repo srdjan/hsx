@@ -46,20 +46,20 @@ function clearDone(): void {
 
 export function TodoListView(): Renderable {
   return (
-    <ul id="todo-list" swapOob="outerMorph">
+    <ul id="todo-list" class="stack" role="list" swapOob="outerMorph">
       {todos.length === 0
-        ? <li data-empty="true">No todos yet. Add one, or ask the copilot.</li>
+        ? <li>No todos yet. Add one, or ask the copilot.</li>
         : todos.map((t) => (
-          <li data-done={t.done ? "true" : undefined}>
+          <li class="cluster" data-done={t.done ? "true" : undefined}>
             <button
               type="button"
-              class="toggle"
+              data-size="sm"
               post={ToggleTodo.bind({ id: t.id })}
               swap="none"
             >
               toggle
             </button>
-            <span class="text">{t.text}</span>
+            {t.done ? <s>{t.text}</s> : t.text}
           </li>
         ))}
     </ul>

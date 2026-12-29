@@ -595,8 +595,9 @@ Deno.test("todos-copilot: the chat clears the finished todos", async () => {
     content: [{
       type: "tool_result",
       tool_use_id: "call-1",
-      content: `HTTP 200\n<ul id="todo-list" hx-swap-oob="outerMorph">` +
-        `<li data-empty="true">No todos yet. Add one, or ask the copilot.` +
+      content: `HTTP 200\n<ul id="todo-list" class="stack" role="list" ` +
+        `hx-swap-oob="outerMorph">` +
+        `<li>No todos yet. Add one, or ask the copilot.` +
         `</li></ul>`,
     }],
   }]);

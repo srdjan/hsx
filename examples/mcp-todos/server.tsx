@@ -15,6 +15,11 @@
 
 import { hsxComponent, hsxPage, serveComponents } from "@srdjan/hsx";
 import { serveAssets } from "@srdjan/hsx/assets";
+import {
+  HSX_STYLES_HREF,
+  HSX_STYLES_PATH,
+  hsxStyles,
+} from "@srdjan/hsx-styles";
 import { type AgentToolInvoker, toRequest } from "@srdjan/hsx-agent/registry";
 import { createMcpHandler } from "@srdjan/hsx-mcp";
 import {
@@ -48,14 +53,7 @@ const mcp = createMcpHandler({
 });
 
 const STYLES = `
-:root { color-scheme: light dark; }
-body { font-family: system-ui, -apple-system, sans-serif; margin: 0; }
-main { max-width: 36rem; margin: 0 auto; padding: 1.5rem; }
-#todo-list { list-style: none; margin: 1rem 0; padding: 0; display: grid; gap: 0.5rem; }
-#todo-list li { display: flex; align-items: center; gap: 0.625rem; padding: 0.5rem 0.625rem; border: 1px solid #d1d5db; border-radius: 0.5rem; }
-#todo-list li[data-done="true"] .text { text-decoration: line-through; opacity: 0.6; }
-.add-form { display: flex; gap: 0.5rem; }
-.add-input { flex: 1; padding: 0.5rem 0.7rem; }
+  [data-page-line] input { flex: 1; min-inline-size: 0; }
 `;
 
 const Page = hsxPage(() => (
@@ -64,29 +62,37 @@ const Page = hsxPage(() => (
       <meta charSet="utf-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
       <title>MCP Todos - HSX Example</title>
+      <link rel="stylesheet" href={HSX_STYLES_HREF} />
       <style>{STYLES}</style>
     </head>
     <body>
-      <main>
-        <header>
+      <div class="shell">
+        <main class="center stack" data-width="narrow">
           <h1>MCP Todos</h1>
-        </header>
-        <p>
-          Same components serve HTMX here and MCP at <code>/mcp</code>{" "}
-          with no API key required.
-        </p>
-        <TodoListView />
-        <form class="add-form" post={AddTodo.bind()} swap="none">
-          <input
-            class="add-input"
-            type="text"
-            name="text"
-            placeholder="New todo..."
-            autocomplete="off"
-          />
-          <button type="submit">Add</button>
-        </form>
-      </main>
+          <p>
+            Same components serve HTMX here and MCP at <code>/mcp</code>{" "}
+            with no API key required.
+          </p>
+          <section class="card stack" aria-label="Todos">
+            <TodoListView />
+            <form
+              class="cluster"
+              post={AddTodo.bind()}
+              swap="none"
+              data-page-line
+            >
+              <input
+                type="text"
+                name="text"
+                aria-label="New todo"
+                placeholder="New todo..."
+                autocomplete="off"
+              />
+              <button type="submit" data-variant="primary">Add</button>
+            </form>
+          </section>
+        </main>
+      </div>
     </body>
   </html>
 ));
@@ -98,7 +104,7 @@ export const handler = (req: Request): Response | Promise<Response> => {
   if (pathname === "/") return Page.render();
 
   return mcp.handle(req) ??
-    serveAssets(req) ??
+    serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
     serveComponents(components, req) ??
     new Response("Not found", { status: 404 });
 };
