@@ -1152,6 +1152,24 @@ Deno.test("boosted-pages: a link changes the page and keeps the list", () =>
     assert((await missing.text()).includes("Recipe not found"));
   }));
 
+Deno.test("boosted-pages: Back after several links asks for one page", () =>
+  withExample("boosted-pages", async (page, url) => {
+    await page.goto(url);
+    for (const name of ["Lentil soup", "Flatbread"]) {
+      await page.getByRole("link", { name }).click();
+      await expect(page.getByRole("heading", { name })).toBeVisible();
+    }
+    const asked: string[] = [];
+    page.on("request", (request) => {
+      if (request.resourceType() === "fetch") asked.push(request.url());
+    });
+    await page.goBack();
+    await expect(page.getByRole("heading", { name: "Lentil soup" }))
+      .toBeVisible();
+    await page.waitForLoadState("networkidle");
+    assertEquals(asked, [`${url}/recipes/lentil-soup`]);
+  }));
+
 Deno.test("inline-edit: a contact is edited, deleted, and restored", () =>
   withExample("inline-edit", async (page, url) => {
     await page.goto(url);

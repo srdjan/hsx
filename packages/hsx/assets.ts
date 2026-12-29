@@ -23,7 +23,9 @@ import { entityTag, holdsTag } from "./entity-tag.ts";
 export type AssetFiles = Readonly<Record<string, string>>;
 
 const SCRIPTS: AssetFiles = {
-  "/static/htmx.js": htmxScript,
+  // HTMX runs the scripts of a swapped body again. A second HTMX in the page
+  // sends each request of the Back button again.
+  "/static/htmx.js": `if(!window.htmx){${htmxScript}}`,
   // The browser does not need the full-line comments, the indentation, and a
   // line break after a character that always continues.
   "/static/hsx-bus.js": busScript
