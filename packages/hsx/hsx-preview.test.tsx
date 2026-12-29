@@ -272,6 +272,7 @@ Deno.test("preview: an approval is good for ten minutes", async () => {
   const now = Date.now;
   const start = now();
   try {
+    Date.now = () => start;
     const { prices, Cut } = shop({ tent: 100 });
     const { form } = await ask(Cut);
     Date.now = () => start + 10 * 60_000 + 1;
