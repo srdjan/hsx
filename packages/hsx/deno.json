@@ -8,7 +8,8 @@
     "./regions": "./regions.ts",
     "./routes": "./routes.ts",
     "./components": "./components.ts",
-    "./assets": "./assets.ts"
+    "./assets": "./assets.ts",
+    "./dev": "./dev.ts"
   },
   "publish": {
     "exclude": [

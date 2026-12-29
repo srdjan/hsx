@@ -131,6 +131,25 @@ not match an asset.
 The package has the minified HTMX 4.0.2. To use another path or version, turn
 off the automatic script with `injectHtmx: false`, and add your own tag.
 
+### See each edit at once
+
+During development, load `@srdjan/hsx/dev` before your server:
+
+```bash
+deno run --watch --preload=jsr:@srdjan/hsx/dev --allow-net server.tsx
+```
+
+When you save a file, the open page gets the new HTML and changes in place. The
+texts in the fields, the focus, the scroll position, and an open `<dialog>` or
+`<details>` stay. A page without HTMX loads again.
+
+A panel shows a fault of the server with its file and line. It also shows that
+the server does not run, for example after a syntax error, until you repair the
+file.
+
+Your application does not import the module, so it cannot run in production by
+accident. It acts only on `localhost`, `*.localhost`, `127.0.0.1`, and `[::1]`.
+
 ## Attributes
 
 ```tsx

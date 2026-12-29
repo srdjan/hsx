@@ -1,0 +1,119 @@
+// @light-fp adapter -- browser runtime
+// @ts-nocheck: This authored browser runtime is validated through browser tests.
+/**
+ * The page side of `@srdjan/hsx/dev`. It holds a stream to the server. When the
+ * server has started again, it gets the page again and morphs the present one.
+ */
+(() => {
+  "use strict";
+  // HTMX runs each script of a swapped body again.
+  const RUNNING = Symbol.for("hsx.dev.running");
+  if (document[RUNNING]) return;
+  document[RUNNING] = true;
+
+  const STYLES = 'style, link[rel="stylesheet"]';
+  // A start takes about 0.3 seconds. After 20 fast tries, the server is down.
+  const FAST_TRIES = 20;
+  let { run } = document.currentScript.dataset;
+  let tries = 0;
+  let stream, timer, panel;
+
+  /** The panel is outside <body>, so no morph removes it. */
+  const show = (text) => {
+    hide();
+    panel = document.createElement("aside");
+    panel.popover = "manual";
+    panel.role = "alert";
+    panel.style.cssText =
+      "inset:auto 1rem 1rem auto;max-width:min(40rem,calc(100vw - 2rem));" +
+      "box-sizing:border-box;padding:.75rem;border:2px solid #f87171;" +
+      "border-radius:.5rem;background:#1c1917;color:#fef2f2;text-align:end;" +
+      "font:14px/1.5 system-ui";
+    const message = document.createElement("pre");
+    message.textContent = text;
+    message.style.cssText =
+      "all:initial;display:block;margin-bottom:.5rem;color:inherit;" +
+      "font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;" +
+      "overflow-wrap:anywhere";
+    const close = document.createElement("button");
+    close.type = "button";
+    close.textContent = "Close";
+    close.onclick = hide;
+    panel.append(message, close);
+    document.documentElement.append(panel);
+    panel.showPopover();
+  };
+  const hide = () => {
+    panel?.remove();
+    panel = undefined;
+  };
+
+  /** Loads each new style before it removes the old ones. */
+  const changeStyles = async (next) => {
+    const old = [...document.head.querySelectorAll(STYLES)];
+    const added = [...next.head.querySelectorAll(STYLES)].map((style) =>
+      document.importNode(style, true)
+    );
+    const loaded = added.filter((style) => style.localName === "link").map(
+      (link) => new Promise((done) => link.onload = link.onerror = done),
+    );
+    document.head.append(...added);
+    await Promise.all(loaded);
+    old.forEach((style) => style.remove());
+  };
+
+  const reload = async () => {
+    hide();
+    const answer = await fetch(location.href, {
+      headers: { "accept": "text/html", "HX-Request-Type": "full" },
+      cache: "no-store",
+    }).catch(() => undefined);
+    // Another edit stopped the server, and the next start calls this again.
+    if (!answer) return;
+    const text = await answer.text();
+    if (!answer.ok) {
+      if (!panel) show(`${answer.status} ${answer.statusText}`);
+      return;
+    }
+    if (!globalThis.htmx) return location.reload();
+    await changeStyles(new DOMParser().parseFromString(text, "text/html"));
+    const { morphIgnore } = htmx.config;
+    // The server does not know that a person opened a dialog or <details>.
+    htmx.config.morphIgnore = [...morphIgnore, "open"];
+    try {
+      await htmx.swap({
+        text,
+        sourceElement: document.body,
+        target: document.body,
+        swap: "innerMorph",
+      });
+    } finally {
+      htmx.config.morphIgnore = morphIgnore;
+    }
+  };
+
+  const connect = () => {
+    stream = new EventSource("/__hsx/dev");
+    stream.addEventListener("run", ({ data }) => {
+      tries = 0;
+      if (data === run) return;
+      run = data;
+      reload();
+    });
+    stream.addEventListener("fault", ({ data }) => show(data));
+    stream.addEventListener("error", () => {
+      stream.close();
+      tries++;
+      if (tries === FAST_TRIES) show("The server does not run.");
+      timer = setTimeout(connect, tries < FAST_TRIES ? 50 : 1000);
+    });
+  };
+
+  // A browser opens at most six connections to one host.
+  document.addEventListener("visibilitychange", () => {
+    stream.close();
+    clearTimeout(timer);
+    if (!document.hidden) connect();
+  });
+  connect();
+})();

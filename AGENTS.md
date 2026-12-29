@@ -29,6 +29,7 @@ deno task quality
 
 # Run examples
 deno task examples           # All examples on one page, port 8000
+deno task dev                # The same page, and it follows each edit
 deno task example:todos      # Todos example on port 8000
 deno task example:hsx-components  # HSX Components example
 
@@ -209,6 +210,10 @@ import { createMcpHandler } from "@srdjan/hsx-mcp";
 - `@srdjan/hsx/assets` - `serveAssets`, `createAssetHandler`, the HTMX and
   client-bus files for the browser (isolated per-handler ETag caching for fixed
   `extra` files)
+- `@srdjan/hsx/dev` - a module for `deno run --watch --preload`, never an
+  import: the open page follows each edit and shows server faults. In this
+  repository, a bare name after `--preload` fails with `--watch`, so use the
+  file path
 
 **GenUI (packages/hsx-genui/):**
 
