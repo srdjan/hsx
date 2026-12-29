@@ -37,6 +37,18 @@ Deno.test("a button keeps its JSX source across component boundaries", () => {
 // @ts-expect-error plain buttons have no variant alias
 void <button type="button" variant="danger" />;
 
+Deno.test("plain and standard siblings keep their own tone rules", () => {
+  assertEquals(
+    renderHtml(
+      <>
+        <span {...{ tone: "warning" }} />
+        {jsx("span", { tone: "info" })}
+      </>,
+    ),
+    '<span tone="warning"></span><span data-tone="info"></span>',
+  );
+});
+
 Deno.test("plain fragments preserve interactions, escaping and custom attributes", () => {
   assertEquals(
     renderHtml(

@@ -13,8 +13,9 @@ import {
   isVNode,
 } from "./jsx-runtime.ts";
 import {
+  aliasesFor,
   type AttributeError,
-  expandVariant,
+  expandAliases,
   SEMANTIK,
 } from "./semantik-attrs.ts";
 import {
@@ -413,20 +414,19 @@ function checkedTagParts(tag: string): TagParts {
   return parts;
 }
 
-function variantError(tag: string, error: AttributeError): never {
+function attributeError(tag: string, error: AttributeError): never {
   switch (error.tag) {
     case "invalid": {
       const value = typeof error.value === "string"
         ? JSON.stringify(error.value)
         : typeof error.value;
-      return fail(`<${tag}> invalid variant ${value}`);
+      return fail(`<${tag}> invalid ${error.alias} ${value}`);
     }
     case "conflict":
-      return fail(`<${tag}> variant conflicts with ${error.name}`);
+      return fail(`<${tag}> ${error.alias} conflicts with ${error.name}`);
   }
 }
 
-/** Render a native HTML element. */
 function renderElement(
   tag: string,
   rawProps: Props,
@@ -444,12 +444,10 @@ function renderElement(
   }
 
   let input = rawProps;
-  if (
-    semantik && tag === "button" && Object.hasOwn(rawProps, "variant") &&
-    rawProps.variant !== undefined && !isForeignContent(ctx.ancestors)
-  ) {
-    const expanded = expandVariant(rawProps);
-    if (!expanded.ok) return variantError(tag, expanded.error);
+  const aliases = semantik && aliasesFor(tag, rawProps);
+  if (aliases && !isForeignContent(ctx.ancestors)) {
+    const expanded = expandAliases(rawProps, aliases);
+    if (!expanded.ok) return attributeError(tag, expanded.error);
     input = expanded.value;
   }
   let props = normalizeProps(tag, input, ctx);

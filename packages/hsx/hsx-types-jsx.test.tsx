@@ -29,6 +29,100 @@ Deno.test("button variants need no scripts", () => {
 
 // @ts-expect-error split is not a button variant
 void <button type="button" variant="split" />;
+// @ts-expect-error links only support control variants
+void <a href="/" variant="split" />;
+// @ts-expect-error a variant does not allow prefetch on an HTMX link
+void <a get="/" variant="ghost" prefetch />;
+// @ts-expect-error size on a link is not a shortcut
+void <a href="/" size="sm" />;
+// @ts-expect-error the kit has no extra-large button size
+void <button type="button" size="xl" />;
+// @ts-expect-error a text field takes a numeric size
+void <input type="text" size="sm" />;
+// @ts-expect-error warning is an application tone
+void <span tone="warning" />;
+// @ts-expect-error only split and timeline are named stats layouts
+void <dl stats="grid" />;
+
+Deno.test("control shortcuts preserve native field sizes and link destinations", () => {
+  const part = route("/parts/:id").bind({ id: 1 });
+  assertEquals(
+    renderHtml(
+      <>
+        <button type="button" />
+        <button type="button" size="sm" variant="danger" />
+        <button type="button" size="lg" />
+        <input size={12} />
+        <select size={2} />
+        <a get={part} variant="ghost">Part</a>
+      </>,
+    ),
+    '<button type="button"></button><button type="button" data-variant="danger" data-size="sm"></button><button type="button" data-size="lg"></button><input size="12"><select size="2"></select><a data-variant="ghost" hx-get="/parts/1" href="/parts/1">Part</a>',
+  );
+});
+
+Deno.test("tones expand on the supported hosts and leave raw tones alone", () => {
+  assertEquals(
+    renderHtml(
+      <>
+        <p tone="accent" />
+        <small tone="info" />
+        <span tone="success" />
+        <strong tone="danger" />
+        <output tone="neutral" />
+        <data tone="accent" />
+        <div tone="info" />
+        <meter tone="success" />
+        <td tone="danger" />
+        <span data-tone="warning" />
+      </>,
+    ),
+    '<p data-tone="accent"></p><small data-tone="info"></small><span data-tone="success"></span><strong data-tone="danger"></strong><output data-tone="neutral"></output><data data-tone="accent"></data><div data-tone="info"></div><meter data-tone="success"></meter><td data-tone="danger"></td><span data-tone="warning"></span>',
+  );
+});
+
+Deno.test("stats preserves class tokens and adds the selected layout", () => {
+  assertEquals(
+    renderHtml(
+      <>
+        <dl class="stack wide" stats="split" />
+        <dl className="first stats last" stats data-variant="brand" />
+        <dl {...{ CLASS: "mystats" }} stats />
+        <dl class="stack" stats={false} />
+      </>,
+    ),
+    '<dl class="stack wide stats" data-variant="split"></dl><dl class="first stats last" data-variant="brand"></dl><dl class="mystats stats"></dl><dl class="stack"></dl>',
+  );
+});
+
+Deno.test("timeline preserves custom properties on the list and its row", () => {
+  assertEquals(
+    renderHtml(
+      <dl stats="timeline" style={{ "--span": 10 }}>
+        <div style={{ "--start": 2, "--end": 4 }} />
+      </dl>,
+    ),
+    '<dl style="--span:10;" class="stats" data-variant="timeline"><div style="--start:2;--end:4;"></div></dl>',
+  );
+});
+
+Deno.test("components and SVG keep literal props until HTML resumes", () => {
+  const Label = ({ tone }: { tone: string }) => <span>{tone}</span>;
+  assertEquals(
+    renderHtml(
+      <>
+        <Label tone="warning" />
+        <svg>
+          <a variant="ghost" />
+          <foreignObject>
+            <span tone="success" />
+          </foreignObject>
+        </svg>
+      </>,
+    ),
+    '<span>warning</span><svg><a variant="ghost"></a><foreignObject><span data-tone="success"></span></foreignObject></svg>',
+  );
+});
 
 function assertJsxRouteTypes(): void {
   const detail = route("/items/:id");
@@ -52,7 +146,7 @@ function assertPrefetchAnchorTypes(): void {
   const detail = route("/parts/:number");
   void <a href="/parts" prefetch>All parts</a>;
   void <a href="/parts" prefetch="hover">All parts</a>;
-  void <a href={detail.bind({ number: 1 })} prefetch="tap">Part 1</a>;
+  void <a href={detail.bind({ number: 1 })} variant="primary" prefetch="tap" />;
   void <a href="/parts" prefetch={false}>All parts</a>;
   void <a href="/parts" behavior="link" prefetch>All parts</a>;
 

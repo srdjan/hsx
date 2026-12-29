@@ -1,9 +1,27 @@
 // @light-fp adapter -- check rendered pages and fragments with Semantik
-import { assertEquals } from "@std/assert";
-import { renderHtml } from "@srdjan/hsx";
+import { assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
+import {
+  hsxComponent,
+  hsxPage,
+  id,
+  type Renderable,
+  renderHtml,
+  route,
+} from "@srdjan/hsx";
+import { defer, ok, type Result, serveRegion } from "@srdjan/hsx/regions";
+import { createHsxManifest } from "@srdjan/hsx-lens";
+import { jsx } from "hsx/jsx-runtime";
 import { checkHtml } from "../vendor/semantik/bin/check.mjs";
 
-Deno.test("Semantik accepts button variants on a page and in its replacement fragment", () => {
+const control = (
+  <button type="button" variant="danger" size="sm">
+    Delete
+  </button>
+);
+const button =
+  '<button type="button" data-variant="danger" data-size="sm">Delete</button>';
+
+Deno.test("Semantik accepts shortcuts on a page and in its replacement fragment", () => {
   const page = renderHtml(
     <html lang="en">
       <head>
@@ -11,16 +29,135 @@ Deno.test("Semantik accepts button variants on a page and in its replacement fra
       </head>
       <body>
         <main id="items">
-          <button type="button" variant="danger">Delete</button>
+          <dl stats>
+            <dt>Items</dt>
+            <dd>
+              <span tone="info">2</span>
+            </dd>
+          </dl>
+          <a href="/items" variant="secondary">Items</a>
+          {control}
         </main>
       </body>
     </html>,
     { doctype: true },
   );
   assertEquals(checkHtml(page), []);
+  assertStringIncludes(
+    page,
+    '<dl class="stats"><dt>Items</dt><dd><span data-tone="info">2</span></dd></dl>',
+  );
+  assertStringIncludes(
+    page,
+    '<a href="/items" data-variant="secondary">Items</a>',
+  );
 
   const fragment = renderHtml(
-    <button type="button" variant="danger">Confirm</button>,
+    <button type="button" variant="danger" size="lg">Confirm</button>,
   );
   assertEquals(checkHtml(fragment, { page, target: "items" }), []);
+  assertEquals(
+    fragment,
+    '<button type="button" data-variant="danger" data-size="lg">Confirm</button>',
+  );
+});
+
+Deno.test("Semantik renders the same control on pages, in responses and in streams", async () => {
+  const Page = hsxPage(
+    ({ children }: { children: Renderable }) => (
+      <html lang="en">
+        <head>
+          <title>Items</title>
+        </head>
+        <body>
+          <main>{children}</main>
+        </body>
+      </html>
+    ),
+    { validateOnce: true },
+  );
+  const first = await Page.render({ children: control }).text();
+  const next = await Page.render({ children: control }).text();
+  const embedded = renderHtml(<Page.Component>{control}</Page.Component>);
+  const Item = hsxComponent("/items", {
+    handler: () => ({}),
+    render: () => control,
+  });
+  const response = await Item.handle(new Request("http://localhost/items"));
+  const live = await serveRegion(
+    new Request("http://localhost/items", {
+      headers: { accept: "text/event-stream" },
+    }),
+    {
+      target: id("items"),
+      href: Item.bind(),
+      source: async function* () {
+        yield ok(null);
+      },
+      view: () => control,
+      failed: () => null,
+    },
+  );
+  const gate = Promise.withResolvers<Result<null, never>>();
+  const streamed = await Page.stream({
+    children: defer(() => gate.promise, {
+      fallback: "Loading",
+      view: () => control,
+      failed: () => null,
+    }),
+  });
+  gate.resolve(ok(null));
+
+  assertEquals(first.includes("<script"), false);
+  assertStringIncludes(first, button);
+  assertStringIncludes(next, button);
+  assertStringIncludes(embedded, button);
+  assertStringIncludes(await live.text(), button);
+  assertStringIncludes(await streamed.text(), button);
+  assertEquals(await response.text(), button);
+  assertThrows(
+    () => Page.render({ children: jsx("button", { size: "xl" }) }),
+    TypeError,
+    '<button> invalid size "xl"',
+  );
+});
+
+Deno.test("Semantik keeps source props visible and only a real request appears in Lens", () => {
+  const request = (
+    <button
+      type="button"
+      variant="danger"
+      size="sm"
+      get={route("/items").bind()}
+    >
+      Delete
+    </button>
+  );
+  const manifest = createHsxManifest({
+    appName: "Items",
+    pages: [
+      { name: "Static", path: "/", render: () => control },
+      { name: "Interactive", path: "/edit", render: () => request },
+    ],
+  });
+  assertEquals(
+    manifest.interactions.map((
+      { pagePath, method, url },
+    ) => [pagePath, method, url]),
+    [
+      ["/edit", "GET", "/items"],
+    ],
+  );
+  assertStringIncludes(renderHtml(request), 'hx-get="/items"');
+  const seen: unknown[] = [];
+  const html = renderHtml(control, {
+    onElement: (_, props) => seen.push(props),
+  });
+  assertEquals(seen, [{
+    type: "button",
+    variant: "danger",
+    size: "sm",
+    children: "Delete",
+  }]);
+  assertEquals(html, button);
 });

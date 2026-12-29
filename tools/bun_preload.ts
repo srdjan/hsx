@@ -25,8 +25,14 @@ const stdAssert = {
   assertExists: (value: unknown) => assert.ok(value != null),
   assertStringIncludes: (text: string, part: string) =>
     assert.ok(text.includes(part), `"${text}" does not include "${part}"`),
-  assertThrows: (run: () => unknown, kind?: ErrorClass, text?: string) =>
-    assert.throws(run, matches(kind, text)),
+  assertThrows: (run: () => unknown, kind?: ErrorClass, text?: string) => {
+    let thrown: unknown;
+    assert.throws(run, (error: unknown) => {
+      thrown = error;
+      return matches(kind, text)(error);
+    });
+    return thrown;
+  },
   assertRejects: (
     run: () => Promise<unknown>,
     kind?: ErrorClass,

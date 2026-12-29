@@ -12,7 +12,7 @@
  */
 
 import type { HsxAliasKey } from "./hsx-normalize.ts";
-import { type ButtonVariant, SEMANTIK } from "./semantik-attrs.ts";
+import { SEMANTIK, type SemantikElements } from "./semantik-attrs.ts";
 import type {
   EventName,
   HsxSwap,
@@ -720,11 +720,8 @@ export declare namespace JSX {
   }
 
   /** Standard intrinsic elements include the Semantik attributes. */
-  export interface IntrinsicElements extends BaseIntrinsicElements {
-    button: BaseIntrinsicElements["button"] & {
-      readonly variant?: ButtonVariant;
-    };
-  }
+  export interface IntrinsicElements
+    extends SemantikElements<BaseIntrinsicElements> {}
 
   /** HTML and HSX attributes shared by both JSX sources. */
   export interface BaseIntrinsicElements {

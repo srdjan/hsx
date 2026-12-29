@@ -21,6 +21,79 @@ import {
 import { jsx, VNODE } from "./jsx-runtime.ts";
 import { BUS_HREF, HTMX_HREF } from "./script-hrefs.ts";
 
+const assertAliasError = (
+  tag: string,
+  props: Record<string, unknown>,
+  message: string,
+) =>
+  assertEquals(
+    assertThrows(() => renderHtml(jsx(tag, props)), TypeError).message,
+    message,
+  );
+
+Deno.test("dynamic shortcuts reject unsupported values on their hosts", () => {
+  assertAliasError("a", { variant: "split" }, '<a> invalid variant "split"');
+  assertAliasError("button", { size: "xl" }, '<button> invalid size "xl"');
+  assertAliasError("td", { tone: "warning" }, '<td> invalid tone "warning"');
+  assertAliasError("dl", { stats: "grid" }, '<dl> invalid stats "grid"');
+  assertEquals(
+    renderHtml(
+      jsx("section", {
+        variant: "split",
+        tone: "warning",
+        size: "xl",
+        stats: "grid",
+      }),
+    ),
+    '<section variant="split" tone="warning" size="xl" stats="grid"></section>',
+  );
+});
+
+Deno.test("shortcuts reject defined destinations and competing class sources", () => {
+  assertAliasError(
+    "button",
+    { size: "sm", "data-size": "sm" },
+    "<button> size conflicts with data-size",
+  );
+  assertAliasError(
+    "p",
+    { "DATA-Tone": null, tone: "info" },
+    "<p> tone conflicts with DATA-Tone",
+  );
+  assertAliasError(
+    "dl",
+    { stats: "split", "data-variant": "split" },
+    "<dl> stats conflicts with data-variant",
+  );
+  assertAliasError(
+    "dl",
+    { class: "a", className: "b", stats: true },
+    "<dl> class conflicts with className",
+  );
+  assertAliasError(
+    "dl",
+    { CLASS: "a", class: "b", stats: true },
+    "<dl> CLASS conflicts with class",
+  );
+});
+
+Deno.test("undefined destinations leave shortcut attribute order unchanged", () => {
+  assertEquals(
+    renderHtml(
+      jsx("button", { variant: "danger", size: "sm", "data-size": undefined }),
+    ),
+    '<button data-variant="danger" data-size="sm"></button>',
+  );
+  assertEquals(
+    renderHtml(jsx("dl", { "data-variant": undefined, stats: "split" })),
+    '<dl class="stats" data-variant="split"></dl>',
+  );
+  assertEquals(
+    renderHtml(jsx("dl", { class: undefined, id: "a", stats: true })),
+    '<dl id="a" class="stats"></dl>',
+  );
+});
+
 Deno.test("button variants reject invalid dynamic values", () => {
   assertThrows(
     () => renderHtml(jsx("button", { variant: "split" })),
