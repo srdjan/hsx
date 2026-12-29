@@ -9,7 +9,7 @@
     "@srdjan/hsx": "jsr:@srdjan/hsx@^4.8.0",
     "@srdjan/hsx/core": "jsr:@srdjan/hsx@^4.8.0/core",
     "@srdjan/hsx/components": "jsr:@srdjan/hsx@^4.8.0/components",
-    "@srdjan/hsx-widgets": "jsr:@srdjan/hsx-widgets@^0.6.1",
+    "@srdjan/hsx-widgets": "jsr:@srdjan/hsx-widgets@^0.6.2",
     "@srdjan/hsx-genui": "jsr:@srdjan/hsx-genui@^0.6.6",
     "@srdjan/hsx-genui/agent-loop": "jsr:@srdjan/hsx-genui@^0.6.6/agent-loop",
     "hsx/jsx-runtime": "jsr:@srdjan/hsx@^4.8.0/jsx-runtime",
