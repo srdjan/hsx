@@ -30,6 +30,7 @@ import * as payoutDesk from "../payout-desk/server.tsx";
 import * as polling from "../polling/server.tsx";
 import * as priceDesk from "../price-desk/server.tsx";
 import * as printRoom from "../print-room/server.tsx";
+import * as rentalShop from "../rental-shop/server.tsx";
 import * as releaseMatrix from "../release-matrix/server.tsx";
 import * as statusWall from "../status-wall/server.tsx";
 import * as tabsModal from "../tabs-modal/server.tsx";
@@ -66,6 +67,7 @@ export const groups: Readonly<
     "invoice-desk": { title: "Invoice desk", ...invoiceDesk },
     "box-office": { title: "Box office", ...boxOffice },
     "payout-desk": { title: "Payout desk", ...payoutDesk },
+    "rental-shop": { title: "Rental shop", windows: 2, ...rentalShop },
     "inline-edit": { title: "Inline edit", ...inlineEdit },
     "file-upload": { title: "File upload", ...fileUpload },
     "active-search": { title: "Active search", ...activeSearch },

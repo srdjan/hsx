@@ -609,6 +609,8 @@ A function that all handlers call can refuse a person with the `leave` option of
 navigation gets a 303, and another client gets the status and the text. The
 address of `leave` must be a path on this origin.
 
+**Runnable example:** `deno task example:rental-shop`.
+
 ### Answer 304 without rendering
 
 Add `etag` to skip rendering when the browser already holds the current HTML. It

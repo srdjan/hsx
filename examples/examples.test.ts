@@ -4,7 +4,7 @@
  */
 import { Buffer } from "node:buffer";
 import { assert, assertEquals } from "@std/assert";
-import type { Locator, Page } from "playwright";
+import type { FrameLocator, Locator, Page } from "playwright";
 import { expect } from "playwright/test";
 import { withChrome, withServer } from "./test_support.ts";
 
@@ -2140,3 +2140,125 @@ Deno.test("payout-desk: without JavaScript, a second click sends no second payme
       undefined,
       false,
     )));
+
+// =============================================================================
+// Another page after a change
+// =============================================================================
+
+const signIn = async (page: Page | FrameLocator): Promise<void> => {
+  await page.getByLabel("Name").fill("Mira");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Items" })).toBeVisible();
+};
+
+/** A last day before the first day, the correction, and the marked rental. */
+const rentKayak = async (page: Page): Promise<void> => {
+  await page.getByRole("link", { name: "Rent Kayak B2" }).click();
+  await page.getByLabel("First day").fill("2027-01-05");
+  await page.getByLabel("Last day").fill("2027-01-04");
+  await page.getByRole("button", { name: "Rent" }).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "The last day is before the first day.",
+  );
+  await expect(page.getByLabel("Last day")).toBeFocused();
+  await expect(page.getByLabel("First day")).toHaveValue("2027-01-05");
+
+  await page.getByLabel("Last day").fill("2027-01-07");
+  await page.getByRole("button", { name: "Rent" }).click();
+  await expect(page.getByRole("status")).toHaveText("Rental 1 is saved.");
+  await expect(page.getByRole("listitem")).toHaveText([
+    /1\. Kayak B2 New\s*Mira, Jan 5, 2027 to Jan 7, 2027\s*\$66\.75/,
+  ]);
+  assertEquals(new URL(page.url()).pathname, "/rentals");
+};
+
+const RENT_ERROR = { path: "/items/2/rent", status: 422 };
+
+Deno.test("rental-shop: the filters stay in the address, and a rental opens the list with the new row marked", () =>
+  withServer("rental-shop", (url) =>
+    withChrome(async (page) => {
+      await page.goto(url);
+      await signIn(page);
+      const count = page.getByRole("status");
+      await page.getByLabel("Search").pressSequentially("b");
+      await expect(count).toHaveText("6 of 12 items");
+      await page.getByLabel("Kind").selectOption("Tent");
+      await expect(count).toHaveText("1 of 12 items");
+      await page.getByLabel("Kind").selectOption("All");
+      await expect(count).toHaveText("6 of 12 items");
+      assertEquals(new URL(page.url()).search, "?q=b&kind=");
+      await page.reload();
+      await expect(count).toHaveText("6 of 12 items");
+      await expect(page.getByLabel("Search")).toHaveValue("b");
+      await rentKayak(page);
+    }, RENT_ERROR)));
+
+Deno.test("rental-shop: after a sign-out in one window, a click in the other opens the sign-in page", () =>
+  withServer("rental-shop", (url) =>
+    withChrome(async (page) => {
+      // Two windows of one browser profile share the cookie.
+      const context = await page.context().browser()!.newContext();
+      const [first, other] = [await context.newPage(), await context.newPage()];
+      await first.goto(url);
+      await signIn(first);
+      await other.goto(url);
+      await expect(other.getByRole("heading", { name: "Items" })).toBeVisible();
+
+      await first.getByRole("button", { name: "Sign out" }).click();
+      await expect(first.getByRole("heading", { name: "Sign in" }))
+        .toBeVisible();
+      await other.getByLabel("Kind").selectOption("Bike");
+      await expect(other.getByRole("heading", { name: "Sign in" }))
+        .toBeVisible();
+      assertEquals(new URL(other.url()).pathname, "/session");
+      await expect(other.getByLabel("Name")).toBeVisible();
+    })));
+
+Deno.test("rental-shop: without JavaScript, the same sign-in, error, rental, and sign-out work", () =>
+  withServer("rental-shop", (url) =>
+    withChrome(
+      async (page) => {
+        await page.goto(`${url}/rentals`);
+        await signIn(page);
+        await page.getByLabel("Kind").selectOption("Kayak");
+        await page.getByRole("button", { name: "Search" }).click();
+        await expect(page.getByRole("status")).toHaveText("4 of 12 items");
+        await rentKayak(page);
+        await page.getByRole("button", { name: "Sign out" }).click();
+        await expect(page.getByRole("heading", { name: "Sign in" }))
+          .toBeVisible();
+        await page.goto(`${url}/rentals`);
+        await expect(page.getByLabel("Name")).toBeVisible();
+      },
+      RENT_ERROR,
+      false,
+    )));
+
+Deno.test("gallery: a frame of another site keeps the session of rental-shop", () =>
+  withServer("gallery", (url) =>
+    withChrome(async (page) => {
+      await page.goto(`${url}/rental-shop`);
+      const [first, second] = [0, 1].map((index) =>
+        page.frameLocator("iframe").nth(index)
+      );
+      // Chrome drops a click for a frame of another site before its first paint.
+      for (const frame of [first, second]) {
+        await expect.poll(() =>
+          frame.locator("html").evaluate(() =>
+            performance.getEntriesByName("first-contentful-paint").length
+          )
+        ).toBe(1);
+      }
+      await signIn(second);
+      // The first frame shows the form of its first load, and has the cookie.
+      await signIn(first);
+      await first.getByRole("link", { name: "Rentals" }).click();
+      await expect(first.getByText("No rentals.")).toBeVisible();
+
+      await first.getByRole("button", { name: "Sign out" }).click();
+      await expect(first.getByRole("heading", { name: "Sign in" }))
+        .toBeVisible();
+      await second.getByLabel("Kind").selectOption("Bike");
+      await expect(second.getByRole("heading", { name: "Sign in" }))
+        .toBeVisible();
+    }, { path: "/?q=&kind=Bike", status: 401 }), GALLERY));
