@@ -278,6 +278,10 @@ string `"true"`, not as a bare attribute, because HTMX treats a valueless
 `pushUrl={false}` on the link stops it, and `pushUrlInherited={false}` on a
 container stops it for all links inside.
 
+Use `swapOob="outerMorph"` for an element that can also send requests, such as a
+list with buttons. `swapOob={true}` replaces the element, and HTMX then ignores
+the answer of a second request that this element sent before.
+
 **Swap values:**
 
 - `innerHTML` - Replace inner HTML (default)
@@ -291,6 +295,11 @@ container stops it for all links inside.
 - `outerSync` - Update the attributes of the element and replace its content
 - `textContent` - Replace the text only
 - `delete` - Remove the target
+
+Add `show:top` to scroll to the start of the target, for example
+`swap="outerHTML show:top"` on a page link below a long list. HTMX returns the
+focus to the element with the same `id` after a swap, so give each button of the
+new content an `id`.
 
 **Common trigger values:**
 

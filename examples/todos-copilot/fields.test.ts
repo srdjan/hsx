@@ -8,7 +8,7 @@ async function assertEmptyList(body: FormData | URLSearchParams) {
   assertEquals(response.status, 200);
   const html = await response.text();
   assertStringIncludes(html, 'id="todo-list"');
-  assertStringIncludes(html, 'hx-swap-oob="true"');
+  assertStringIncludes(html, 'hx-swap-oob="outerMorph"');
   assertStringIncludes(html, 'data-empty="true"');
 }
 

@@ -46,7 +46,7 @@ function clearDone(): void {
 
 export function TodoListView(): Renderable {
   return (
-    <ul id="todo-list" swapOob="true">
+    <ul id="todo-list" swapOob="outerMorph">
       {todos.length === 0
         ? <li data-empty="true">No todos yet. Add one, or ask the copilot.</li>
         : todos.map((t) => (

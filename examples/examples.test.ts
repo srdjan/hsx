@@ -474,7 +474,16 @@ Deno.test("todos-copilot: the form and an MCP client add todos", () =>
       "Buy milk",
       "Walk the dog",
     ]);
-    await expect(page.getByRole("listitem")).toHaveCount(2);
+    const todo = page.getByRole("listitem");
+    await expect(todo).toHaveCount(2);
+
+    // The second request starts before the answer of the first one.
+    await page.evaluate(() => {
+      document.querySelectorAll<HTMLElement>("#todo-list button")
+        .forEach((toggle) => toggle.click());
+    });
+    await expect(todo.first()).toHaveAttribute("data-done", "true");
+    await expect(todo.last()).toHaveAttribute("data-done", "true");
   }, { flags: ["--allow-env"], env: { ANTHROPIC_API_KEY: "test" } }));
 
 Deno.test("todos-copilot: the chat clears the finished todos", async () => {
@@ -584,7 +593,7 @@ Deno.test("todos-copilot: the chat clears the finished todos", async () => {
     content: [{
       type: "tool_result",
       tool_use_id: "call-1",
-      content: `HTTP 200\n<ul id="todo-list" hx-swap-oob="true">` +
+      content: `HTTP 200\n<ul id="todo-list" hx-swap-oob="outerMorph">` +
         `<li data-empty="true">No todos yet. Add one, or ask the copilot.` +
         `</li></ul>`,
     }],
