@@ -15,6 +15,7 @@ your browser does not find that address, run one example alone with
 | `todos`           | A full todo list with `hsxPage` and `hsxComponent`            |
 | `hsx-components`  | The smallest route, handler, and render definitions           |
 | `hsx-page`        | The checks that `hsxPage` makes on a full document            |
+| `message-wall`    | Send HTML and see what the page policy blocks                 |
 | `low-level-api`   | `render`, `renderHtml`, and `route` without components        |
 | `boosted-pages`   | Several pages with one typed layout and boosted links         |
 | `inline-edit`     | A contact that you edit, delete, and restore in place         |

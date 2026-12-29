@@ -25,6 +25,7 @@ import * as lens from "../lens/server.tsx";
 import * as liveRegion from "../live-region/server.tsx";
 import * as lowLevelApi from "../low-level-api/server.tsx";
 import * as mcpTodos from "../mcp-todos/server.tsx";
+import * as messageWall from "../message-wall/server.tsx";
 import * as newsroom from "../newsroom/server.tsx";
 import * as pageStream from "../page-stream/server.tsx";
 import * as partsCatalog from "../parts-catalog/server.tsx";
@@ -61,6 +62,7 @@ export const groups: Readonly<
     "todos": { title: "Todo list", ...todos },
     "hsx-components": { title: "Components", ...hsxComponents },
     "hsx-page": { title: "Page checks", ...hsxPage },
+    "message-wall": { title: "Message wall", ...messageWall },
     "low-level-api": { title: "Low-level API", ...lowLevelApi },
     "boosted-pages": { title: "Boosted pages", ...boostedPages },
   },

@@ -1,6 +1,8 @@
 // @light-fp adapter -- serves HTTP page responses
 import { render } from "./render.ts";
 import { renderStream, type StreamOptions } from "./stream.ts";
+import { PREFETCH_SCRIPT_HASH } from "./prefetch-script.ts";
+import { STREAM_SCRIPT_HASH } from "./stream-script.ts";
 import { isVNode } from "./jsx-runtime.ts";
 import type {
   ComponentProps,
@@ -20,6 +22,45 @@ import {
 
 export { TAG_POLICY };
 
+const policyDefaults = {
+  "default-src": ["'none'"],
+  "script-src": [
+    "'self'",
+    `'${STREAM_SCRIPT_HASH}'`,
+    `'${PREFETCH_SCRIPT_HASH}'`,
+  ],
+  "style-src": ["'self'", "'unsafe-inline'"],
+  "img-src": ["'self'", "data:"],
+  "font-src": ["'self'"],
+  "connect-src": ["'self'"],
+  "form-action": ["'self'"],
+  "base-uri": ["'none'"],
+  "frame-ancestors": ["'self'"],
+  "frame-src": undefined,
+  "manifest-src": undefined,
+  "media-src": undefined,
+  "object-src": undefined,
+  "worker-src": undefined,
+  "report-uri": undefined,
+  "report-to": undefined,
+} as const;
+
+/** A directive that an application can set in pagePolicy(). */
+export type PolicyDirective = keyof typeof policyDefaults;
+const directives = Object.keys(policyDefaults) as PolicyDirective[];
+
+/**
+ * A strict Content Security Policy for HSX pages. Each list in `changes`
+ * replaces the list for that directive. Use only trusted configuration.
+ */
+export const pagePolicy = (
+  changes: Partial<Record<PolicyDirective, readonly string[]>> = {},
+): string =>
+  directives.flatMap((name) => {
+    const values = changes[name] ?? policyDefaults[name];
+    return values ? [[name, ...values].join(" ")] : [];
+  }).join("; ");
+
 export type HsxPageRenderOptions = {
   readonly status?: number;
   readonly headers?: HeadersInit;
@@ -30,6 +71,12 @@ export type HsxPageStreamOptions =
   & Pick<StreamOptions, "reportError">;
 
 export interface HsxPageOptions {
+  /**
+   * Add a Content-Security-Policy header to render() and stream().
+   * If the caller supplies another policy, the browser enforces both.
+   * By default the page adds no policy. See {@link pagePolicy}.
+   */
+  readonly policy?: string;
   /**
    * When true, skips validation on subsequent renders after the first.
    * For parameterized pages with dynamic children, leave false (the default)
@@ -174,6 +221,7 @@ export function hsxPage<P extends object = Record<never, never>>(
   options: HsxPageOptions = {},
 ): HsxPage<P> {
   const {
+    policy,
     validateOnce = false,
     injectHtmx,
     injectBus,
@@ -219,7 +267,11 @@ export function hsxPage<P extends object = Record<never, never>>(
       (!treatFirstAsOptions && isObject(first) ? first : {}) as ComponentProps<
         P
       >;
-    return [Component(resolvedProps), responseOptions];
+    const page = Component(resolvedProps);
+    if (policy === undefined) return [page, responseOptions];
+    const headers = new Headers(responseOptions?.headers);
+    headers.append("Content-Security-Policy", policy);
+    return [page, { ...responseOptions, headers }];
   };
 
   return {

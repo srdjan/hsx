@@ -161,6 +161,10 @@ pointer rests on the link, and `prefetch="tap"` when the press starts. The rules
 are a constant inline script (`PREFETCH_SCRIPT_HASH`). After a change, the page
 drops the loaded pages.
 
+**Content Security Policy:** The `policy` option of `hsxPage` with
+`pagePolicy()` sends a strict policy with each page. A new inline script of HSX
+needs its hash in `pagePolicy()`.
+
 **Uploads:** `sizeLimit` on a file input makes the browser refuse larger files
 before a request. A request with a file reports `uploadProgress` when an element
 listens for it, and `uploadStop` stops it. The bus then uses `XMLHttpRequest`.

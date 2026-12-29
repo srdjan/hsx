@@ -88,6 +88,7 @@
     "example:page-stream": "deno run --allow-net examples/page-stream/server.tsx",
     "example:hsx-components": "deno run --allow-net examples/hsx-components/server.tsx",
     "example:hsx-page": "deno run --allow-net examples/hsx-page/server.tsx",
+    "example:message-wall": "deno run --allow-net=127.0.0.1 examples/message-wall/server.tsx",
     "example:low-level-api": "deno run --allow-net examples/low-level-api/server.tsx",
     "example:ats": "deno run --allow-net examples/ats/server.tsx",
     "example:hsx-widget": "deno run --allow-net examples/hsx-widget/server.tsx",

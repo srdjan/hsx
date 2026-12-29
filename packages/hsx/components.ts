@@ -69,7 +69,9 @@ export {
   hsxPage,
   type HsxPageOptions,
   type HsxPageRenderOptions,
+  pagePolicy,
   type ParameterizedHsxPage,
+  type PolicyDirective,
 } from "./hsx-page.ts";
 
 // Client event bus configuration

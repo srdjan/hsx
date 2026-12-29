@@ -434,7 +434,7 @@ it loads after the pointer rests on the link for 200 ms. With `"tap"`, it loads
 when a press starts. The browser then shows the page from memory.
 
 ```tsx
-import { hsxPage, PREFETCH_SCRIPT_HASH, route } from "@srdjan/hsx";
+import { hsxPage, route } from "@srdjan/hsx";
 
 const part = route("/parts/:number");
 const Page = hsxPage(() => (
@@ -448,16 +448,13 @@ const Page = hsxPage(() => (
     </body>
   </html>
 ));
-Page.render({
-  headers: {
-    "content-security-policy": `script-src 'self' '${PREFETCH_SCRIPT_HASH}'`,
-  },
-});
+Page.render();
 ```
 
-HSX adds one short script with fixed rules. A Content Security Policy must
-permit its hash, `PREFETCH_SCRIPT_HASH`. Firefox and Safari ignore it, and the
-link works as before.
+HSX adds one short script with fixed rules.
+[`pagePolicy()`](#content-security-policy) permits it. If you set your own
+`script-src`, include `PREFETCH_SCRIPT_HASH` from `@srdjan/hsx`. Firefox and
+Safari ignore the rules, and the link works as before.
 
 The browser keeps the page for at most 5 minutes. After a change that this
 person sends, it loads the page again. A change of another person can stay
@@ -1341,7 +1338,7 @@ have inline style").
 `<Page.Component />` inside `render()` or `renderHtml()` applies the same checks
 and script rules as `Page.render()`. `hsxPage` also accepts typed props for
 reusable layouts, and `Page.render()` forwards optional HTTP `status` and
-`headers` (such as CSP headers):
+`headers`:
 
 ```tsx
 const Layout = hsxPage(
@@ -1358,17 +1355,60 @@ const Layout = hsxPage(
 
 Layout.render(
   { title: "Admin", children: <main>Dashboard</main> },
-  { status: 200, headers: { "content-security-policy": "default-src 'self'" } },
+  { status: 200, headers: { "cache-control": "no-store" } },
 );
 ```
 
-`hsxPage` accepts `injectHtmx`, `injectBus`, `injectHtmxConfig`, and
+`hsxPage` accepts `policy`, `injectHtmx`, `injectBus`, `injectHtmxConfig`, and
 `validateOnce` as options. With `validateOnce: true`, the checks stop after the
 first successful render (leave it `false` when parameterized pages need dynamic
 children validated on every request).
 
 **Runnable examples:** `deno task example:hsx-page` and `deno task example:ats`
 demonstrate `hsxPage()` with semantic layout validation.
+
+### Content Security Policy
+
+By default, `hsxPage` adds no policy. Set `policy` once to send the
+`Content-Security-Policy` header with each `Page.render()` and `Page.stream()`
+response. This includes an `errorPage` that returns `Page.render()`. If the
+caller also sets this header, the browser enforces both policies.
+`<Page.Component />` alone cannot set response headers.
+
+```tsx
+import { hsxPage, pagePolicy } from "@srdjan/hsx";
+
+const Page = hsxPage(() => (
+  <html lang="en">
+    <head>
+      <title>Photos</title>
+    </head>
+    <body>
+      <h1>Photos</h1>
+    </body>
+  </html>
+), {
+  policy: pagePolicy({ "img-src": ["'self'", "https://images.example.com"] }),
+});
+
+Deno.serve(() => Page.render());
+```
+
+`pagePolicy()` starts with `default-src 'none'` and `base-uri 'none'`. It
+permits scripts, styles, images, fonts, connections, form submissions, and
+parent frames from the same origin. It also permits the two fixed HSX scripts by
+hash, inline styles, and `data:` images. It blocks frames, audio, video,
+workers, and your own inline scripts.
+
+Use only trusted configuration. Each list replaces the full list for that
+directive. The example above removes `data:` from `img-src`. To permit a video,
+set `"media-src": ["'self'"]`. To receive browser reports, set
+`"report-uri": ["/reports"]` and handle POST requests at that path.
+
+The policy does not clean HTML. Sanitize user input before you pass it to
+`unsafeHtml()`. Put `ignore` on the container to stop HTMX from processing its
+contents. The policy alone permits same-origin HTMX requests. Run
+`deno task example:message-wall` to try both controls.
 
 ## Rendering
 
@@ -1924,18 +1964,10 @@ Safari does the same with `async`. To run a script earlier, put a normal
 `<script src="...">` at the end of `<body>`, and do not wait for that event.
 HTMX and the client bus start at once.
 
-**Content Security Policy.** The page contains one short inline script that
-never changes. Without it, Firefox and Safari keep the fallback. Allow its hash:
-
-```tsx
-import { STREAM_SCRIPT_HASH } from "@srdjan/hsx/regions";
-
-ProductPage.stream({ product }, {
-  headers: {
-    "content-security-policy": `script-src 'self' '${STREAM_SCRIPT_HASH}'`,
-  },
-});
-```
+**Content Security Policy.** [`pagePolicy()`](#content-security-policy) permits
+the inline stream script. If you set your own `script-src`, import
+`STREAM_SCRIPT_HASH` from `@srdjan/hsx/regions` and include its value in single
+quotes. Without the script, Firefox and Safari keep the fallback.
 
 **Proxies.** Deno sends each part at once, also with compression. A proxy can
 hold the page until it ends. For nginx, set the header `x-accel-buffering: no`.
