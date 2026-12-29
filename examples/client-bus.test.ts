@@ -1235,3 +1235,79 @@ Deno.test("client bus: a file with a once() key is stored one time when the answ
     assertEquals([requests, stored], [2, ["notes.txt"]]);
   });
 });
+
+const field = (name: string, autoFocus = true) =>
+  jsx("input", { id: name, "aria-label": name, autoFocus });
+
+Deno.test("client bus: a frame with a new autofocus field leaves the focus in a field outside the panel", () => {
+  const live = openStream();
+  return withBody(
+    [
+      field("outside", false),
+      jsx("div", { sseConnect: "/f", swap: "innerMorph" }),
+    ],
+    { "/f": live.respond },
+    async (page) => {
+      await expect(page.getByText("connected")).toBeVisible();
+      await page.getByLabel("outside").focus();
+      live.state.send(renderHtml(field("first")));
+      await expect(page.getByLabel("first")).toBeVisible();
+      await expect(page.getByLabel("outside")).toBeFocused();
+    },
+  );
+});
+
+Deno.test("client bus: a frame that keeps an autofocus field does not give it the focus again", () => {
+  const live = openStream();
+  return withBody(
+    [field("outside"), jsx("div", { sseConnect: "/f", swap: "innerMorph" })],
+    { "/f": live.respond },
+    async (page) => {
+      await expect(page.getByText("connected")).toBeVisible();
+      // The browser gives one autofocus itself. This field takes it.
+      await page.getByLabel("outside").blur();
+      live.state.send(renderHtml(field("first")));
+      await expect(page.getByLabel("first")).toBeFocused();
+      await page.getByLabel("first").blur();
+      live.state.send(
+        renderHtml([field("first"), jsx("p", { children: "again" })]),
+      );
+      await expect(page.getByText("again")).toBeVisible();
+      assertEquals(
+        await page.evaluate(() => document.activeElement === document.body),
+        true,
+      );
+    },
+  );
+});
+
+Deno.test("client bus: HTMX runs a control that a frame puts beside the panel", () => {
+  const live = openStream();
+  return withBody(jsx("div", { sseConnect: "/f", swap: "afterend" }), {
+    "/f": live.respond,
+    "/more": () =>
+      new Response("loaded", { headers: { "content-type": "text/html" } }),
+  }, async (page) => {
+    await expect(page.getByText("connected")).toBeVisible();
+    live.state.send(
+      renderHtml(jsx("button", { get: "/more", children: "More" })),
+    );
+    await page.getByRole("button", { name: "More" }).click();
+    await expect(page.getByText("loaded")).toBeVisible();
+  });
+});
+
+Deno.test("client bus: a morph panel shows a widget inside the light DOM of another widget", () => {
+  const live = openStream();
+  const card = (name: string, children: Renderable) =>
+    `<x-card id="${name}" data-widget="x-card"><template shadowrootmode="open"><p>${name}</p><slot></slot></template>${children}</x-card>`;
+  return withBody(jsx("div", { sseConnect: "/f", swap: "innerMorph" }), {
+    "/f": live.respond,
+  }, async (page) => {
+    await expect(page.getByText("connected")).toBeVisible();
+    live.state.send(card("outer", card("inner", "<i>end</i>")));
+    await expect(page.locator("#inner p")).toHaveText("inner");
+    await expect(page.locator("#outer")).toHaveCount(1);
+    await expect(page.locator("#outer > #inner > i")).toBeVisible();
+  });
+});

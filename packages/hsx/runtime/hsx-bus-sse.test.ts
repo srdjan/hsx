@@ -1527,3 +1527,501 @@ Deno.test("the stop event stops each request with a file that has no answer", as
   later.doc.body.dispatchEvent(new CustomEvent("hsx:upload-stop"));
   assertEquals(later.request.signal.aborted, false);
 });
+
+Deno.test("an out-of-band element fills each element that its selector matches", async () => {
+  const doc = await boot(
+    `<p class="count">1</p><p class="count">1</p>` +
+      `<div id="panel" data-hsx-sse-connect="/s"></div>`,
+  );
+  opened[0].emit("message", `<i hx-swap-oob="innerHTML:.count"><b>2</b></i>`);
+  assertEquals(
+    [...doc.querySelectorAll(".count")].map((el) => el.innerHTML),
+    ["<b>2</b>", "<b>2</b>"],
+  );
+});
+
+Deno.test("an out-of-band template gives its content", async () => {
+  const doc = await boot(
+    `<ul id="list"><li>1</li></ul><div data-hsx-sse-connect="/s"></div>`,
+  );
+  opened[0].emit(
+    "message",
+    `<template hx-swap-oob="beforeend:#list"><li>2</li></template>`,
+  );
+  assertEquals(
+    doc.getElementById("list").innerHTML,
+    "<li>1</li><li>2</li>",
+  );
+});
+
+for (const swap of ["innerHTML", "none"]) {
+  Deno.test(`a frame of only out-of-band content keeps the state of a panel with swap=${swap}`, async () => {
+    const doc = await boot(
+      `<p id="count">1</p>` +
+        `<div id="panel" data-hsx-sse-connect="/s" hx-swap="${swap}">State</div>`,
+    );
+    opened[0].emit("message", ` <p id="count" hx-swap-oob="true">2</p> `);
+    assertEquals(doc.getElementById("count").textContent, "2");
+    assertEquals(doc.getElementById("panel").innerHTML, "State");
+  });
+}
+
+Deno.test("a frame with an element but no text shows, and a frame of a panel without a swap does not", async () => {
+  const doc = await boot(
+    `<div id="photo" data-hsx-sse-connect="/a" hx-swap="innerHTML">None</div>` +
+      `<div id="quiet" data-hsx-sse-connect="/b" hx-swap="none">Quiet</div>`,
+  );
+  opened[0].emit("message", `<img src="/1.png">`);
+  opened[1].emit("message", `<b>Loud</b>`);
+  assertEquals(doc.querySelectorAll("#photo > img").length, 1);
+  assertEquals(doc.getElementById("quiet").innerHTML, "Quiet");
+});
+
+Deno.test("a payload keeps its own value, and a form with a request still submits", async () => {
+  const root = `<meta name="hsx-bus-config" content='{"root":"#source"}'>`;
+  const field = await boot(
+    root +
+      `<input id="source" value="typed" data-hsx-emit="changed" ` +
+      `data-hsx-detail='{"value":"fixed"}'>` +
+      `<p id="out" data-hsx-on="changed" data-hsx-act="set-text $detail.value"></p>`,
+  );
+  field.getElementById("source").dispatchEvent(new CustomEvent("change"));
+  assertEquals(field.getElementById("out").textContent, "fixed");
+
+  for (const own of [`action="/send"`, `hx-post="/send"`]) {
+    const doc = await boot(
+      root + `<form id="source" data-hsx-emit="sent" ${own}></form>`,
+    );
+    const event = new CustomEvent("submit", { cancelable: true });
+    doc.getElementById("source").dispatchEvent(event);
+    assertEquals(event.defaultPrevented, false);
+  }
+});
+
+for (
+  const [name, style, html, expected] of [
+    ["another swap", "beforeend", "<!--hsx-revision:1-->Late", "Late"],
+    ["no revision", "innerHTML", "Plain", "Plain"],
+    [
+      "a new address and no revision",
+      "outerMorph",
+      '<div id="panel" data-hsx-sse-connect="/west">Plain</div>',
+      "Plain",
+    ],
+  ] as const
+) {
+  Deno.test(`a direct answer with ${name} keeps its timing in a live panel`, async () => {
+    const doc = await boot(
+      `<div id="panel" data-hsx-sse-connect="/s"><!--hsx-revision:9-->Now</div>`,
+    );
+    const template = doc.createElement("template");
+    template.innerHTML = html;
+    const swapSpec = { style, swap: 500, transition: true };
+    const tasks = [{
+      type: "main",
+      target: doc.getElementById("panel"),
+      fragment: template.content,
+      swapSpec,
+    }];
+    doc.dispatchEvent(
+      new CustomEvent("htmx:before:swap", { detail: { tasks } }),
+    );
+    assertEquals(tasks.map((task) => task.swapSpec), [swapSpec]);
+    assertEquals(tasks[0]?.fragment.textContent, expected);
+  });
+}
+
+Deno.test("a refusal after an outage ends the region without a return event", async () => {
+  const page = await bootLive([
+    htmlAnswer(503, "busy"),
+    htmlAnswer(401, "<i>Sign in</i>"),
+  ]);
+  try {
+    opened[0].close();
+    opened[0].emit("error");
+    await page.settle();
+    globalThis.dispatchEvent(new Event("online"));
+    await page.settle();
+    assertEquals(page.region.getAttribute("data-hsx-live"), "ended");
+    assertEquals(page.region.getAttribute("aria-busy"), null);
+    assertEquals(page.events, ["hsx:live-lost stock"]);
+  } finally {
+    page.restore();
+  }
+});
+
+Deno.test("each outage sends its events, and its waits start again at one second", async () => {
+  const page = await bootLive([
+    htmlAnswer(503, "busy"),
+    htmlAnswer(503, "busy"),
+    htmlAnswer(200, "<b>8</b>"),
+    htmlAnswer(503, "busy"),
+  ]);
+  try {
+    opened[0].close();
+    opened[0].emit("error");
+    await page.settle();
+    page.waits[0].run();
+    await page.settle();
+    page.waits[1].run();
+    await page.settle();
+    opened[1].emit("open");
+    opened[1].close();
+    opened[1].emit("error");
+    await page.settle();
+    const [first, second, again] = page.waits.map(({ seconds }) => seconds);
+    assertEquals([first < 2, second >= 2, again < 2], [true, true, true]);
+    // The new outage starts with a request, not with a wait.
+    assertEquals(page.requests.length, 4);
+    assertEquals(page.events, [
+      "hsx:live-lost stock",
+      "hsx:live-back stock",
+      "hsx:live-lost stock",
+    ]);
+  } finally {
+    page.restore();
+  }
+});
+
+Deno.test("an answer that arrives in a hidden page opens no stream until the page is visible", async () => {
+  const page = await bootLive([htmlAnswer(200, "<b>8</b>")]);
+  try {
+    opened[0].close();
+    opened[0].emit("error");
+    page.setHidden(true);
+    await page.settle();
+    assertEquals(opened.length, 1);
+    page.setHidden(false);
+    await page.settle();
+    assertEquals(opened.length, 2);
+    assertEquals(page.requests.length, 1);
+  } finally {
+    page.restore();
+  }
+});
+
+Deno.test("a list answer without a region keeps the state of that region", async () => {
+  const page = await bootLive([
+    htmlAnswer(200, `<div id="tea"><i>Low</i></div>`),
+  ], { extra: stockPanel("tea") });
+  try {
+    opened[0].close();
+    opened[0].emit("error");
+    await page.settle();
+    const { ownerDocument } = page.region;
+    assertEquals(ownerDocument.getElementById("tea").innerHTML, "<i>Low</i>");
+    assertEquals(page.region.innerHTML, "<b>7</b>");
+    assertEquals(opened.length, 2);
+  } finally {
+    page.restore();
+  }
+});
+
+Deno.test("a region that joins during an outage is lost too, and waits with the others", async () => {
+  const page = await bootLive([
+    htmlAnswer(503, "busy"),
+    htmlAnswer(200, `<div id="stock">9</div><div id="tea">Low</div>`),
+  ]);
+  try {
+    const doc = page.region.ownerDocument;
+    opened[0].close();
+    opened[0].emit("error");
+    await page.settle();
+    const side = doc.body.appendChild(doc.createElement("section"));
+    side.innerHTML = stockPanel("tea");
+    doc.dispatchEvent(new CustomEvent("htmx:after:settle"));
+    assertEquals(opened.length, 1);
+    const tea = doc.getElementById("tea");
+    assertEquals(tea.getAttribute("data-hsx-live"), "lost");
+    assertEquals(tea.getAttribute("aria-busy"), "true");
+    globalThis.dispatchEvent(new Event("online"));
+    await page.settle();
+    assertEquals([page.region.innerHTML, tea.innerHTML], ["9", "Low"]);
+    assertEquals(opened.length, 2);
+    opened[1].emit("open");
+    assertEquals(page.events.toSorted(), [
+      "hsx:live-back stock",
+      "hsx:live-back tea",
+      "hsx:live-lost stock",
+      "hsx:live-lost tea",
+    ]);
+  } finally {
+    page.restore();
+  }
+});
+
+Deno.test("the planned end of a live stream causes no request, and a second stop does", async () => {
+  const page = await bootLive([htmlAnswer(503, "busy")]);
+  try {
+    opened[0].emit("open");
+    opened[0].readyState = FakeEventSource.CONNECTING;
+    opened[0].emit("error");
+    await page.settle();
+    assertEquals([page.requests.length, opened[0].closed], [0, false]);
+    opened[0].emit("error");
+    await page.settle();
+    assertEquals([page.requests.length, opened[0].closed], [1, true]);
+  } finally {
+    page.restore();
+  }
+});
+
+Deno.test("a lost region that is no longer live is not busy", async () => {
+  const page = await bootLive([htmlAnswer(503, "busy")]);
+  try {
+    opened[0].close();
+    opened[0].emit("error");
+    await page.settle();
+    page.region.removeAttribute("data-hsx-live");
+    page.region.ownerDocument.dispatchEvent(
+      new CustomEvent("htmx:after:settle"),
+    );
+    assertEquals(page.region.getAttribute("aria-busy"), null);
+  } finally {
+    page.restore();
+  }
+});
+
+Deno.test("a stream that failed opens again at a new address", async () => {
+  const doc = await boot(`<div id="panel" data-hsx-sse-connect="/a"></div>`);
+  opened[0].close();
+  opened[0].emit("error");
+  const panel = doc.getElementById("panel");
+  panel.setAttribute("data-hsx-sse-connect", "/b");
+  doc.dispatchEvent(new CustomEvent("htmx:after:settle"));
+  assertEquals(opened.map(({ url }) => url), ["/a", "/b"]);
+  assertEquals(panel.hasAttribute("data-hsx-sse-error"), false);
+});
+
+Deno.test("a request without a file uses fetch, and the stop event leaves it alone", async () => {
+  const doc = await boot(`<form id="up"></form>${PROGRESS_LISTENER}`);
+  const stop = new AbortController();
+  const body = new FormData();
+  body.set("name", "Ana");
+  const fetch = () => Promise.reject(new Error("fetch"));
+  const ctx = {
+    sourceElement: doc.getElementById("up"),
+    request: { body, signal: stop.signal, abort: () => stop.abort() },
+    fetch,
+  };
+  doc.dispatchEvent(
+    new CustomEvent("htmx:before:request", { detail: { ctx } }),
+  );
+  doc.body.dispatchEvent(new CustomEvent("hsx:upload-stop"));
+  assertEquals([ctx.fetch === fetch, stop.signal.aborted], [true, false]);
+});
+
+Deno.test("a form with a once() key and a timeout of 0 has no time limit", async () => {
+  const page = await bootSave([
+    (signal) =>
+      new Promise((resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason));
+        page.settle().then(page.settle).then(() =>
+          resolve(htmlAnswer(200, "Paid") as never)
+        );
+      }),
+  ], 0);
+  try {
+    assertEquals(await (await page.send()).text(), "Paid");
+    assertEquals([page.requests.length, page.events], [1, []]);
+  } finally {
+    page.restore();
+  }
+});
+
+Deno.test("a text swap shows the text of a frame without its elements", async () => {
+  const doc = await boot(
+    `<p id="note">old</p>` +
+      `<div id="panel" data-hsx-sse-connect="/s" hx-swap="textContent"></div>`,
+  );
+  opened[0].emit(
+    "message",
+    `<b>plain</b><i hx-swap-oob="textContent:#note"><b>bare</b></i>`,
+  );
+  assertEquals(doc.getElementById("panel").innerHTML, "plain");
+  assertEquals(doc.getElementById("note").innerHTML, "bare");
+});
+
+Deno.test("an old refresh does not bring the last state back after a refusal", async () => {
+  const page = await bootLive([htmlAnswer(401, "<i>Sign in</i>")]);
+  try {
+    const doc = page.region.ownerDocument;
+    const ctx = { target: page.region };
+    doc.dispatchEvent(
+      new CustomEvent("htmx:before:request", { detail: { ctx } }),
+    );
+    opened[0].close();
+    opened[0].emit("error");
+    await page.settle();
+    const fragment = doc.createDocumentFragment();
+    fragment.append("Secret");
+    const swapSpec = { style: "innerHTML" };
+    const tasks = [{ type: "main", target: page.region, fragment, swapSpec }];
+    doc.dispatchEvent(
+      new CustomEvent("htmx:before:swap", { detail: { ctx, tasks } }),
+    );
+    assertEquals(tasks.length, 0);
+  } finally {
+    page.restore();
+  }
+});
+
+Deno.test("a panel that its own stream removed opens no second stream", async () => {
+  const doc = await boot(
+    `<div id="panel" data-hsx-sse-connect="/turn" hx-swap="delete"></div>`,
+  );
+  const panel = doc.getElementById("panel");
+  opened[0].emit("message", "done");
+  reportChange([{ type: "childList", target: doc.body }]);
+  assertEquals(opened[0].closed, true);
+  doc.body.append(panel);
+  doc.dispatchEvent(new CustomEvent("htmx:after:settle"));
+  assertEquals(opened.length, 1);
+});
+
+Deno.test("a subscriber that arrives in a frame gets the next event", async () => {
+  const doc = await boot(
+    `<meta name="hsx-bus-config" content='{"root":"#source"}'>` +
+      `<i id="source"></i><div data-hsx-sse-connect="/s"></div>`,
+  );
+  opened[0].emit(
+    "message",
+    `<p id="out" data-hsx-on="saved" data-hsx-act="set-text hit"></p>`,
+  );
+  doc.getElementById("source").dispatchEvent(new CustomEvent("saved"));
+  assertEquals(doc.getElementById("out").textContent, "hit");
+});
+
+Deno.test("a cloned element with a time to live leaves after that time", async () => {
+  const doc = await boot(
+    `<meta name="hsx-bus-config" content='{"root":"#source"}'>` +
+      `<template id="row"><li data-hsx-ttl="3000">new</li></template>` +
+      `<ul id="list"></ul><button id="source" data-hsx-emit="added"></button>` +
+      `<i data-hsx-on="added" data-hsx-act="clone-template #row into #list"></i>`,
+  );
+  const time = fakeTimers();
+  try {
+    doc.getElementById("source").dispatchEvent(new CustomEvent("click"));
+    assertEquals(doc.querySelectorAll("#list > li").length, 1);
+    assertEquals(time.waits.map(({ seconds }) => seconds), [3]);
+    time.waits[0].run();
+    assertEquals(doc.querySelectorAll("#list > li").length, 0);
+  } finally {
+    time.restore();
+  }
+});
+
+Deno.test("a form that waits for the server is busy", async () => {
+  const page = await bootSave([
+    htmlAnswer(503, "busy"),
+    htmlAnswer(200, "Paid"),
+  ]);
+  try {
+    const answer = page.send();
+    await page.settle();
+    assertEquals(page.form.getAttribute("aria-busy"), "true");
+    page.waits[0].run();
+    await answer;
+    assertEquals(page.form.getAttribute("aria-busy"), null);
+  } finally {
+    page.restore();
+  }
+});
+
+Deno.test("a stream that cannot resume keeps its content after an error, without a message", async () => {
+  const doc = await boot(
+    `<div id="panel" data-hsx-sse-connect="/turn">Answer</div>`,
+  );
+  opened[0].close();
+  opened[0].emit("error");
+  assertEquals(doc.getElementById("panel").innerHTML, "Answer");
+});
+
+Deno.test("a request that has no answer yet gets no second request", async () => {
+  const page = await bootLive([
+    htmlAnswer(503, "busy"),
+    htmlAnswer(503, "busy"),
+  ]);
+  try {
+    opened[0].close();
+    opened[0].emit("error");
+    globalThis.dispatchEvent(new Event("online"));
+    page.setHidden(false);
+    assertEquals(page.requests.length, 1);
+    await page.settle();
+    assertEquals([page.requests.length, page.waits.length], [1, 1]);
+  } finally {
+    page.restore();
+  }
+});
+
+Deno.test("an old answer for the whole panel still applies after a change of the feed", async () => {
+  const doc = await boot(`<div id="panel" data-hsx-sse-connect="/east"></div>`);
+  const target = doc.getElementById("panel");
+  const ctx = { target };
+  doc.dispatchEvent(
+    new CustomEvent("htmx:before:request", { detail: { ctx } }),
+  );
+  target.setAttribute("data-hsx-sse-connect", "/west");
+  doc.dispatchEvent(new CustomEvent("htmx:after:settle"));
+  const template = doc.createElement("template");
+  template.innerHTML =
+    `<div id="panel" data-hsx-sse-connect="/north">North</div>`;
+  const swapSpec = { style: "outerMorph" };
+  const tasks = [
+    { type: "main", target, fragment: template.content, swapSpec },
+  ];
+  doc.dispatchEvent(
+    new CustomEvent("htmx:before:swap", { detail: { ctx, tasks } }),
+  );
+  assertEquals(tasks.length, 1);
+});
+
+Deno.test("a stream without place() opens in a page that starts hidden", async () => {
+  await boot(`<div data-hsx-sse-connect="/turn"></div>`, "complete", true);
+  assertEquals(opened.length, 1);
+});
+
+Deno.test("a region that joins before the first answer is not lost", async () => {
+  const page = await bootLive([htmlAnswer(200, `<div id="stock">9</div>`)]);
+  try {
+    const doc = page.region.ownerDocument;
+    opened[0].close();
+    opened[0].emit("error");
+    const side = doc.body.appendChild(doc.createElement("section"));
+    side.innerHTML = stockPanel("tea");
+    doc.dispatchEvent(new CustomEvent("htmx:after:settle"));
+    await page.settle();
+    assertEquals(doc.getElementById("tea").getAttribute("data-hsx-live"), "");
+    assertEquals(page.events, []);
+    assertEquals(opened.length, 2);
+  } finally {
+    page.restore();
+  }
+});
+
+Deno.test("a change of a form during its first try does not stop it", async () => {
+  const page = await bootSave([
+    (signal) =>
+      new Promise((resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason));
+        page.form.dispatchEvent(new Event("input"));
+        page.settle().then(() => resolve(htmlAnswer(200, "Paid") as never));
+      }),
+  ]);
+  try {
+    assertEquals(await (await page.send()).text(), "Paid");
+  } finally {
+    page.restore();
+  }
+});
+
+Deno.test("a text for another target does not contain that target", async () => {
+  const doc = await boot(
+    `<meta name="hsx-bus-config" content='{"root":"#source"}'>` +
+      `<i id="source"></i><p id="link"></p>` +
+      `<template data-hsx-on="back" data-hsx-act="set-text Live again on #link"></template>`,
+  );
+  doc.getElementById("source").dispatchEvent(new CustomEvent("back"));
+  assertEquals(doc.getElementById("link").textContent, "Live again");
+});

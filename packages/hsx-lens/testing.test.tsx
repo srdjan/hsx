@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import { id, renderHtml } from "@srdjan/hsx";
 import { type FormProblem, formRequests } from "@srdjan/hsx-lens/testing";
 import { jsx } from "hsx/jsx-runtime";
@@ -232,9 +232,7 @@ const problem = (
   tag: FormProblem["tag"],
   detail: string,
 ) => {
-  assert(!result.ok);
-  assertEquals(result.error.tag, tag);
-  assertStringIncludes(result.error.detail, detail);
+  assertEquals(result, { ok: false, error: { tag, detail } });
 };
 
 Deno.test("a missing or disabled submitter identifies the button", () => {
@@ -243,7 +241,11 @@ Deno.test("a missing or disabled submitter identifies the button", () => {
       <button type="submit" disabled id="send" />
     </form>,
   );
-  problem(formRequests(url, html, id("missing")), "submitter", "missing");
+  problem(
+    formRequests(url, html, id("missing")),
+    "submitter",
+    "0 elements match #missing",
+  );
   problem(formRequests(url, html, send), "submitter", "send");
 });
 
@@ -301,7 +303,7 @@ Deno.test("unsupported requests identify the attribute", () => {
   );
   unsupported("hx-include", <form post="/" include="#more">{button}</form>);
   unsupported(
-    "hx-vals",
+    "hx-vals:inherited",
     <div valsInherited={{ a: 1 }}>
       <form post="/">{button}</form>
     </div>,
@@ -326,4 +328,164 @@ Deno.test("unsupported requests identify the attribute", () => {
   const js =
     '<form hx-post="/" hx-vals="js:values()"><button id="send"></button></form>';
   problem(formRequests(url, js, send), "unsupported", "hx-vals");
+});
+
+const open = (html: string, form = "form", fill = {}) => {
+  const pair = formRequests(url, html, form, fill);
+  assert(pair.ok, pair.ok ? "" : `${pair.error.tag} ${pair.error.detail}`);
+  return pair.value;
+};
+
+const refuses = (
+  tag: FormProblem["tag"],
+  detail: string,
+  html: string,
+  form = "form",
+) => problem(formRequests(url, html, form), tag, detail);
+
+Deno.test("only a form or one of its submit buttons can send", () => {
+  const html =
+    '<main><form hx-post="/"><input name="n"></form><p id="p"></main>';
+  refuses("submitter", "input", html, "input");
+  refuses("submitter", "#p", html, "#p");
+  refuses("submitter", "#1x", html, "#1x");
+  refuses("submitter", "button", "<button>Alone</button>", "button");
+});
+
+Deno.test("CSS wins if a selector is also the literal text of another ID", () => {
+  const html =
+    '<form id="a" class="b" hx-get="/css"></form><form id="a.b" hx-get="/id"></form>';
+  assertEquals(open(html, "#a.b").htmx.url, "https://app.test/css");
+  const only = '<form id="a.b" hx-get="/id"></form>';
+  assertEquals(open(only, "#a.b").htmx.url, "https://app.test/id");
+});
+
+Deno.test("an unsupported attribute of the button is named exactly", () => {
+  const form = (attributes: string) =>
+    `<form hx-post="/"><button ${attributes}></button></form>`;
+  const cases = {
+    "hx-include": "#more",
+    formenctype: "text/plain",
+    formaction: "//other.test/",
+    formmethod: "dialog",
+  };
+  for (const [name, value] of Object.entries(cases)) {
+    refuses("unsupported", name, form(`${name}="${value}"`));
+  }
+  refuses("unsupported", "method", '<form hx-post="/" method="dialog"></form>');
+  refuses("unsupported", "hx-vals", `<form hx-post="/" hx-vals="[1]"></form>`);
+  refuses(
+    "unsupported",
+    "base href",
+    '<base href="/b/"><form hx-post="/"></form>',
+  );
+  for (const control of ['<input dirname="d">', '<textarea dirname="d">']) {
+    refuses("unsupported", "dirname", `<form hx-post="/">${control}</form>`);
+  }
+  refuses(
+    "unsupported",
+    "_charset_",
+    '<form hx-post="/"><input type="hidden" name="_charset_"></form>',
+  );
+});
+
+Deno.test("an attribute that HTMX does not inherit can stay on an ancestor", () => {
+  const html =
+    '<div hx-boost="true" hx-trigger="load"><form hx-get="/find"></form></div>';
+  assertEquals(open(html).htmx.url, "https://app.test/find");
+});
+
+Deno.test("clearing one radio button keeps the other one checked", () => {
+  const html = `<form hx-get="/find">
+    <input type="radio" name="size" value="S" checked>
+    <input type="radio" name="size" value="L" id="large"></form>`;
+  const { htmx, native } = open(html, "form", { large: false });
+  assertEquals(htmx.url, "https://app.test/find?size=S");
+  assertEquals(native.url, "https://app.test/orders/1?size=S");
+});
+
+Deno.test("a field without a value is empty but a checked box sends on", () => {
+  const html = `<form hx-get="/find">
+    <input name="q"><input type="hidden" name="h">
+    <input type="checkbox" name="box" checked>
+    <input type="checkbox" name="box" value="2" checked></form>`;
+  const { htmx } = open(html);
+  assertEquals(htmx.url, "https://app.test/find?q=&h=&box=on&box=2");
+  assertEquals(htmx.method, "GET");
+  assertEquals(htmx.headers.get("Origin"), null);
+});
+
+Deno.test("a form without HTMX sends the same request twice", () => {
+  const { htmx } = open(
+    '<form action="/find"><input name="q" value="a"></form>',
+  );
+  assertEquals(htmx.url, "https://app.test/find?q=a");
+  assertEquals(htmx.headers.get("HX-Request"), null);
+});
+
+Deno.test("the HTMX headers name the source, the target and a full page", () => {
+  const headers = (attributes: string, button = "") => {
+    const { htmx } = open(
+      `<form id="order" hx-post="/" ${attributes}>${button}</form><p id="out">`,
+    );
+    return ["HX-Source", "HX-Target", "HX-Request-Type", "HX-Current-URL"]
+      .map((name) => htmx.headers.get(name));
+  };
+  const at = url.href;
+  assertEquals(headers(""), ["form#order", "form#order", "partial", at]);
+  assertEquals(headers('hx-target="#out"'), [
+    "form#order",
+    "p#out",
+    "partial",
+    at,
+  ]);
+  assertEquals(headers('hx-target="#none"'), [
+    "form#order",
+    null,
+    "partial",
+    at,
+  ]);
+  assertEquals(headers('hx-target="body"'), ["form#order", "body", "full", at]);
+  assertEquals(headers('hx-select="#a"'), [
+    "form#order",
+    "form#order",
+    "full",
+    at,
+  ]);
+  assertEquals(headers("", '<button hx-post="/">'), [
+    "button",
+    "button",
+    "partial",
+    at,
+  ]);
+});
+
+Deno.test("text is cleaned as the browser does for each input type", () => {
+  const field = (attributes: string, value: string) => {
+    const html = `<form><input name="v" ${attributes} value="${value}"></form>`;
+    return open(html).native.url.split("v=")[1];
+  };
+  assertEquals(field("", "a\nb"), "ab");
+  assertEquals(field('type="number"', "-1.5e3"), "-1.5e3");
+  assertEquals(field('type="number"', "12x"), "");
+  assertEquals(field('type="number"', "1e999"), "");
+  assertEquals(field('type="url"', " a\nb "), "ab");
+  assertEquals(field('type="email"', " a , b "), "a+%2C+b");
+  assertEquals(field('type="email" multiple', " a , b "), "a%2Cb");
+  assertEquals(field('type="hidden"', "a\nb"), "a%0D%0Ab");
+});
+
+Deno.test("the first legend of a disabled fieldset stays enabled", () => {
+  const html = `<form><fieldset disabled><legend><input name="a"></legend>
+    <legend><input name="b"></legend></fieldset></form>`;
+  assertEquals(open(html).native.url, "https://app.test/orders/1?a=");
+});
+
+Deno.test("an open list has no initial choice and the last radio button wins", () => {
+  const html = `<form>
+    <select name="list" size="2"><option>A</option></select>
+    <select name="menu"><option disabled>A</option><option>B</option></select>
+    <input type="radio" name="r" value="1" checked>
+    <input type="radio" name="r" value="2" checked></form>`;
+  assertEquals(open(html).native.url, "https://app.test/orders/1?menu=B&r=2");
 });
