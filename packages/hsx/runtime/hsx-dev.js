@@ -3,6 +3,7 @@
 /**
  * The page side of `@srdjan/hsx/dev`. It holds a stream to the server. When the
  * server has started again, it gets the page again and morphs the present one.
+ * It also says why an answer did not change the page as the developer expects.
  */
 (() => {
   "use strict";
@@ -114,6 +115,66 @@
     stream.close();
     clearTimeout(timer);
     if (!document.hidden) connect();
+  });
+
+  const stepOf = ({ method, action }) =>
+    `${method} ${new URL(action, location.href).pathname}`;
+  const tagOf = ({ localName, id }) =>
+    `<${localName}${id ? ` id="${id}"` : ""}>`;
+
+  /** A 4xx answer that changed nothing, and no rule wants that. */
+  const isIgnored = ({ request, response, text, sourceElement }, tasks) =>
+    request && response.status >= 400 && response.status < 500 &&
+    text.trim() !== "" &&
+    tasks.every(({ swapSpec }) => swapSpec.style === "none") &&
+    !sourceElement.getAttributeNames().some((name) =>
+      name.startsWith("hx-status:4")
+    );
+
+  /** The ID of an out-of-band element without a target in the page. */
+  const missingTarget = (html) => {
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    return [...template.content.querySelectorAll("[hx-swap-oob]")]
+      .map((el) => {
+        const [, selector] = /^\w+:(.+)/.exec(el.getAttribute("hx-swap-oob")) ??
+          [];
+        return selector === undefined
+          ? el.id
+          : /^#([\w-]+)$/.exec(selector)?.[1];
+      })
+      .find((id) => id && !document.getElementById(id));
+  };
+  const duplicateId = () => {
+    const seen = new Set();
+    return [...document.querySelectorAll("[id]")].map(({ id }) => id)
+      .find((id) => id && (seen.has(id) || !seen.add(id)));
+  };
+
+  document.addEventListener("htmx:before:swap", ({ detail }) => {
+    const { ctx, tasks } = detail;
+    if (isIgnored(ctx, tasks)) {
+      show(
+        `${
+          stepOf(ctx.request)
+        } answered ${ctx.response.status}, and the page ` +
+          "ignored it. Permit the swap with statusSwap on " +
+          `${tagOf(ctx.sourceElement)}.`,
+      );
+    }
+    const id = ctx.request && missingTarget(ctx.text);
+    if (id) {
+      show(
+        `The answer of ${
+          stepOf(ctx.request)
+        } changes #${id}, but the page has ` +
+          "no such element.",
+      );
+    }
+  });
+  document.addEventListener("htmx:after:swap", () => {
+    const id = duplicateId();
+    if (id) show(`Two elements have the ID "${id}".`);
   });
   connect();
 })();

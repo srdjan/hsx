@@ -165,6 +165,10 @@ A panel shows a fault of the server with its file and line. It also shows that
 the server does not run, for example after a syntax error, until you repair the
 file.
 
+The panel also says why an answer did not change the page: the page ignored a
+4xx answer because no `statusSwap` permits it, or the page has no element for an
+out-of-band part. After a swap, it names an ID that two elements have.
+
 Your application does not import the module, so it cannot run in production by
 accident. It acts only on `localhost`, `*.localhost`, `127.0.0.1`, and `[::1]`.
 

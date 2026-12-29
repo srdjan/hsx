@@ -1,7 +1,8 @@
 // @light-fp adapter -- tests a browser script with doubles of the browser
 /**
  * Runs `hsx-dev.js` against a document from deno-dom. Chrome cannot hide a page
- * in `examples/dev.test.ts`, so the hidden page has its test here.
+ * in `examples/dev.test.ts`, so the hidden page has its test here. The table of
+ * swaps has the cases that need no browser.
  */
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { DOMParser } from "@b-fuze/deno-dom";
@@ -22,9 +23,10 @@ const openStream = () => {
   };
 };
 
-Deno.test("dev: a hidden page closes its stream, and a visible page shows the state of the server", async () => {
+/** A document that `hsx-dev.js` can use, and the streams that it opens. */
+const openPage = (body: string) => {
   const page = new DOMParser().parseFromString(
-    "<html><head></head><body><h1>Desk</h1></body></html>",
+    `<html><head></head><body>${body}</body></html>`,
     "text/html",
   );
   // deno-dom has no layout, so it has no style and no popover.
@@ -34,9 +36,6 @@ Deno.test("dev: a hidden page closes its stream, and a visible page shows the st
   });
   Object.assign(page, { currentScript: { dataset: { run: "one" } } });
   const streams: ReturnType<typeof openStream>[] = [];
-  const closed = () => streams.map((stream) => stream.isClosed());
-  const answer = Promise.withResolvers<Response>();
-  const { fetch } = globalThis;
   Object.assign(globalThis, {
     document: page,
     location: { href: "http://localhost/" },
@@ -45,8 +44,16 @@ Deno.test("dev: a hidden page closes its stream, and a visible page shows the st
       streams.push(stream);
       return stream;
     },
-    fetch: () => answer.promise,
   });
+  return { page, streams };
+};
+
+Deno.test("dev: a hidden page closes its stream, and a visible page shows the state of the server", async () => {
+  const { page, streams } = openPage("<h1>Desk</h1>");
+  const closed = () => streams.map((stream) => stream.isClosed());
+  const answer = Promise.withResolvers<Response>();
+  const { fetch } = globalThis;
+  Object.assign(globalThis, { fetch: () => answer.promise });
   const setHidden = (hidden: boolean): void => {
     Object.defineProperty(page, "hidden", {
       value: hidden,
@@ -78,4 +85,53 @@ Deno.test("dev: a hidden page closes its stream, and a visible page shows the st
   } finally {
     Object.assign(globalThis, { fetch });
   }
+});
+
+Deno.test("dev: the panel says why a swap did not change the page", async () => {
+  const { page } = openPage(
+    '<form id="coupon"></form><button hx-status:422="swap:none"></button>' +
+      '<p id="total"></p>',
+  );
+  await import("./hsx-dev.js?swaps");
+  const none = [{ swapSpec: { style: "none" } }];
+  const part = [...none, { swapSpec: { style: "outerHTML" } }];
+  const ignored = (tag: string) =>
+    "POST /coupon answered 422, and the page ignored it. " +
+    `Permit the swap with statusSwap on ${tag}.`;
+  const missing = (id: string) =>
+    `The answer of POST /coupon changes #${id}, but the page has no such element.`;
+
+  for (
+    const [source, status, text, tasks, message] of [
+      ["form", 422, "<p>Expired</p>", none, ignored('<form id="coupon">')],
+      ["p", 422, "<p>Expired</p>", none, ignored('<p id="total">')],
+      ["form", 422, " ", none, ""],
+      ["form", 422, '<p id="total" hx-swap-oob="true">1</p>', part, ""],
+      ["button", 422, "<p>Expired</p>", none, ""],
+      ["form", 500, "Internal Server Error", none, ""],
+      ["form", 200, '<p id="totl" hx-swap-oob="true">1</p>', none, "totl"],
+      ["form", 200, '<p hx-swap-oob="beforeend:#rows">1</p>', none, "rows"],
+      ["form", 200, '<p hx-swap-oob="beforeend:.row">1</p>', none, ""],
+    ] as const
+  ) {
+    const ctx = {
+      request: { method: "POST", action: "/coupon" },
+      response: { status },
+      sourceElement: page.querySelector(source),
+      text,
+    };
+    for (const type of ["htmx:before:swap", "htmx:after:swap"]) {
+      page.dispatchEvent(new CustomEvent(type, { detail: { ctx, tasks } }));
+    }
+    const wanted = /^\w+$/.test(message) ? missing(message) : message;
+    assertEquals(page.querySelector("pre")?.textContent ?? "", wanted);
+    page.querySelector("aside")?.remove();
+  }
+
+  page.body.innerHTML += '<p id="total"></p>';
+  page.dispatchEvent(new CustomEvent("htmx:after:swap"));
+  assertEquals(
+    page.querySelector("pre")?.textContent,
+    'Two elements have the ID "total".',
+  );
 });
