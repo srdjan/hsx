@@ -204,20 +204,32 @@ Deno.test("an address or a question that a person wrote never runs as code", asy
       </button>
     </body>
   );
-  await withPage(() => render(tree, { doctype: true }), async (page) => {
-    const questions: string[] = [];
-    page.on("dialog", (dialog) => {
-      questions.push(dialog.message().trim());
-      return dialog.dismiss();
-    });
-    for (const name of ["Link", "Hidden", "Boosted", "Form", "Question"]) {
+  // On Linux, Chrome asks whether another program opens an unknown address, and
+  // no later click reaches that page. So each click gets a new browser.
+  for (const name of ["Link", "Hidden", "Boosted", "Form", "Question"]) {
+    await withPage(() => render(tree, { doctype: true }), async (page) => {
+      const questions: string[] = [];
+      page.on("dialog", (dialog) => {
+        questions.push(dialog.message().trim());
+        return dialog.dismiss();
+      });
+      await page.evaluate(
+        "addEventListener('click', () => window.clicked = true, true)",
+      );
       await page.getByText(name, { exact: true }).click();
       await page.waitForTimeout(50);
-      assertEquals(await page.evaluate("window.ran"), undefined, name);
-    }
-    assertEquals(questions, [`js:${code("question")}`]);
-    // Chrome tells the developer that it did not open the address.
-  }, { path: "/", status: "Failed to launch 'unsafe:'" });
+      assertEquals(
+        await page.evaluate("[window.clicked, window.ran ?? null]"),
+        [true, null],
+        name,
+      );
+      assertEquals(
+        questions,
+        name === "Question" ? [`js:${code("question")}`] : [],
+      );
+      // On macOS, Chrome tells the developer that it did not open the address.
+    }, { path: "/", status: "Failed to launch 'unsafe:'" });
+  }
 });
 
 Deno.test("a form on another site cannot change the application", async () => {
