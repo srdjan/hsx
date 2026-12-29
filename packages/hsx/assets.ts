@@ -16,6 +16,7 @@
  */
 
 import busScript from "./runtime/hsx-bus.js" with { type: "text" };
+import dragScript from "./runtime/hsx-drag.js" with { type: "text" };
 import pageScript from "./runtime/htmx-page.js" with { type: "text" };
 import htmxScript from "./vendor/htmx.min.js" with { type: "text" };
 import { entityTag, holdsTag } from "./entity-tag.ts";
@@ -35,6 +36,7 @@ const SCRIPTS: AssetFiles = {
   // sends each request of the Back button again.
   "/static/htmx.js": `if(!window.htmx){${htmxScript}\n${compact(pageScript)}}`,
   "/static/hsx-bus.js": compact(busScript),
+  "/static/hsx-drag.js": compact(dragScript),
 };
 
 const bundledEtags = new Map<string, Promise<string>>();

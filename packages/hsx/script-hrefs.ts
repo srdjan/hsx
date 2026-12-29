@@ -5,3 +5,4 @@
  */
 export const HTMX_HREF = "/static/htmx.js?v=f87e11af3a554a20";
 export const BUS_HREF = "/static/hsx-bus.js?v=024eab3b92960092";
+export const DRAG_HREF = "/static/hsx-drag.js?v=bb2aa63b4e7e7363";

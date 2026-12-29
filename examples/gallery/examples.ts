@@ -41,6 +41,7 @@ import * as tabsModal from "../tabs-modal/server.tsx";
 import * as todos from "../todos/server.tsx";
 import * as traceExplorer from "../trace-explorer/server.tsx";
 import * as votes from "../votes/server.tsx";
+import * as weekPlanner from "../week-planner/server.tsx";
 
 export type Example = {
   readonly title: string;
@@ -88,6 +89,7 @@ export const groups: Readonly<
     "votes": { title: "Votes", windows: 2, ...votes },
     "final-eight": { title: "Final eight", windows: 2, ...finalEight },
     "board": { title: "Shared board", windows: 2, ...board },
+    "week-planner": { title: "Week planner", windows: 2, ...weekPlanner },
     "print-room": { title: "Print room", windows: 2, ...printRoom },
     "import-desk": { title: "Import desk", windows: 2, ...importDesk },
     "status-wall": { title: "Status wall", ...statusWall },

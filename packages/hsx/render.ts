@@ -27,7 +27,7 @@ import {
 import { isObject } from "./is-object.ts";
 import { plainAddress } from "./plain-address.ts";
 import { PREFETCH_SCRIPT } from "./prefetch-script.ts";
-import { BUS_HREF, HTMX_HREF } from "./script-hrefs.ts";
+import { BUS_HREF, DRAG_HREF, HTMX_HREF } from "./script-hrefs.ts";
 
 const VOID_ELEMENTS = new Set([
   "area",
@@ -387,6 +387,7 @@ export function scriptTags(
     html.includes(' data-hsx-prefetch="')
       ? `<script type="speculationrules">${PREFETCH_SCRIPT}</script>`
       : "",
+    ctx.usesDrag ? `<script src="${DRAG_HREF}"></script>` : "",
   ];
 }
 
@@ -675,6 +676,7 @@ export function renderDocument(
     maxNodes: options.maxNodes,
     usesHtmx: false,
     usesBus: false,
+    usesDrag: false,
     injectHtmxOverride: options.injectHtmx,
     injectBusOverride: options.injectBus,
     ancestors: [],

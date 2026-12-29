@@ -35,6 +35,7 @@ your browser does not find that address, run one example alone with
 | `votes`           | Live results that all windows with one question share         |
 | `final-eight`     | Compare two update rates as 50 runners finish a race          |
 | `board`           | A board for two people: typed text stays, and saves conflict  |
+| `week-planner`    | Drag a booking in a shared week, or use its buttons           |
 | `print-room`      | Eight live presses on one connection in each window           |
 | `status-wall`     | A live list that returns after an outage and a lost session   |
 | `parts-catalog`   | Live stock on many pages: one stream, and Back keeps the list |

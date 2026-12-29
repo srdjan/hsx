@@ -78,10 +78,11 @@ with zero SSR imports; `@srdjan/hsx/core` adds rendering (`render()`,
 
 HSX adds script tags, and `serveAssets()` supplies the files:
 
-| File                 | Added when a page uses                         |
-| -------------------- | ---------------------------------------------- |
-| `/static/htmx.js`    | Any HSX attribute that becomes `hx-*`          |
-| `/static/hsx-bus.js` | `emit`, `on`, `act`, `sseConnect`, or `once()` |
+| File                  | Added when a page uses                         |
+| --------------------- | ---------------------------------------------- |
+| `/static/htmx.js`     | Any HSX attribute that becomes `hx-*`          |
+| `/static/hsx-bus.js`  | `emit`, `on`, `act`, `sseConnect`, or `once()` |
+| `/static/hsx-drag.js` | `drag` or `drop`                               |
 
 ```tsx
 import { serveAssets } from "@srdjan/hsx/assets";
@@ -461,6 +462,62 @@ person sends, it loads the page again. A change of another person can stay
 invisible until then, so do not use `prefetch` where each second counts. A GET
 must not change data, so never use it on a link that signs out. A boosted link
 does not use the loaded page: give it `behavior="link"`.
+
+### Drag a button to send its form
+
+`drag` makes a submit button a handle. `drop` gives an element form values. A
+drag of the handle onto elements with `drop` sends the form of the handle, with
+the values of each element at one point: across, the position of the pointer,
+and down, the top edge of the handle. The values of an element above replace
+those of an element below, and they replace form controls with the same names.
+The handler reads them as it reads each other field, and it must validate them.
+
+```tsx
+import { renderHtml } from "@srdjan/hsx";
+
+console.log(renderHtml(
+  <main>
+    <form method="post" action="/cards/7/move">
+      <input type="hidden" name="version" value="4" />
+      <button type="submit" name="how" value="move" drag>
+        Write the notes
+      </button>
+    </form>
+    <ul drop={{ column: "done" }}>
+      <li drop={{ before: "3" }}>Fix the form</li>
+    </ul>
+  </main>,
+));
+// A drop on the list item sends version=4, how=move, column=done, before=3.
+```
+
+HTMX or the browser sends the form, as after a click, so `post`, `target`, and
+`statusSwap` of the form apply. A click and the keyboard send the form without
+the values of a target, so give the form buttons that do the same change. Escape
+stops a drag, and a drop on no element with `drop` sends nothing.
+
+The form goes out with the values that it had when the drag started. A live
+update can change the form during the drag: a hidden `version` field then still
+has the old value, and the handler can refuse the drop with a `409`.
+
+During a drag, style the page with these marks:
+
+| Mark                              | Where                                          |
+| --------------------------------- | ---------------------------------------------- |
+| `data-hsx-dragging="<value>"`     | The form. The value is that of the handle      |
+| `data-hsx-over`                   | Each element with `drop` under the handle      |
+| `--hsx-drag-x` and `--hsx-drag-y` | The document element: the distance of the drag |
+
+For example,
+`form[data-hsx-dragging] { translate: var(--hsx-drag-x)
+var(--hsx-drag-y); }`
+moves the form with the pointer. The script gives each handle
+`touch-action: none`, so a touch drags the handle and does not scroll the page.
+`drag` is a type error on an element that is not a submit button, and it does
+nothing on a button without a form. The page does not scroll by itself during a
+drag. A fragment gets no script, so a page that gets its first handle in a later
+response must have an element with `drop` at the start. See
+`examples/week-planner/`.
 
 ## Routes and IDs
 

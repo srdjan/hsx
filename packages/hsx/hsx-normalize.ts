@@ -4,11 +4,13 @@ import type { VNode } from "./jsx-runtime.ts";
 export interface RenderContext {
   depth: number;
   nodes: number;
-  maxDepth?: number;
+  readonly maxDepth?: number;
   maxNodes?: number;
   usesHtmx: boolean;
   /** set when any client-bus attribute (emit/on/act/...) is encountered */
   usesBus: boolean;
+  /** set when an element has `drag` or `drop` */
+  usesDrag: boolean;
   ancestors: string[];
   onElement?: (
     tag: string,
@@ -137,7 +139,8 @@ export type HsxAliasKey =
   | typeof HSX_BUS_ATTRS[number][0]
   | `${typeof INHERITABLE_ATTR_NAMES[number]}Inherited`
   | "boostInherited"
-  | "statusSwap";
+  | "statusSwap"
+  | "drop";
 
 /** Every source key that maps 1:1 onto a single hx-* attribute. */
 const HSX_HX_ATTRS: ReadonlyArray<readonly [string, string]> = [
@@ -204,7 +207,7 @@ const HSX_BUS_ATTRS = [
 type Alias = {
   readonly name: string;
   readonly output: string;
-  readonly kind: "verb" | "htmx" | "status" | "bus";
+  readonly kind: "verb" | "htmx" | "status" | "bus" | "drag";
   /** The place of the output among the HSX attributes of one element. */
   readonly order: number;
 };
@@ -215,6 +218,8 @@ const ALIASES: ReadonlyMap<string, Alias> = new Map(
     ...HSX_HX_ATTRS.map(([name, output]) => [name, output, "htmx"] as const),
     ["statusSwap", "hx-status", "status"] as const,
     ...HSX_BUS_ATTRS.map(([name, output]) => [name, output, "bus"] as const),
+    ["drag", "data-hsx-drag", "drag"] as const,
+    ["drop", "data-hsx-drop", "drag"] as const,
   ].map(([name, output, kind], order) => [
     name,
     { name: name, output: output, kind: kind, order: order },
@@ -390,7 +395,8 @@ function baseNormalize(
       continue;
     }
     if (kind === "bus") markBus(ctx);
-    else markHtmx(ctx);
+    else if (kind !== "drag") markHtmx(ctx);
+    else if (value) ctx.usesDrag = true;
     const converted = kind === "verb"
       ? asUrl(value)
       : kind === "htmx"

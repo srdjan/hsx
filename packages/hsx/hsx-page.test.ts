@@ -495,10 +495,12 @@ Deno.test("HtmxConfig omits options left at their HTMX default", () => {
   assertEquals(html.includes("transitions"), false, html);
 });
 
-for (const path of ["/static/htmx.js", "/static/hsx-bus.js"]) {
+for (
+  const path of ["/static/htmx.js", "/static/hsx-bus.js", "/static/hsx-drag.js"]
+) {
   Deno.test(`a page loads the immutable version of ${path}`, async () => {
     const page = hsxPage(() =>
-      validPage(jsx("button", { get: "/x", emit: "saved" }))
+      validPage(jsx("button", { get: "/x", emit: "saved", drag: true }))
     );
     const file = await serveAssets(new Request(`http://localhost${path}`));
     assertExists(file);

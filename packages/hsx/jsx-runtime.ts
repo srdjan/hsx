@@ -236,6 +236,13 @@ type HsxAttrs = {
   act?: string;
   /** Override the DOM event that triggers a publish. It must bubble; `load`, `revealed`, and `every 5s` never fire. Maps to data-hsx-trigger. */
   busTrigger?: string;
+
+  /**
+   * The form values that a drag onto this element sends. The handle is a
+   * `<button drag>`. With more than one target under the handle, the values of
+   * an element above replace those of an element below. Maps to data-hsx-drop.
+   */
+  readonly drop?: Readonly<Record<string, string>>;
 };
 
 /**
@@ -543,6 +550,27 @@ interface ButtonAttrs extends GlobalAttrs, SubmitterAttrs {
   readonly commandfor?: string;
 }
 
+type DragAttrs =
+  | { readonly drag?: false }
+  | {
+    /**
+     * Makes a submit button a handle. A drag of the button onto elements with
+     * `drop` sends the form of the button with their values, as a click does.
+     * The values replace form controls with the same names. A click and the
+     * keyboard work as before. Escape stops a drag, and a drop on no target
+     * sends nothing. `drag` on a button without a form does nothing.
+     *
+     * During a drag, the form has `data-hsx-dragging` with the value of the
+     * button, each target under the handle has `data-hsx-over`, and the
+     * document element has the distance in `--hsx-drag-x` and `--hsx-drag-y`.
+     *
+     * A page gets the drag script when it has a handle or a target. A fragment
+     * gets no script. Maps to data-hsx-drag.
+     */
+    readonly drag: boolean;
+    readonly type?: "submit";
+  };
+
 interface MetaAttrs extends GlobalAttrs {
   name?: string;
   content?: string;
@@ -695,7 +723,7 @@ export namespace JSX {
 
     // Form elements
     form: FormAttrs;
-    button: ButtonAttrs;
+    button: ButtonAttrs & DragAttrs;
     a:
       & AnchorAttrs
       & (

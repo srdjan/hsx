@@ -105,6 +105,7 @@
     "example:votes": "deno run --allow-net examples/votes/server.tsx",
     "example:final-eight": "deno run --allow-net examples/final-eight/server.tsx",
     "example:board": "deno run --allow-net examples/board/server.tsx",
+    "example:week-planner": "deno run --allow-net examples/week-planner/server.tsx",
     "example:print-room": "deno run --allow-net examples/print-room/server.tsx",
     "example:status-wall": "deno run --allow-net examples/status-wall/server.tsx",
     "example:parts-catalog": "deno run --allow-net examples/parts-catalog/server.tsx",

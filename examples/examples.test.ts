@@ -2729,3 +2729,232 @@ Deno.test("newsroom: without JavaScript, Favorite keeps the tag and the page of 
       { path: "/none", status: 404 },
       false,
     )));
+
+// =============================================================================
+// week-planner
+// =============================================================================
+
+const WEEK_BOOKING = "/bookings/1";
+const reviewOf = (page: Page): Locator =>
+  page.getByRole("button", { name: /^Design review/ });
+
+/**
+ * Holds a handle near its right edge, with the pointer in the day and the top
+ * edge of the handle in the hour.
+ */
+async function holdAt(
+  page: Page,
+  handle: Locator,
+  day: string,
+  hour: string,
+): Promise<void> {
+  const from = await handle.boundingBox();
+  const column = await page.getByRole("heading", { name: day }).boundingBox();
+  const row = await page.getByText(hour, { exact: true }).boundingBox();
+  assert(from && column && row);
+  const held = from.height / 2;
+  await page.mouse.move(from.x + from.width - 8, from.y + held);
+  await page.mouse.down();
+  await page.mouse.move(column.x + 14, row.y + 6 + held, { steps: 4 });
+}
+
+Deno.test("week-planner: a drag moves a booking and changes its length, and Escape or a drop outside the week sends nothing", () =>
+  withExample("week-planner", async (ana, url) => {
+    const ben = await ana.context().browser()!.newPage();
+    const sent: (string | null)[] = [];
+    ana.on(
+      "request",
+      (request) => request.method() === "POST" && sent.push(request.postData()),
+    );
+    await ana.goto(url);
+    await ben.goto(url);
+    const status = ana.getByRole("status");
+
+    await holdAt(ana, reviewOf(ana), "Fri 26", "08:00");
+    await ana.mouse.up();
+    await expect(status).toHaveText("Design review: Fri 08:00 to 09:00.");
+    await expect(reviewOf(ben)).toContainText("Fri 08:00 to 09:00");
+
+    const edge = ana.getByRole("button", {
+      name: "Change the end of Design review",
+    });
+    await holdAt(ana, edge, "Fri 26", "10:00");
+    await ana.mouse.up();
+    await expect(status).toHaveText("Design review: Fri 08:00 to 10:30.");
+    await expect(reviewOf(ben)).toContainText("Fri 08:00 to 10:30");
+
+    await holdAt(ana, reviewOf(ana), "Mon 22", "14:00");
+    await ana.keyboard.press("Escape");
+    await ana.mouse.up();
+    await holdAt(ana, reviewOf(ana), "Mon 22", "14:00");
+    await ana.mouse.move(60, 40);
+    await ana.mouse.up();
+
+    // A click sends the form as before, also when the hand moves a little. It is
+    // the third request.
+    const box = await reviewOf(ana).boundingBox();
+    assert(box);
+    await ana.mouse.move(box.x + 8, box.y + 8);
+    await ana.mouse.down();
+    await ana.mouse.move(box.x + 10, box.y + 9);
+    await ana.mouse.up();
+    await expect.poll(() => sent.length).toBe(3);
+    assertEquals(sent[2], "version=3&how=move");
+    await expect(reviewOf(ana)).toContainText("Fri 08:00 to 10:30");
+  }));
+
+Deno.test("week-planner: a drop of a booking that the other window moved gets a 409, and Apply makes both windows agree", () =>
+  withServer("week-planner", (url) =>
+    withChrome(async (ana) => {
+      const ben = await ana.context().browser()!.newPage();
+      await ana.goto(url);
+      await ben.goto(url);
+
+      await holdAt(ana, reviewOf(ana), "Mon 22", "14:00");
+      await reviewOf(ben).focus();
+      await ben.getByRole("button", { name: "Later" }).press("Enter");
+      await expect(reviewOf(ana)).toContainText("Tue 10:30 to 11:30");
+      // The live update did not take the booking out of the hand of Ana.
+      const held = await reviewOf(ana).boundingBox();
+      const monday = await ana.getByRole("heading", { name: "Mon 22" })
+        .boundingBox();
+      const pointer = monday!.x + 14;
+      assert(held && held.x < pointer && pointer < held.x + held.width);
+
+      const [answer] = await Promise.all([
+        ana.waitForResponse((r) => r.request().method() === "POST"),
+        ana.mouse.up(),
+      ]);
+      assertEquals(answer.status(), 409);
+      await expect(ana.getByRole("status")).toContainText(
+        "Design review changed first. It is now at Tue 10:30 to 11:30.",
+      );
+      const apply = ana.getByRole("button", { name: "Apply my change" });
+      await expect(apply).toBeFocused();
+      await apply.press("Enter");
+      const message = ana.getByText("Design review: Mon 14:00 to 15:00.");
+      await expect(message).toBeFocused();
+      await expect(reviewOf(ana)).toContainText("Mon 14:00 to 15:00");
+      await expect(reviewOf(ben)).toContainText("Mon 14:00 to 15:00");
+    }, { path: WEEK_BOOKING, status: 409 })));
+
+Deno.test("week-planner: at 375 px, a touch moves a booking, a stopped touch sends nothing, and the page does not scroll sideways", () =>
+  withExample("week-planner", async (first, url) => {
+    const phone = await first.context().browser()!.newContext({
+      viewport: { width: 375, height: 800 },
+      hasTouch: true,
+    });
+    const page = await phone.newPage();
+    let posts = 0;
+    page.on(
+      "request",
+      (request) => posts += Number(request.method() === "POST"),
+    );
+    await page.goto(url);
+    await first.goto(url);
+    const cdp = await phone.newCDPSession(page);
+    const from = await reviewOf(page).boundingBox();
+    const column = await page.getByRole("heading", { name: "Mon 22" })
+      .boundingBox();
+    const other = await page.getByRole("button", { name: /^Call with Tokyo/ })
+      .boundingBox();
+    assert(from && column && other);
+    // A style of the page must not give the touch back to the browser.
+    await page.addStyleTag({
+      content: "main form [data-page-grip] { touch-action: auto; }",
+    });
+    type Finger = {
+      readonly x: number;
+      readonly y: number;
+      readonly id: number;
+    };
+    const touch = (type: string, ...touchPoints: Finger[]) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type: type as "touchStart",
+        touchPoints,
+      });
+    const dragTo = async (hour: string, end: string) => {
+      const row = await page.getByText(hour, { exact: true }).boundingBox();
+      assert(row);
+      const at = (part: number) => ({
+        x: from.x + 8 + (column.x + 6 - from.x) * part,
+        y: from.y + 3 + (row.y + 6 - from.y) * part,
+        id: 1,
+      });
+      await touch("touchStart", at(0));
+      await touch("touchMove", at(0.5));
+      await touch("touchMove", at(1));
+      // A second finger holds another booking, and leaves it. It moves nothing.
+      const second = { x: other.x + 8, y: other.y + 3, id: 2 };
+      await touch("touchStart", at(1), second);
+      await touch("touchMove", at(1), { ...second, y: second.y + 60 });
+      await touch("touchEnd", second);
+      await touch(end);
+    };
+
+    await dragTo("15:00", "touchCancel");
+    await dragTo("13:00", "touchEnd");
+    await expect(page.getByRole("status")).toHaveText(
+      "Design review: Mon 13:00 to 14:00.",
+    );
+    await expect(reviewOf(first)).toContainText("Mon 13:00 to 14:00");
+    assertEquals(posts, 1);
+    assertEquals(
+      await page.evaluate(() => [
+        document.documentElement.scrollWidth <= innerWidth,
+        scrollX,
+        scrollY,
+      ]),
+      [true, 0, 0],
+    );
+  }));
+
+Deno.test("week-planner: the buttons move a booking with the keyboard, the focus stays, and an overlap names the other booking", () =>
+  withServer("week-planner", (url) =>
+    withChrome(async (page) => {
+      await page.goto(url);
+      await reviewOf(page).focus();
+      const nextDay = page.getByRole("button", { name: "Next day" });
+      const status = page.getByRole("status");
+
+      await nextDay.press("Enter");
+      await expect(status).toHaveText(
+        "Design review cannot overlap Call with Tokyo.",
+      );
+      await expect(reviewOf(page)).toContainText("Tue 10:00 to 11:00");
+      await page.getByRole("button", { name: "Later" }).press("Enter");
+      await expect(status).toHaveText("Design review: Tue 10:30 to 11:30.");
+      await nextDay.press("Enter");
+      await expect(status).toHaveText("Design review: Wed 10:30 to 11:30.");
+      await expect(nextDay).toBeFocused();
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Enter");
+      await expect(status).toHaveText("Design review: Wed 10:30 to 12:00.");
+      await expect(page.getByRole("button", { name: "Longer" })).toBeFocused();
+    }, { path: WEEK_BOOKING, status: 422 })));
+
+Deno.test("week-planner: without JavaScript, the week shows its bookings and the buttons of a booking move it", () =>
+  withServer("week-planner", (url) =>
+    withChrome(
+      async (page) => {
+        await page.goto(url);
+        await expect(page.getByRole("button", { name: /^[A-Z].* to \d/ }))
+          .toHaveCount(4);
+        await reviewOf(page).click();
+        await page.getByRole("button", { name: "Later" }).click();
+        await expect(page.getByRole("status")).toHaveText(
+          "Design review: Tue 10:30 to 11:30.",
+        );
+        await expect(reviewOf(page)).toContainText("Tue 10:30 to 11:30");
+        await expect(page.getByRole("button", { name: "Later" }))
+          .toBeFocused();
+        await page.getByRole("button", { name: "Shorter" }).click();
+        await page.getByRole("button", { name: "Shorter" }).click();
+        await expect(page.getByRole("status")).toHaveText(
+          "Keep Design review in this week, from 08:00 to 18:00.",
+        );
+      },
+      { path: WEEK_BOOKING, status: 422 },
+      false,
+    )));

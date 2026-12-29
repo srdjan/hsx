@@ -165,6 +165,12 @@ drops the loaded pages.
 `pagePolicy()` sends a strict policy with each page. A new inline script of HSX
 needs its hash in `pagePolicy()`.
 
+**Drag:** `drag` on a submit button and `drop={{ name: "value" }}` on each
+target. A drop calls `form.requestSubmit(handle)`, and the values go into the
+`formdata` event. `runtime/hsx-drag.js` is its own file (`/static/hsx-drag.js`),
+and a change of it needs a new version of `DRAG_HREF`. See
+`examples/week-planner/`.
+
 **Uploads:** `sizeLimit` on a file input makes the browser refuse larger files
 before a request. A request with a file reports `uploadProgress` when an element
 listens for it, and `uploadStop` stops it. The bus then uses `XMLHttpRequest`.
