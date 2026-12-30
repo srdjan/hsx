@@ -99,7 +99,9 @@ const Page = hsxPage(() => (
         }
         [data-page-add] button { padding-inline: 21px; font-weight: 500; }
         [data-page-add] button::before {
+          content: "";
           inline-size: 18px;
+          block-size: 18px;
           margin-inline-end: 7px;
           background: currentColor;
           mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 5v14M5 12h14' stroke='black' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center/18px no-repeat;
