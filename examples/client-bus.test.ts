@@ -533,6 +533,47 @@ Deno.test("client bus: hide and show need no stylesheet rule", () =>
     },
   ));
 
+Deno.test("client bus: open shows a modal dialog and a message, and a repeat keeps them", () =>
+  withBody(
+    [
+      jsx("button", { type: "button", emit: "lend:ask", children: "Lend" }),
+      jsx("dialog", {
+        on: "lend:ask",
+        act: "open",
+        "aria-label": "Lend a tool",
+        children: "Which tool?",
+      }),
+      jsx("div", {
+        popover: "manual",
+        role: "status",
+        on: "tool:lent",
+        act: "open",
+        children: "The ladder is on loan.",
+      }),
+    ],
+    {},
+    async (page) => {
+      const dialog = page.getByRole("dialog", { name: "Lend a tool" });
+      const message = page.getByText("The ladder is on loan.");
+      await expect(dialog).toBeHidden();
+      await expect(message).toBeHidden();
+
+      await page.getByRole("button", { name: "Lend" }).click();
+      await expect(dialog).toBeVisible();
+
+      for (const name of ["tool:lent", "tool:lent", "lend:ask"]) {
+        await page.locator("body").dispatchEvent(name);
+        await expect(message).toBeVisible();
+        await expect(dialog).toBeVisible();
+      }
+
+      // The browser closes only a modal dialog with this key.
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await expect(message).toBeVisible();
+    },
+  ));
+
 Deno.test("client bus: hide and show work on display:flex elements with hsx-styles", () => {
   const document = "<!DOCTYPE html>" + renderHtml(
     jsx("html", {

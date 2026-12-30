@@ -2201,6 +2201,7 @@ without a payload (or form controls that publish their own `value`), pass
 | `set-attr <name>=<value>`, `remove-attr <name>`       | Change one attribute                                                                     |
 | `set-text <text>`                                     | Set the text content                                                                     |
 | `show`, `hide`                                        | Remove or add the `hidden` attribute and the `hsx-hidden` class                          |
+| `open`                                                | Open a `<dialog>` as a modal dialog, or an element with `popover`                        |
 | `remove`                                              | Remove the element                                                                       |
 | `clone-template #<id> into <selector>`                | Copy a `<template>` to the end of the selected element; add `as prepend` to put it first |
 
@@ -2214,6 +2215,32 @@ If your stylesheet sets `display` on an element that you hide, also add this
 rule: `[hidden] { display: none !important; }`. The HTMX triggers `load`,
 `revealed`, and `every 5s` are not DOM events, so they do nothing in
 `busTrigger`.
+
+The server can publish an event too. The `HX-Trigger` response header holds the
+event name and its payload. HTMX publishes the event after it swaps the response
+into the page:
+
+```tsx
+const toolLent = event<{ message: string }>("tool:lent");
+
+const Loans = hsxComponent("/loans", {
+  methods: ["POST"],
+  headers: {
+    "HX-Trigger": JSON.stringify({
+      [toolLent]: { message: "The tool is on loan." },
+    }),
+  },
+  handler: lendTool,
+  render: LoanList,
+});
+
+<div popover="manual" role="status" on={toolLent} act="open">
+  <p on={toolLent} act="set-text $detail.message"></p>
+</div>;
+```
+
+`headers` can also be a function of the handler result. Do not put text that a
+person typed into a header, because a header cannot hold every character.
 
 The bus publishes on `<body>`, so an HTMX element can react with
 `trigger="todo:changed from:body"`. `<HsxBus root="#app" debug />` in `<head>`

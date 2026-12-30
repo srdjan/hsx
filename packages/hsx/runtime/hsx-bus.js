@@ -16,7 +16,7 @@
  *   upload    a request with a file reports its progress, and can stop.
  *
  * Verbs: toggle-class|add-class|remove-class <cls>, set-attr n=v, remove-attr n,
- * set-text <text>, show, hide, remove, clone-template #id into <sel> [as append|prepend].
+ * set-text <text>, show, hide, open, remove, clone-template #id into <sel> [as append|prepend].
  * The only dynamism is a shallow `$detail.<key>` token - intentionally not a language.
  * A cloned node carrying data-hsx-ttl="<ms>" is auto-removed after that delay.
  *
@@ -145,6 +145,11 @@
       },
       "show": setHidden(false),
       "hide": setHidden(true),
+      // The browser refuses to make an open dialog modal.
+      "open": (el) => {
+        if (el.popover) el.showPopover();
+        else if (!el.open) el.showModal?.();
+      },
       "remove": (el) => el.remove(),
       // clone-template #id into <selector> [as append|prepend]
       "clone-template": (_self, args, detail) => {
