@@ -84,6 +84,7 @@
     "example:lazy-loading": "deno run --allow-net examples/lazy-loading/server.tsx",
     "example:tabs-modal": "deno run --allow-net examples/tabs-modal/server.tsx",
     "example:form-validation": "deno run --allow-net examples/form-validation/server.tsx",
+    "example:tool-library": "deno run --allow-net=127.0.0.1 examples/tool-library/server.tsx",
     "example:badge-press": "deno run --allow-net examples/badge-press/server.tsx",
     "example:invoice-desk": "deno run --allow-net examples/invoice-desk/server.tsx",
     "example:box-office": "deno run --allow-net examples/box-office/server.tsx",

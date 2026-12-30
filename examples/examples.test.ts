@@ -1078,6 +1078,62 @@ Deno.test("potluck: without JavaScript, a guest removes a dish after a refused f
       false,
     )));
 
+const refusedLoan = { path: "/loans", status: 422 };
+
+Deno.test("tool-library: a refused loan stays in the dialog, and an accepted one closes it", () =>
+  withServer("tool-library", (url) =>
+    withChrome(async (page) => {
+      const dialog = page.getByRole("dialog", { name: "Lend a tool" });
+      const opener = page.getByRole("button", { name: "Lend a tool" });
+      const neighbor = dialog.getByLabel("Neighbor");
+      await page.goto(url);
+      await opener.click();
+      await dialog.getByLabel("Tool").selectOption("Hedge trimmer");
+      await neighbor.fill("ana");
+      await dialog.getByRole("button", { name: "Lend", exact: true }).click();
+
+      await expect(neighbor).toHaveAccessibleDescription(
+        "This neighbor has a tool.",
+      );
+      await expect(neighbor).toBeFocused();
+      await expect(neighbor).toHaveValue("ana");
+      await expect(dialog.getByLabel("Tool")).toHaveValue("Hedge trimmer");
+
+      await neighbor.fill("Zoë");
+      await page.keyboard.press("Enter");
+      await expect(page.getByText("Hedge trimmer is on loan.")).toBeVisible();
+      await expect(dialog).toBeHidden();
+      await expect(opener).toBeFocused();
+      await expect(page.getByRole("row").last()).toContainText("Zoë");
+
+      // The dialog opens again with empty fields and no error.
+      await page.keyboard.press("Enter");
+      await expect(neighbor).toBeVisible();
+      await expect(neighbor).toHaveValue("");
+      await expect(neighbor).toHaveAccessibleDescription("");
+    }, refusedLoan)));
+
+Deno.test("tool-library: without JavaScript, a neighbor corrects a refused loan on a page", () =>
+  withServer("tool-library", (url) =>
+    withChrome(
+      async (page) => {
+        const neighbor = page.getByLabel("Neighbor");
+        const submit = page.getByRole("button", { name: "Lend", exact: true });
+        await page.goto(url);
+        await page.getByRole("button", { name: "Lend a tool" }).click();
+        await neighbor.fill("Ben");
+        await submit.click();
+        await expect(page.getByText("This neighbor has a tool.")).toBeVisible();
+        await expect(neighbor).toHaveValue("Ben");
+
+        await neighbor.fill("Cleo");
+        await submit.click();
+        await expect(page.getByRole("row").last()).toContainText("Cleo");
+      },
+      refusedLoan,
+      false,
+    )));
+
 Deno.test("hsx-components: the browser files arrive compressed", () =>
   withExample("hsx-components", async (page, url) => {
     await page.goto(url);

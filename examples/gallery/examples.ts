@@ -40,6 +40,7 @@ import * as roomChange from "../room-change/server.tsx";
 import * as statusWall from "../status-wall/server.tsx";
 import * as tabsModal from "../tabs-modal/server.tsx";
 import * as todos from "../todos/server.tsx";
+import * as toolLibrary from "../tool-library/server.tsx";
 import * as traceExplorer from "../trace-explorer/server.tsx";
 import * as votes from "../votes/server.tsx";
 import * as weekPlanner from "../week-planner/server.tsx";
@@ -71,6 +72,7 @@ export const groups: Readonly<
   },
   "Forms and lists": {
     "form-validation": { title: "Form validation", ...formValidation },
+    "tool-library": { title: "Tool library", ...toolLibrary },
     "badge-press": { title: "Badge press", ...badgePress },
     "invoice-desk": { title: "Invoice desk", ...invoiceDesk },
     "box-office": { title: "Box office", ...boxOffice },

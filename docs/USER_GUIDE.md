@@ -2246,7 +2246,8 @@ The bus publishes on `<body>`, so an HTMX element can react with
 `trigger="todo:changed from:body"`. `<HsxBus root="#app" debug />` in `<head>`
 changes the root element and logs each event.
 
-**Runnable example:** `deno task example:event-bus`.
+**Runnable examples:** `deno task example:event-bus` and
+`deno task example:tool-library`.
 
 ### Upload a file with a limit, progress, and Stop
 

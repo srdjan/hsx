@@ -115,13 +115,15 @@ a raw `data-tone` only for a tone that the page defines.
 `examples/semantik.test.ts` sends the pages of each example through the checker.
 It does not see a state after a click, or page CSS that repeats a kit part.
 
-**New kit components:** Add a component for a Semantik part only when a page of
-a real application needs it, and only when IDs, roles, or labels must agree. An
-example in this repository is not a reason. Put the component in `@srdjan/hsx`
-beside `ServerTabs`. If a server answer must open a toast or a dialog, add an
-`open` action to `packages/hsx/runtime/hsx-bus.js`, not a custom element. The
-kit keeps its own classes and CSS. The reasons and the test results are in
-`docs/plans/2026-12-30-1045-hsx-components-proposal.md` of `../semantik`.
+**New kit components:** Add a component for a Semantik part to `@srdjan/hsx`
+only when a page of a real application needs it, and only when IDs, roles, or
+labels must agree. Put it beside `ServerTabs`. An example is not a reason: an
+example keeps its components in its own folder.
+`examples/tool-library/components.tsx` has a dialog with a form, a field, a
+stacked table, and a toast. Start from these. To open a toast or a dialog from a
+server answer, use the action `open` with the `HX-Trigger` header, not a custom
+element. The kit keeps its own classes and CSS. The reasons and the test results
+are in `docs/plans/2026-12-30-1045-hsx-components-proposal.md` of `../semantik`.
 
 **Type System:**
 
