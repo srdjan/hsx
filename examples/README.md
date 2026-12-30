@@ -29,7 +29,7 @@ your browser does not find that address, run one example alone with
 | `invoice-desk`    | Add and remove invoice lines and correct a quantity           |
 | `box-office`      | Check which seats a form books with and without JavaScript    |
 | `payout-desk`     | A payment form that applies one time across lost answers      |
-| `rental-shop`     | Sign in, rent for two dates, and go to another page after     |
+| `rental-shop`     | Select days, see the totals, and sign in only at the rental   |
 | `newsroom`        | An error as a page, and a form that returns to its list page  |
 | `polling`         | A dashboard that updates at an interval                       |
 | `live-region`     | One region that stays current in each open window             |

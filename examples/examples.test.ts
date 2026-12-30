@@ -2770,101 +2770,158 @@ Deno.test("payout-desk: without JavaScript, a second click sends no second payme
 
 const signIn = async (
   page: Page | FrameLocator,
-  opens = "Items",
+  opens: string,
+  name = "Mira",
 ): Promise<void> => {
-  await page.getByLabel("Name").fill("Mira");
+  await page.getByLabel("Name").fill(name);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: opens })).toBeVisible();
 };
 
-/** A last day before the first day, the correction, and the marked rental. */
-const rentKayak = async (page: Page): Promise<void> => {
-  await page.getByRole("link", { name: "Rent Kayak B2" }).click();
-  await page.getByLabel("First day").fill("2027-01-05");
-  await page.getByLabel("Last day").fill("2027-01-04");
-  await page.getByRole("button", { name: "Rent" }).click();
-  await expect(page.getByRole("alert")).toHaveText(
-    "The last day is before the first day.",
-  );
-  await expect(page.getByLabel("Last day")).toBeFocused();
-  await expect(page.getByLabel("First day")).toHaveValue("2027-01-05");
+const inDays = (days: number): string =>
+  Temporal.Now.plainDateISO().add({ days }).toString();
 
-  await page.getByLabel("Last day").fill("2027-01-07");
-  await page.getByRole("button", { name: "Rent" }).click();
-  await expect(page.getByText("Rental 1 is saved.")).toBeVisible();
-  await expect(page.getByRole("listitem")).toHaveText([
-    /1\. Kayak B2 New\s*Mira, Jan 5, 2027 to Jan 7, 2027\s*\$66\.75/,
-  ]);
-  assertEquals(new URL(page.url()).pathname, "/rentals");
-};
-
-const RENT_ERROR = { path: "/items/2/rent", status: 422 };
-
-Deno.test("rental-shop: the filters stay in the address, and a rental opens the list with the new row marked", () =>
+Deno.test("rental-shop: the days stay in the address, and each item shows its total or its next days", () =>
   withServer("rental-shop", (url) =>
     withChrome(async (page) => {
+      const first = page.getByLabel("First day");
+      const last = page.getByLabel("Last day");
+      const count = page.getByRole("heading", { level: 1 });
       await page.goto(url);
-      await signIn(page);
-      const count = page.getByRole("status");
-      await page.getByLabel("Search").pressSequentially("b");
-      await expect(count).toHaveText("6 of 12 items");
-      await page.getByLabel("Kind").selectOption("Tent");
-      await expect(count).toHaveText("1 of 12 items");
-      await page.getByLabel("Kind").selectOption("All");
-      await expect(count).toHaveText("6 of 12 items");
-      assertEquals(new URL(page.url()).search, "?q=b&kind=");
-      await page.reload();
-      await expect(count).toHaveText("6 of 12 items");
-      await expect(page.getByLabel("Search")).toHaveValue("b");
-      await rentKayak(page);
-    }, RENT_ERROR)));
+      await expect(count).toHaveText("9 available for 3 days");
+      await expect(page.getByRole("button", { name: "Solo kayak" }))
+        .toContainText("$66.75");
+      await expect(page.getByRole("button", { name: "Gravel bike" }))
+        .toContainText("Available");
 
-Deno.test("rental-shop: after a sign-out in one window, a click in the other opens the sign-in page, and then the same search", () =>
+      // A later first day moves the last day, and the rental keeps its length.
+      await first.fill(inDays(20));
+      await expect(count).toHaveText("12 available for 3 days");
+      await expect(last).toHaveValue(inDays(22));
+
+      await last.fill(inDays(19));
+      await expect(last).toHaveAccessibleDescription(
+        "The last day is before the first day.",
+      );
+      await expect(last).toBeFocused();
+      await last.fill(inDays(23));
+      await page.getByText("Kayaks", { exact: true }).click();
+      await expect(count).toHaveText("4 available for 4 days");
+      await page.reload();
+      await expect(count).toHaveText("4 available for 4 days");
+      await expect(first).toHaveValue(inDays(20));
+      await expect(page.getByRole("button", { name: "Solo kayak" }))
+        .toContainText("$89.00");
+    })));
+
+Deno.test("rental-shop: a person types a first day slowly, and the last day follows", () =>
+  withServer("rental-shop", (url) =>
+    withChrome(async (page) => {
+      const first = page.getByLabel("First day");
+      await page.goto(url);
+      await first.focus();
+      const [year, month, day] = inDays(20).split("-");
+      // Each digit gives a full date, and the shop answers before the next one.
+      await page.keyboard.type(month + day + year, { delay: 500 });
+      await expect(page.getByRole("heading", { level: 1 }))
+        .toHaveText("12 available for 3 days");
+      await expect(first).toBeFocused();
+      await expect(first).toHaveValue(inDays(20));
+      await expect(page.getByLabel("Last day")).toHaveValue(inDays(22));
+    })));
+
+Deno.test("rental-shop: a sign-in at the rental, also after a sign-out in another window, returns to the same item and days", () =>
   withServer("rental-shop", (url) =>
     withChrome(async (page) => {
       // Two windows of one browser profile share the cookie.
       const context = await page.context().browser()!.newContext();
       const [first, other] = [await context.newPage(), await context.newPage()];
-      await first.goto(url);
-      await signIn(first);
-      await other.goto(`${url}/?q=b`);
-      await expect(other.getByRole("status")).toHaveText("6 of 12 items");
+      const offer = async (window: Page) => {
+        await window.goto(`${url}/?from=${inDays(20)}&to=${inDays(22)}`);
+        await window.getByRole("button", { name: "Solo kayak" }).click();
+      };
+      const path = `/items/2/rent?from=${inDays(20)}&to=${inDays(22)}`;
+      await offer(first);
+      await first.getByRole("link", { name: "Sign in to rent" }).click();
+      await signIn(first, "Solo kayak");
+      assertEquals(first.url(), url + path);
 
+      await offer(other);
       await first.getByRole("button", { name: "Sign out" }).click();
-      await expect(first.getByRole("heading", { name: "Sign in" }))
-        .toBeVisible();
-      await other.getByLabel("Kind").selectOption("Bike");
-      await expect(other.getByRole("heading", { name: "Sign in" }))
-        .toBeVisible();
-      assertEquals(new URL(other.url()).pathname, "/session");
+      await expect(first.getByRole("link", { name: "Sign in" })).toBeVisible();
+      await other.getByRole("button", { name: "Rent", exact: true }).click();
 
       // An error of the form does not lose the page.
       await other.getByLabel("Name").fill(" ");
       await other.getByRole("button", { name: "Sign in" }).click();
       await expect(other.getByRole("alert")).toBeVisible();
-      await signIn(other);
-      await expect(other.getByRole("status")).toHaveText("6 of 12 items");
-      await expect(other.getByLabel("Search")).toHaveValue("b");
+      await signIn(other, "Solo kayak");
+      assertEquals(other.url(), url + path);
+
+      await other.getByRole("button", { name: "Rent" }).click();
+      await expect(other.getByRole("heading", { name: "Rentals" }))
+        .toBeVisible();
+      await expect(other.getByRole("listitem")).toHaveText([
+        /Solo kayak New.*\$66\.75/s,
+      ]);
     }, { path: "/session", status: 422 })));
 
-Deno.test("rental-shop: without JavaScript, the same sign-in, error, rental, and sign-out work", () =>
+Deno.test("rental-shop: two people want the same days, and the second one gets the next days in the open dialog", () =>
+  withServer("rental-shop", (url) =>
+    withChrome(async (mira) => {
+      const context = await mira.context().browser()!.newContext();
+      const ben = await context.newPage();
+      const rent = (page: Page) =>
+        page.getByRole("dialog", { name: "Solo kayak" })
+          .getByRole("button", { name: "Rent" });
+      const marked = (page: Page) =>
+        page.getByRole("listitem").filter({ hasText: "New" });
+      for (const [page, name] of [[mira, "Mira"], [ben, "Ben"]] as const) {
+        await page.goto(url);
+        await page.getByRole("link", { name: "Sign in" }).click();
+        await signIn(page, "available", name);
+        await page.getByRole("button", { name: "Solo kayak" }).click();
+      }
+      await rent(mira).click();
+      await expect(marked(mira)).toContainText("Solo kayak");
+
+      await rent(ben).click();
+      const refused = ben.getByRole("dialog").getByRole("alert");
+      await expect(refused).toContainText("is not available.");
+      await expect(refused).toBeFocused();
+      await rent(ben).click();
+      await expect(marked(ben)).toContainText("Solo kayak");
+      // Mira has the days 1 to 3, and the kayak is taken on the days 6 to 8.
+      await ben.goto(`${url}/?from=${inDays(9)}&to=${inDays(11)}`);
+      await expect(ben.getByRole("button", { name: "Solo kayak" }))
+        .toContainText("Available");
+    }, { path: "/items/2/rent", status: 409 })));
+
+Deno.test("rental-shop: without JavaScript, the same days, sign-in, rental, and sign-out work", () =>
   withServer("rental-shop", (url) =>
     withChrome(
       async (page) => {
-        await page.goto(`${url}/rentals`);
-        await signIn(page, "Rentals");
-        await page.getByRole("link", { name: "Items" }).click();
-        await page.getByLabel("Kind").selectOption("Kayak");
-        await page.getByRole("button", { name: "Search" }).click();
-        await expect(page.getByRole("status")).toHaveText("4 of 12 items");
-        await rentKayak(page);
+        await page.goto(url);
+        await page.getByLabel("First day").fill(inDays(20));
+        await page.getByLabel("Last day").fill(inDays(19));
+        await page.getByRole("button", { name: "Show" }).click();
+        await expect(page.getByLabel("Last day")).toHaveAccessibleDescription(
+          "The last day is before the first day.",
+        );
+        await page.getByLabel("Last day").fill(inDays(22));
+        await page.getByRole("button", { name: "Show" }).click();
+        await page.getByRole("button", { name: "Solo kayak" }).click();
+        await page.getByRole("link", { name: "Sign in to rent" }).click();
+        await signIn(page, "Solo kayak");
+        await page.getByRole("button", { name: "Rent" }).click();
+        await expect(page.getByRole("listitem")).toContainText(
+          "Solo kayak New",
+        );
         await page.getByRole("button", { name: "Sign out" }).click();
-        await expect(page.getByRole("heading", { name: "Sign in" }))
-          .toBeVisible();
         await page.goto(`${url}/rentals`);
         await expect(page.getByLabel("Name")).toBeVisible();
       },
-      RENT_ERROR,
+      undefined,
       false,
     )));
 
@@ -2883,19 +2940,18 @@ Deno.test("gallery: a frame of another site keeps the session of rental-shop", (
           )
         ).toBe(1);
       }
-      await signIn(second);
-      // The first frame shows the form of its first load, and has the cookie.
-      await signIn(first);
+      await second.getByRole("link", { name: "Rentals" }).click();
+      await signIn(second, "Rentals");
+      // The first frame has the cookie of the second one.
       await first.getByRole("link", { name: "Rentals" }).click();
       await expect(first.getByText("No rentals.")).toBeVisible();
 
       await first.getByRole("button", { name: "Sign out" }).click();
-      await expect(first.getByRole("heading", { name: "Sign in" }))
-        .toBeVisible();
-      await second.getByLabel("Kind").selectOption("Bike");
+      await expect(first.getByRole("link", { name: "Sign in" })).toBeVisible();
+      await second.getByRole("link", { name: "Rentals" }).click();
       await expect(second.getByRole("heading", { name: "Sign in" }))
         .toBeVisible();
-    }, { path: "/?q=&kind=Bike", status: 401 }), GALLERY));
+    }), GALLERY));
 
 // =============================================================================
 // An error as a page

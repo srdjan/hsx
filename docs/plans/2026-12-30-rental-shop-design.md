@@ -1,6 +1,6 @@
 # Rental shop: three design directions
 
-Status: open. The owner selects a direction before the build starts.
+Status: built. The owner accepted both recommendations on 2026-12-30.
 
 ## Problem
 
@@ -34,15 +34,18 @@ selects the first and last day in the row. It compares days best. It has up to
 **C. One item at a time.** A large drawing, a month calendar, and the total. It
 has the strongest look. A person must open each item to compare days.
 
-Recommendation: A. It answers the question of the person with the fewest steps,
-works best at 375 pixels, and needs no calendar of our own.
+Recommendation, accepted: A. It answers the question of the person with the
+fewest steps, works best at 375 pixels, and needs no calendar of our own.
 
 ## Decisions
 
-1. The direction: A, B, or C. Recommended: A.
-2. The sign-in: at the rental, or before the first page as today. Recommended:
-   at the rental, with a return to the same item and dates. The tests for the
-   sign-in of a second window then use the rental and not the filter.
+1. The direction: A.
+2. The sign-in: at the rental, with a return to the same item and dates. The
+   tests for the sign-in of a second window use the rental and not the filter.
+
+One change from the draft: a click on a taken item opens the offer for its next
+available days. The draft changed the days of the full list, and the person then
+had to find the item again.
 
 In each direction, the server refuses a rental for days that are taken, and the
 answer gives the next available days.
