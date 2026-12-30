@@ -62,29 +62,28 @@ export const Dialog = (
 
 /** A label, its control, and the error of the server. */
 export const Field = (
-  { label, name, required, options, feedback }: {
+  { control, label, name, required, feedback }: {
+    /** The ID of the control. Two forms of a page can have the same `name`. */
+    readonly control: string;
     readonly label: string;
     readonly name: string;
     readonly required: boolean;
-    readonly options?: readonly string[];
     readonly feedback?: FieldFeedback;
   },
 ) => {
-  const error = id(`${name}-error`);
+  const error = id(`${control}-error`);
   const issue = feedback?.issue;
-  const control = { id: name, name, required, ...feedback?.attrs(error) };
   return (
     <div>
-      <label for={name}>{label}</label>
-      {options
-        ? (
-          <select {...control}>
-            {options.map((option) => (
-              <option selected={option === feedback?.value}>{option}</option>
-            ))}
-          </select>
-        )
-        : <input {...control} value={feedback?.value} />}
+      <label for={control}>{label}</label>
+      <input
+        id={control}
+        name={name}
+        required={required}
+        value={feedback?.value}
+        autocomplete="off"
+        {...feedback?.attrs(error)}
+      />
       {issue && (
         <p id={idName(error)} tone="danger">
           {issue.tag === "invalid" ? issue.message : "Fill in this field."}
@@ -94,12 +93,16 @@ export const Field = (
   );
 };
 
-/** A table that shows each row as a card when its region is narrow. */
+/**
+ * A table that shows each row as a card when its region is narrow. The action
+ * is then on the top line of the card.
+ */
 export const StackedTable = <Row,>(
-  { labelledby, columns, rows }: {
+  { labelledby, columns, rows, action }: {
     readonly labelledby: string;
     readonly columns: Readonly<Record<string, (row: Row) => Renderable>>;
     readonly rows: readonly Row[];
+    readonly action: (row: Row) => Renderable;
   },
 ) => {
   const cells = Object.entries(columns);
@@ -111,6 +114,9 @@ export const StackedTable = <Row,>(
             {cells.map(([label]) => (
               <th role="columnheader" scope="col">{label}</th>
             ))}
+            <th role="columnheader" scope="col">
+              <span class="visually-hidden">Action</span>
+            </th>
           </tr>
         </thead>
         <tbody role="rowgroup">
@@ -121,6 +127,7 @@ export const StackedTable = <Row,>(
                   {cell(row)}
                 </td>
               ))}
+              <td role="cell">{action(row)}</td>
             </tr>
           ))}
         </tbody>

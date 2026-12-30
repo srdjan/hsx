@@ -1078,37 +1078,40 @@ Deno.test("potluck: without JavaScript, a guest removes a dish after a refused f
       false,
     )));
 
-const refusedLoan = { path: "/loans", status: 422 };
+const refusedLoan = { path: "/tools/drill/lend", status: 422 };
 
 Deno.test("tool-library: a refused loan stays in the dialog, and an accepted one closes it", () =>
   withServer("tool-library", (url) =>
     withChrome(async (page) => {
-      const dialog = page.getByRole("dialog", { name: "Lend a tool" });
-      const opener = page.getByRole("button", { name: "Lend a tool" });
+      const dialog = page.getByRole("dialog", { name: "Lend the drill" });
       const neighbor = dialog.getByLabel("Neighbor");
+      const drill = page.getByRole("button", { name: "Drill Lend" });
       await page.goto(url);
-      await opener.click();
-      await dialog.getByLabel("Tool").selectOption("Hedge trimmer");
+      await drill.click();
+      await dialog.getByText("2 weeks").click();
       await neighbor.fill("ana");
-      await dialog.getByRole("button", { name: "Lend", exact: true }).click();
+      await dialog.getByRole("button", { name: "Lend" }).click();
 
-      await expect(neighbor).toHaveAccessibleDescription(
-        "This neighbor has a tool.",
-      );
+      await expect(neighbor).toHaveAccessibleDescription("Ana has the ladder.");
       await expect(neighbor).toBeFocused();
       await expect(neighbor).toHaveValue("ana");
-      await expect(dialog.getByLabel("Tool")).toHaveValue("Hedge trimmer");
+      await expect(dialog.getByRole("radio", { name: "2 weeks" }))
+        .toBeChecked();
 
       await neighbor.fill("Zoë");
       await page.keyboard.press("Enter");
-      await expect(page.getByText("Hedge trimmer is on loan.")).toBeVisible();
+      await expect(page.getByText("Drill is on loan.")).toBeVisible();
       await expect(dialog).toBeHidden();
-      await expect(opener).toBeFocused();
-      await expect(page.getByRole("row").last()).toContainText("Zoë");
+      await expect(page.locator(":focus")).toHaveText("Drill in 14 days");
+      await expect(page.getByRole("row", { name: "Zoë" }))
+        .toContainText("in 14 days");
 
-      // The dialog opens again with empty fields and no error.
+      // The returned tool has the focus, and a dialog with empty fields.
+      await page.getByRole("button", { name: "Return the drill" }).click();
+      await expect(page.getByText("Drill is on the board.")).toBeVisible();
+      await expect(page.getByRole("row", { name: "Zoë" })).toHaveCount(0);
+      await expect(drill).toBeFocused();
       await page.keyboard.press("Enter");
-      await expect(neighbor).toBeVisible();
       await expect(neighbor).toHaveValue("");
       await expect(neighbor).toHaveAccessibleDescription("");
     }, refusedLoan)));
@@ -1117,18 +1120,23 @@ Deno.test("tool-library: without JavaScript, a neighbor corrects a refused loan 
   withServer("tool-library", (url) =>
     withChrome(
       async (page) => {
-        const neighbor = page.getByLabel("Neighbor");
-        const submit = page.getByRole("button", { name: "Lend", exact: true });
         await page.goto(url);
-        await page.getByRole("button", { name: "Lend a tool" }).click();
-        await neighbor.fill("Ben");
-        await submit.click();
-        await expect(page.getByText("This neighbor has a tool.")).toBeVisible();
-        await expect(neighbor).toHaveValue("Ben");
+        await page.getByRole("button", { name: "Drill Lend" }).click();
+        const dialog = page.getByRole("dialog", { name: "Lend the drill" });
+        await dialog.getByLabel("Neighbor").fill("Ben");
+        await dialog.getByRole("button", { name: "Lend" }).click();
+        await expect(page.getByText("Ben has the spirit level.")).toBeVisible();
+        await expect(page.getByLabel("Neighbor")).toHaveValue("Ben");
 
-        await neighbor.fill("Cleo");
-        await submit.click();
-        await expect(page.getByRole("row").last()).toContainText("Cleo");
+        await page.getByLabel("Neighbor").fill("Cleo");
+        await page.getByRole("button", { name: "Lend" }).click();
+        await expect(page.getByRole("row", { name: "Cleo" })).toContainText(
+          "Drill",
+        );
+
+        await page.getByRole("button", { name: "Return the drill" }).click();
+        await expect(page.getByRole("button", { name: "Drill Lend" }))
+          .toBeVisible();
       },
       refusedLoan,
       false,
