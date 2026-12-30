@@ -13,6 +13,7 @@ your browser does not find that address, run one example alone with
 | Name              | Shows                                                         |
 | ----------------- | ------------------------------------------------------------- |
 | `todos`           | A full todo list with `hsxPage` and `hsxComponent`            |
+| `potluck`         | The finished application of the first book, `docs/BOOK.md`    |
 | `hsx-components`  | The smallest route, handler, and render definitions           |
 | `hsx-page`        | The checks that `hsxPage` makes on a full document            |
 | `message-wall`    | Send HTML and see what the page policy blocks                 |

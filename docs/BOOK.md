@@ -1356,7 +1356,8 @@ See [Troubleshooting](USER_GUIDE.md#troubleshooting) for more.
 
 ## The complete code
 
-These are the two files after chapter 12.
+These are the two files after chapter 12. The example
+[potluck](../examples/potluck/server.tsx) has the same application in one file.
 
 `dishes.ts`:
 

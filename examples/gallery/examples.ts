@@ -31,6 +31,7 @@ import * as pageStream from "../page-stream/server.tsx";
 import * as partsCatalog from "../parts-catalog/server.tsx";
 import * as payoutDesk from "../payout-desk/server.tsx";
 import * as polling from "../polling/server.tsx";
+import * as potluck from "../potluck/server.tsx";
 import * as priceDesk from "../price-desk/server.tsx";
 import * as printRoom from "../print-room/server.tsx";
 import * as rentalShop from "../rental-shop/server.tsx";
@@ -61,6 +62,7 @@ export const groups: Readonly<
 > = {
   "Basics": {
     "todos": { title: "Todo list", ...todos },
+    "potluck": { title: "Potluck", windows: 2, ...potluck },
     "hsx-components": { title: "Components", ...hsxComponents },
     "hsx-page": { title: "Page checks", ...hsxPage },
     "message-wall": { title: "Message wall", ...messageWall },

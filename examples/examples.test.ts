@@ -1008,6 +1008,76 @@ Deno.test("todos: text stays readable in each color scheme", () =>
     await expectScheme("dark");
   }));
 
+const refusedDish = { path: "/dishes", status: 422 };
+
+Deno.test("potluck: guests and an agent share one live list", () =>
+  withServer("potluck", (url) =>
+    withChrome(async (page) => {
+      const other = await page.context().browser()!.newPage();
+      await page.goto(url);
+      await other.goto(url);
+      const add = async (dish: string, cook: string) => {
+        await page.getByLabel("Dish", { exact: true }).fill(dish);
+        await page.getByLabel("Your name").fill(cook);
+        await page.getByRole("button", { name: "Add the dish" }).click();
+      };
+      const typed = other.getByLabel("Dish", { exact: true });
+      await typed.fill("Half a na");
+
+      await add("Cake", "Cleo");
+      await expect(page.getByText("Cake is on the list.")).toBeVisible();
+      await expect(page.getByText("Cake by Cleo")).toBeVisible();
+      await expect(other.getByText("Cake by Cleo")).toBeVisible();
+
+      await add("cake", "Dan");
+      await expect(page.getByText("Another guest brings this dish."))
+        .toBeVisible();
+      await expect(page.getByLabel("Dish", { exact: true })).toBeFocused();
+      await expect(page.getByLabel("Your name")).toHaveValue("Dan");
+
+      const reply = await page.request.post(`${url}/mcp`, {
+        headers: { accept: "application/json, text/event-stream" },
+        data: {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "add_dish", arguments: { name: "Pie", cook: "Eve" } },
+        },
+      });
+      assertEquals(reply.status(), 200);
+      await expect(page.getByText("Pie by Eve")).toBeVisible();
+
+      await other.getByRole("button", { name: "Remove Bread" }).click();
+      const dishes = ["Lentil soup by Ana", "Cake by Cleo", "Pie by Eve"];
+      await expect(page.getByRole("listitem")).toContainText(dishes);
+      await expect(other.getByRole("listitem")).toContainText(dishes);
+      await expect(page.getByRole("listitem")).toHaveCount(3);
+      await expect(typed).toHaveValue("Half a na");
+    }, refusedDish)));
+
+Deno.test("potluck: without JavaScript, a guest removes a dish after a refused form", () =>
+  withServer("potluck", (url) =>
+    withChrome(
+      async (page) => {
+        await page.goto(url);
+        await page.getByLabel("Dish", { exact: true }).fill("bread");
+        await page.getByLabel("Your name").fill("Cleo");
+        await page.getByRole("button", { name: "Add the dish" }).click();
+        await expect(page.getByText("Another guest brings this dish."))
+          .toBeVisible();
+
+        await page.getByRole("button", { name: "Remove Bread" }).click();
+        await expect(page.getByRole("heading", { name: "Potluck" }))
+          .toBeVisible();
+        await expect(page.getByRole("listitem")).toContainText([
+          "Lentil soup by Ana",
+        ]);
+        await expect(page.getByRole("listitem")).toHaveCount(1);
+      },
+      refusedDish,
+      false,
+    )));
+
 Deno.test("hsx-components: the browser files arrive compressed", () =>
   withExample("hsx-components", async (page, url) => {
     await page.goto(url);

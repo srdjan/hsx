@@ -79,6 +79,7 @@
     "dev": "deno run --watch --preload=./packages/hsx/dev.ts --allow-net --allow-env=ANTHROPIC_API_KEY,ANTHROPIC_BASE_URL examples/gallery/server.tsx",
     "examples": "deno run --allow-net --allow-env=ANTHROPIC_API_KEY,ANTHROPIC_BASE_URL examples/gallery/server.tsx",
     "example:todos": "deno run --allow-net examples/todos/server.tsx",
+    "example:potluck": "deno run --allow-net=127.0.0.1 examples/potluck/server.tsx",
     "example:active-search": "deno run --allow-net examples/active-search/server.tsx",
     "example:lazy-loading": "deno run --allow-net examples/lazy-loading/server.tsx",
     "example:tabs-modal": "deno run --allow-net examples/tabs-modal/server.tsx",
