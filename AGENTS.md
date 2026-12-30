@@ -115,6 +115,14 @@ a raw `data-tone` only for a tone that the page defines.
 `examples/semantik.test.ts` sends the pages of each example through the checker.
 It does not see a state after a click, or page CSS that repeats a kit part.
 
+**New kit components:** Add a component for a Semantik part only when a page of
+a real application needs it, and only when IDs, roles, or labels must agree. An
+example in this repository is not a reason. Put the component in `@srdjan/hsx`
+beside `ServerTabs`. If a server answer must open a toast or a dialog, add an
+`open` action to `packages/hsx/runtime/hsx-bus.js`, not a custom element. The
+kit keeps its own classes and CSS. The reasons and the test results are in
+`docs/plans/2026-12-30-1045-hsx-components-proposal.md` of `../semantik`.
+
 **Type System:**
 
 - `hsx-types.ts` - `Route<Path>` templates with typed `bind()` and `match()`,
