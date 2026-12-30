@@ -142,6 +142,7 @@ the HTML or cause a render error. To keep literal attributes,
 
 ## Documentation
 
+- [A First Book of HSX](docs/BOOK.md) - Build a first application, step by step
 - [User guide](docs/USER_GUIDE.md) - The reference for all packages
 - [Examples](examples/README.md) - Small applications in this repository
 

@@ -1,7 +1,7 @@
 # HSX User Guide
 
-The reference for HSX and its packages. For a first application, start with the
-[quick start](../README.md#quick-start).
+The reference for HSX and its packages. For a first application, read
+[A First Book of HSX](BOOK.md).
 
 ## Contents
 
