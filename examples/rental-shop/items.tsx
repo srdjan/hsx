@@ -295,6 +295,7 @@ export const SHOP_STYLES = `
     grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
     border: 1px solid var(--color-border-subtle);
     border-radius: 20px;
+    overflow: clip;
     background: var(--color-bg-raised);
     box-shadow: 0 8px 28px rgb(20 24 31 / .12);
   }
