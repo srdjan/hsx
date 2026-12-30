@@ -361,7 +361,6 @@ export const SHOP_STYLES = `
     white-space: normal;
   }
   /* The kit gives a button an empty first line. */
-  [data-page-tile]::before { content: none; }
   [data-page-tile]:hover:not(:active) { background: none; }
   [data-page-tile] > :not([data-page-picture]) { padding-inline: var(--space-1); }
   [data-page-tile] > b { margin-block-start: var(--space-2); }
@@ -389,7 +388,8 @@ export const SHOP_STYLES = `
   }
 
   /* An offer: in a dialog, or on a page of its own after a sign-in. */
-  [data-page-offer] { display: grid; gap: var(--space-4); }
+  [data-page-offer] { --surface-radius: 22px; display: grid; gap: var(--space-4); }
+  dialog > [data-page-offer] { padding: var(--space-4); }
   [data-page-offer] > * { margin: 0; }
   [data-page-offer] [data-page-picture] { aspect-ratio: 2.1; padding: 4% 25%; }
   [data-page-offer] dl { display: grid; grid-template-columns: 1fr auto; row-gap: var(--space-2); }
@@ -403,8 +403,7 @@ export const SHOP_STYLES = `
   [data-page-shop] main:has(> :is([data-page-offer], .stack)) { justify-self: center; inline-size: min(26rem, 100%); }
   dialog {
     --dialog-width: 27rem;
-    padding: var(--space-4);
-    border-radius: 28px;
+    --surface-radius: 28px;
   }
   [data-page-close] {
     position: absolute;
@@ -415,19 +414,7 @@ export const SHOP_STYLES = `
     border: 0;
     border-radius: 50%;
   }
-  [data-page-close]::before { content: none; }
   [data-page-close] svg { inline-size: 16px; stroke: currentColor; stroke-width: 2; }
-  /* On a phone, a short dialog is a sheet at the lower edge. */
-  @media (width < 577px) {
-    dialog {
-      block-size: fit-content;
-      max-block-size: 100dvb;
-      margin-block: auto 0;
-      border-end-start-radius: 0;
-      border-end-end-radius: 0;
-      padding-block-end: max(var(--space-4), env(safe-area-inset-bottom));
-    }
-  }
 
   [data-page-rentals] > li {
     display: grid;
