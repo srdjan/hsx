@@ -258,6 +258,7 @@ const CardView = ({ who, card }: Viewer & { readonly card: Card }) => {
       post={MoveCard.bind(params)}
       vals={{ by }}
       aria-label={`Move ${title} ${label}`}
+      data-tooltip={`Move ${label}`}
       aria-disabled={COLUMNS[column + by] ? undefined : "true"}
     >
       {sign}

@@ -2289,6 +2289,35 @@ Deno.test("board: the text of a person stays, and a save of an old version gets 
       assertEquals(await ana.evaluate(() => document.compatMode), "CSS1Compat");
     }, { path: "/Ana/cards/2", status: 409 })));
 
+Deno.test("board: an arrow button shows what it does, on hover and with the keyboard", () =>
+  withExample("board", async (page, url) => {
+    await page.goto(url);
+    const arrow = page.getByRole("button", {
+      name: "Move Review the price page right",
+    });
+    /** The text that a person sees at the button, without the accessible name. */
+    const shown = () =>
+      arrow.evaluate((button) => {
+        const { content, display } = getComputedStyle(
+          button,
+          "::after",
+        );
+        return display === "none" ? "" : content.match(/^"([^"]*)"/)?.[1] ?? "";
+      });
+    await expect(arrow).toBeVisible();
+    assertEquals(await shown(), "");
+    await arrow.hover();
+    await expect.poll(shown).toBe("Move right");
+    await page.getByLabel("New card").hover();
+    await expect.poll(shown).toBe("");
+
+    await page.getByRole("button", { name: "Move Review the price page left" })
+      .focus();
+    await page.keyboard.press("Tab");
+    await expect(arrow).toBeFocused();
+    await expect.poll(shown).toBe("Move right");
+  }));
+
 /** The number of the update that the wall shows. */
 const wallUpdate = async (page: Page): Promise<number> =>
   Number(await page.locator("#update").getAttribute("value"));
