@@ -699,11 +699,17 @@
     --field-inline: 16px;
   }
   textarea {
+    --_frame: calc(2 * (var(--space-2) + var(--border-width)));
     padding-block: var(--space-2);
     min-block-size: calc(var(--control-h) * 2.5);
     field-sizing: content;
     resize: block;
     border-radius: min(var(--control-radius, 4px), 16px);
+  }
+  @supports (width: calc(attr(rows type(<number>), 0) * 1px)) {
+    textarea[rows] {
+      min-block-size: calc(attr(rows type(<number>), 2) * 1lh + var(--_frame));
+    }
   }
   input[type=number]:focus::-webkit-inner-spin-button,
   input[type=number]:focus::-webkit-outer-spin-button {
@@ -741,6 +747,7 @@
     color: var(--field-placeholder, var(--color-text-muted));
   }
   input:where(:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file], [type=submit], [type=button], [type=reset], [type=image], [type=hidden]))[data-variant=bare], select[data-variant=bare], textarea[data-variant=bare] {
+    --_frame: 0px;
     display: block flow;
     inline-size: 100%;
     min-inline-size: 0;
@@ -1015,6 +1022,7 @@
   }
   .float-label > :is(input, select, textarea) {
     --control-h: 3.5rem;
+    --_frame: 2rem;
     padding-block: calc(1.5rem - var(--border-width)) calc(0.5rem - var(--border-width));
     line-height: var(--line-height-body-1);
   }
@@ -1986,6 +1994,27 @@
     left: auto;
     inset-inline-end: 0;
     translate: none;
+  }
+  @supports (position-area: self-block-end) {
+    :where(button, a)[data-tooltip]:where(:not(:root:dir(ltr) :dir(rtl), :root:dir(rtl) :dir(ltr)))::after {
+      position: fixed;
+      inset: auto;
+      translate: none;
+      margin-block: 6px;
+      position-area: self-block-end;
+      position-try-fallbacks: flip-block;
+    }
+    :where(button, a)[data-tooltip]:where(:not(:root:dir(ltr) :dir(rtl), :root:dir(rtl) :dir(ltr)))[data-placement~=up]::after {
+      inset: auto;
+      position-area: self-block-start;
+    }
+    :where(button, a)[data-tooltip]:where(:not(:root:dir(ltr) :dir(rtl), :root:dir(rtl) :dir(ltr)))[data-placement~=end]::after {
+      inset: auto;
+      position-area: self-block-end span-self-inline-start;
+    }
+    :where(button, a)[data-tooltip]:where(:not(:root:dir(ltr) :dir(rtl), :root:dir(rtl) :dir(ltr)))[data-placement~=up][data-placement~=end]::after {
+      position-area: self-block-start span-self-inline-start;
+    }
   }
   @supports not (content: ""/"") {
     a[data-tooltip]::after {
@@ -3011,10 +3040,11 @@
     --tallies: initial;
     counter-reset: var(--tallies);
   }
-  :where(.tally) :where(input, output) {
+  :where(.tally) :where(input, select, textarea, output) {
     --tally: initial;
   }
-  :where(.tally) input:enabled:checked {
+  :where(.tally) input:enabled:checked,
+  :where(.tally) :is(input:not([type=checkbox], [type=radio]), select, textarea):enabled:required:valid {
     counter-increment: var(--tally);
   }
   :where(.tally) output:empty::after {
