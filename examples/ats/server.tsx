@@ -353,9 +353,6 @@ const Page = hsxPage(() => (
           block-size: auto;
           padding-block: var(--space-3);
         }
-        [data-page-candidate]::before {
-          content: none;
-        }
         [data-page-facts] {
           display: grid;
           grid-template-columns: auto minmax(0, 1fr);

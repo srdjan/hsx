@@ -151,8 +151,6 @@ export const BOARD_STYLES = `
     text-align: center;
     white-space: normal;
   }
-  /* The kit gives a button an empty first line. */
-  [data-page-place]::before { content: none; }
   [data-page-label] {
     display: grid;
     font-size: var(--font-size-body-3);

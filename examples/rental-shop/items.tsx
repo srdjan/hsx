@@ -360,7 +360,6 @@ export const SHOP_STYLES = `
     text-align: start;
     white-space: normal;
   }
-  /* The kit gives a button an empty first line. */
   [data-page-tile]:hover:not(:active) { background: none; }
   [data-page-tile] > :not([data-page-picture]) { padding-inline: var(--space-1); }
   [data-page-tile] > b { margin-block-start: var(--space-2); }
