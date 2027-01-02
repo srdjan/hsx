@@ -13,7 +13,7 @@ import {
   route,
   unsafeHtml,
 } from "@srdjan/hsx";
-import { serveAssets } from "@srdjan/hsx/assets";
+import { createAssetHandler } from "@srdjan/hsx/assets";
 import {
   changes,
   ok,
@@ -293,6 +293,8 @@ const send = async (req: Request, wall: Wall, off: boolean, url: URL) => {
     : show(wall, off, url, error);
 };
 
+const serveAssets = createAssetHandler({ [HSX_STYLES_PATH]: hsxStyles });
+
 export const handler = async (req: Request): Promise<Response> => {
   const url = new URL(req.url);
   const { pathname } = url;
@@ -301,7 +303,7 @@ export const handler = async (req: Request): Promise<Response> => {
   if (pathname === "/test" && req.method === "POST") {
     return render("Request received.", { headers });
   }
-  const asset = serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles });
+  const asset = serveAssets(req);
   if (asset) return asset;
   const params = path.match(pathname);
   if (!params) return new Response(null, { status: 404 });

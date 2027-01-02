@@ -15,7 +15,7 @@ import {
   route,
   serveComponents,
 } from "@srdjan/hsx";
-import { serveAssets } from "@srdjan/hsx/assets";
+import { createAssetHandler } from "@srdjan/hsx/assets";
 import { type AgentToolInvoker, toRequest } from "@srdjan/hsx-agent/registry";
 import { createMcpHandler } from "@srdjan/hsx-mcp";
 import {
@@ -240,12 +240,14 @@ const components = [
   },
 ];
 
+const serveAssets = createAssetHandler({ [HSX_STYLES_PATH]: hsxStyles });
+
 export const handler = (req: Request): Response | Promise<Response> => {
   const { pathname } = new URL(req.url);
   if (pathname === "/favicon.ico") return new Response(null, { status: 204 });
   if (home.match(pathname)) return Page.render({});
   return mcp.handle(req) ??
-    serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
+    serveAssets(req) ??
     serveComponents(components, req) ??
     new Response("Not found", { status: 404 });
 };

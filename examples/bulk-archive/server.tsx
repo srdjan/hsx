@@ -7,7 +7,7 @@
  * The provider is a script, so the example needs no API key.
  */
 import { hsxComponent, hsxPage } from "@srdjan/hsx";
-import { serveAssets } from "@srdjan/hsx/assets";
+import { createAssetHandler } from "@srdjan/hsx/assets";
 import { createAppAgent, toRequest } from "@srdjan/hsx-agent";
 import {
   createGenUIRoutes,
@@ -135,6 +135,8 @@ const Page = hsxPage(() => (
   </html>
 ), { injectBus: true });
 
+const serveAssets = createAssetHandler({ [HSX_STYLES_PATH]: hsxStyles });
+
 export const handler = (req: Request): Response | Promise<Response> => {
   const { pathname } = new URL(req.url);
   if (pathname === "/favicon.ico") return new Response(null, { status: 204 });
@@ -144,7 +146,7 @@ export const handler = (req: Request): Response | Promise<Response> => {
   }
   if (chat.send.match(pathname)) return chat.send.handle(req);
   if (chat.stream.match(pathname)) return chat.stream.handle(req);
-  return serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
+  return serveAssets(req) ??
     new Response("Not found", { status: 404 });
 };
 

@@ -13,7 +13,7 @@ import {
   route,
   serveComponents,
 } from "@srdjan/hsx";
-import { serveAssets } from "@srdjan/hsx/assets";
+import { createAssetHandler } from "@srdjan/hsx/assets";
 import { formRequests } from "@srdjan/hsx-lens/testing";
 import {
   HSX_STYLES_HREF,
@@ -32,6 +32,7 @@ const versions = [
 ] as const;
 type Version = typeof versions[number];
 const headers = { "Cache-Control": "no-store" };
+const serveAssets = createAssetHandler({ [HSX_STYLES_PATH]: hsxStyles });
 
 const remaining = (seats: Seats) => (
   <div class="cluster" data-page-counts>
@@ -261,7 +262,7 @@ export const boxOffice = () => {
     const { pathname } = new URL(req.url);
     if (pathname === "/favicon.ico") return new Response(null, { status: 204 });
     if (pathname === "/") return Page.render({}, { headers });
-    return serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
+    return serveAssets(req) ??
       serveComponents([Book, Check], req) ??
       new Response("Not found", { status: 404 });
   };

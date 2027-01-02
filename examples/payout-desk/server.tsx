@@ -20,7 +20,7 @@ import {
   saveLost,
   serveComponents,
 } from "@srdjan/hsx";
-import { serveAssets } from "@srdjan/hsx/assets";
+import { createAssetHandler } from "@srdjan/hsx/assets";
 import { fail, ok, type Result } from "@srdjan/hsx/regions";
 import {
   HSX_STYLES_HREF,
@@ -286,14 +286,16 @@ const Page = hsxPage(({ answer }: { readonly answer?: Answer }) => (
   </html>
 ));
 
+const serveAssets = createAssetHandler({
+  [HSX_STYLES_PATH]: hsxStyles,
+  [SCRIPT_PATH]: SCRIPT,
+});
+
 export const handler = (req: Request): Response | Promise<Response> => {
   const { pathname } = new URL(req.url);
   if (pathname === "/favicon.ico") return new Response(null, { status: 204 });
   if (pathname === "/") return Page.render({}, { headers });
-  return serveAssets(req, {
-    [HSX_STYLES_PATH]: hsxStyles,
-    [SCRIPT_PATH]: SCRIPT,
-  }) ??
+  return serveAssets(req) ??
     serveComponents([Pay], req) ??
     new Response("Not found", { status: 404 });
 };

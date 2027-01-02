@@ -2500,15 +2500,16 @@ follow the usual script rules.
 [Semantik](https://github.com/srdjan/semantik) kit with its dark theme.
 
 ```tsx
-import { serveAssets } from "@srdjan/hsx/assets";
+import { createAssetHandler } from "@srdjan/hsx/assets";
 import {
   HSX_STYLES_HREF,
   HSX_STYLES_PATH,
   hsxStyles,
 } from "@srdjan/hsx-styles";
 
-// In the server. The path is /static/hsx.css.
-serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles });
+// Create once at startup, then call per request. The path is /static/hsx.css.
+const serveAssets = createAssetHandler({ [HSX_STYLES_PATH]: hsxStyles });
+serveAssets(req);
 
 // In the page <head>
 <link rel="stylesheet" href={HSX_STYLES_HREF} />;

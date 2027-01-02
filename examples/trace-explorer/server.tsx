@@ -13,7 +13,7 @@ import {
   route,
   serveComponents,
 } from "@srdjan/hsx";
-import { serveAssets } from "@srdjan/hsx/assets";
+import { createAssetHandler } from "@srdjan/hsx/assets";
 import { fail, ok, place, serveRegion, watch } from "@srdjan/hsx/regions";
 import {
   HSX_STYLES_HREF,
@@ -434,6 +434,8 @@ const Page = hsxPage((
 
 const bad = (msg: string, status = 400) => new Response(msg, { status });
 
+const serveAssets = createAssetHandler({ [HSX_STYLES_PATH]: hsxStyles });
+
 export const handler = (req: Request): Response | Promise<Response> => {
   const { pathname, searchParams } = new URL(req.url);
   if (pathname === "/favicon.ico") return new Response(null, { status: 204 });
@@ -467,7 +469,7 @@ export const handler = (req: Request): Response | Promise<Response> => {
       ? bad("Bad request")
       : serveRegion(req, newerRegion(since, fRes.value));
   }
-  return serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
+  return serveAssets(req) ??
     serveComponents([TraceDetail], req) ??
     bad("Not found", 404);
 };

@@ -16,7 +16,7 @@
 
 import { hsxPage, serveComponents } from "@srdjan/hsx";
 import type { Renderable } from "@srdjan/hsx";
-import { serveAssets } from "@srdjan/hsx/assets";
+import { createAssetHandler } from "@srdjan/hsx/assets";
 import {
   HSX_STYLES_HREF,
   HSX_STYLES_PATH,
@@ -174,6 +174,8 @@ const mcp = createMcpHandler({
 // Server
 // =============================================================================
 
+const serveAssets = createAssetHandler({ [HSX_STYLES_PATH]: hsxStyles });
+
 export const handler = (req: Request): Response | Promise<Response> => {
   const { pathname } = new URL(req.url);
 
@@ -186,7 +188,7 @@ export const handler = (req: Request): Response | Promise<Response> => {
   const mcpResponse = mcp.handle(req);
   if (mcpResponse) return mcpResponse;
 
-  return serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
+  return serveAssets(req) ??
     serveComponents(todoComponents, req) ??
     new Response("Not found", { status: 404 });
 };

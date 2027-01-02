@@ -15,7 +15,7 @@ import {
   route,
   serveComponents,
 } from "@srdjan/hsx";
-import { serveAssets } from "@srdjan/hsx/assets";
+import { createAssetHandler } from "@srdjan/hsx/assets";
 import {
   fail,
   ok,
@@ -449,6 +449,8 @@ const components = [
   },
 ];
 
+const serveAssets = createAssetHandler({ [HSX_STYLES_PATH]: hsxStyles });
+
 export const handler = (req: Request): Response | Promise<Response> => {
   const url = new URL(req.url);
   if (url.pathname === "/favicon.ico") {
@@ -461,7 +463,7 @@ export const handler = (req: Request): Response | Promise<Response> => {
     url.searchParams.set("as", PEOPLE[visits++ % PEOPLE.length]);
     return Response.redirect(url, 303);
   }
-  return serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
+  return serveAssets(req) ??
     serveComponents(components, req) ??
     new Response("Not found", { status: 404 });
 };

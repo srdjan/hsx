@@ -7,7 +7,7 @@
  * address still works.
  */
 import { hsxPage, type Renderable, route } from "@srdjan/hsx";
-import { serveAssets } from "@srdjan/hsx/assets";
+import { createAssetHandler } from "@srdjan/hsx/assets";
 import {
   HSX_STYLES_HREF,
   HSX_STYLES_PATH,
@@ -102,6 +102,8 @@ const showRecipe = (path: string, slug: string): Response => {
     }, { status: 404 });
 };
 
+const serveAssets = createAssetHandler({ [HSX_STYLES_PATH]: hsxStyles });
+
 export const handler = (req: Request): Response | Promise<Response> => {
   const { pathname } = new URL(req.url);
   if (pathname === "/favicon.ico") return new Response(null, { status: 204 });
@@ -114,7 +116,7 @@ export const handler = (req: Request): Response | Promise<Response> => {
   }
   const params = recipeRoute.match(pathname);
   if (params) return showRecipe(pathname, params.slug);
-  return serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
+  return serveAssets(req) ??
     new Response("Not found", { status: 404 });
 };
 

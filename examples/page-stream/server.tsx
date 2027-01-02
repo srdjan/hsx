@@ -6,7 +6,7 @@
  * arrive in the same response. You can order before they arrive.
  */
 import { hsxComponent, hsxPage, id, serveComponents } from "@srdjan/hsx";
-import { serveAssets } from "@srdjan/hsx/assets";
+import { createAssetHandler } from "@srdjan/hsx/assets";
 import { defer, fail, ok, type Result } from "@srdjan/hsx/regions";
 import {
   HSX_STYLES_HREF,
@@ -98,11 +98,13 @@ const Page = hsxPage(() => (
   </html>
 ));
 
+const serveAssets = createAssetHandler({ [HSX_STYLES_PATH]: hsxStyles });
+
 export const handler = (req: Request): Response | Promise<Response> => {
   const { pathname } = new URL(req.url);
   if (pathname === "/favicon.ico") return new Response(null, { status: 204 });
   if (pathname === "/") return Page.stream();
-  return serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
+  return serveAssets(req) ??
     serveComponents([Order], req) ??
     new Response("Not found", { status: 404 });
 };

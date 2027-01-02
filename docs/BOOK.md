@@ -763,9 +763,11 @@ normal HTML elements:
 deno add jsr:@srdjan/hsx-styles
 ```
 
-Add this import to `app.tsx`:
+Replace the `@srdjan/hsx/assets` import with `createAssetHandler`, and add the
+stylesheet import to `app.tsx`:
 
 ```tsx
+import { createAssetHandler } from "@srdjan/hsx/assets";
 import {
   HSX_STYLES_HREF,
   HSX_STYLES_PATH,
@@ -797,9 +799,11 @@ const Page = hsxPage(({ review }: { readonly review?: Review }) => (
   </html>
 ));
 
+const serveAssets = createAssetHandler({ [HSX_STYLES_PATH]: hsxStyles });
+
 const handler = (req: Request): Response | Promise<Response> => {
   if (home.match(new URL(req.url).pathname)) return Page.render({});
-  return serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
+  return serveAssets(req) ??
     serveComponents([AddDish, RemoveDish], req) ??
     new Response("Not found", { status: 404 });
 };
@@ -1065,9 +1069,11 @@ const components = [
   },
 ];
 
+const serveAssets = createAssetHandler({ [HSX_STYLES_PATH]: hsxStyles });
+
 const handler = (req: Request): Response | Promise<Response> => {
   if (home.match(new URL(req.url).pathname)) return Page.render({});
-  return serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
+  return serveAssets(req) ??
     serveComponents(components, req) ??
     new Response("Not found", { status: 404 });
 };
@@ -1100,7 +1106,7 @@ starts only when the file is the main program:
 ```tsx
 export const handler = (req: Request): Response | Promise<Response> => {
   if (home.match(new URL(req.url).pathname)) return Page.render({});
-  return serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
+  return serveAssets(req) ??
     serveComponents(components, req) ??
     new Response("Not found", { status: 404 });
 };
@@ -1239,10 +1245,12 @@ const components = [
   },
 ];
 
+const serveAssets = createAssetHandler({ [HSX_STYLES_PATH]: hsxStyles });
+
 export const handler = (req: Request): Response | Promise<Response> => {
   if (home.match(new URL(req.url).pathname)) return Page.render({});
   return mcp.handle(req) ??
-    serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
+    serveAssets(req) ??
     serveComponents(components, req) ??
     new Response("Not found", { status: 404 });
 };
@@ -1408,7 +1416,7 @@ import {
   route,
   serveComponents,
 } from "@srdjan/hsx";
-import { serveAssets } from "@srdjan/hsx/assets";
+import { createAssetHandler } from "@srdjan/hsx/assets";
 import { type AgentToolInvoker, toRequest } from "@srdjan/hsx-agent/registry";
 import { createMcpHandler } from "@srdjan/hsx-mcp";
 import {
@@ -1606,10 +1614,12 @@ const components = [
   },
 ];
 
+const serveAssets = createAssetHandler({ [HSX_STYLES_PATH]: hsxStyles });
+
 export const handler = (req: Request): Response | Promise<Response> => {
   if (home.match(new URL(req.url).pathname)) return Page.render({});
   return mcp.handle(req) ??
-    serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
+    serveAssets(req) ??
     serveComponents(components, req) ??
     new Response("Not found", { status: 404 });
 };

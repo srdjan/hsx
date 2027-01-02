@@ -17,7 +17,7 @@ import {
   type Renderable,
   route,
 } from "@srdjan/hsx";
-import { serveAssets } from "@srdjan/hsx/assets";
+import { createAssetHandler } from "@srdjan/hsx/assets";
 import {
   changes,
   ok,
@@ -319,6 +319,8 @@ const PartBody = ({ part }: { readonly part: Part }) => (
   </>
 );
 
+const serveAssets = createAssetHandler({ [HSX_STYLES_PATH]: hsxStyles });
+
 export const handler = (req: Request): Response | Promise<Response> => {
   const { pathname, searchParams } = new URL(req.url);
   if (pathname === "/favicon.ico") return new Response(null, { status: 204 });
@@ -330,7 +332,7 @@ export const handler = (req: Request): Response | Promise<Response> => {
       children: <ListBody filter={filter} limit={limit} />,
     });
   }
-  const asset = serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles });
+  const asset = serveAssets(req);
   if (asset) return asset;
   if (Take.match(pathname)) return Take.handle(req);
   if (req.method !== "GET") return new Response(null, { status: 405 });

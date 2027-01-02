@@ -6,7 +6,7 @@
  * fixed answers, so the example needs no API key.
  */
 import { hsxPage } from "@srdjan/hsx";
-import { serveAssets } from "@srdjan/hsx/assets";
+import { createAssetHandler } from "@srdjan/hsx/assets";
 import {
   createGenUIHandler,
   createGenUIRoutes,
@@ -94,13 +94,15 @@ const Page = hsxPage(() => (
   injectBus: true,
 });
 
+const serveAssets = createAssetHandler({ [HSX_STYLES_PATH]: hsxStyles });
+
 export const handler = (req: Request): Response | Promise<Response> => {
   const { pathname } = new URL(req.url);
   if (pathname === "/favicon.ico") return new Response(null, { status: 204 });
   if (pathname === "/") return Page.render();
   if (send.match(pathname)) return send.handle(req);
   if (stream.match(pathname)) return stream.handle(req);
-  return serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
+  return serveAssets(req) ??
     new Response("Not found", { status: 404 });
 };
 

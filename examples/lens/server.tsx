@@ -8,7 +8,7 @@
  * - "New item" opens /items/new, but the route /items/:item answers first.
  */
 import { hsxComponent, hsxPage, id, serveComponents } from "@srdjan/hsx";
-import { serveAssets } from "@srdjan/hsx/assets";
+import { createAssetHandler } from "@srdjan/hsx/assets";
 import { createHsxLens } from "@srdjan/hsx-lens";
 import {
   HSX_STYLES_HREF,
@@ -82,12 +82,14 @@ const lens = createHsxLens({
   diagnostics: true,
 });
 
+const serveAssets = createAssetHandler({ [HSX_STYLES_PATH]: hsxStyles });
+
 export const handler = (req: Request): Response | Promise<Response> => {
   const { pathname } = new URL(req.url);
   if (pathname === "/favicon.ico") return new Response(null, { status: 204 });
   if (pathname === "/") return Page.render();
   return lens.handle(req) ??
-    serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
+    serveAssets(req) ??
     serveComponents(components, req) ??
     new Response("Not found", { status: 404 });
 };

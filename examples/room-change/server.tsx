@@ -18,7 +18,7 @@ import {
   route,
   serveComponents,
 } from "@srdjan/hsx";
-import { serveAssets } from "@srdjan/hsx/assets";
+import { createAssetHandler } from "@srdjan/hsx/assets";
 import { toRequest } from "@srdjan/hsx-agent/registry";
 import { createMcpHandler } from "@srdjan/hsx-mcp";
 import {
@@ -285,6 +285,8 @@ const Page = hsxPage(({ proposal }: { readonly proposal?: Renderable }) => (
   </html>
 ));
 
+const serveAssets = createAssetHandler({ [HSX_STYLES_PATH]: hsxStyles });
+
 export const handler = (req: Request): Response | Promise<Response> => {
   const { pathname } = new URL(req.url);
   if (pathname === "/favicon.ico") return new Response(null, { status: 204 });
@@ -300,7 +302,7 @@ export const handler = (req: Request): Response | Promise<Response> => {
     );
   }
   return mcp.handle(req) ??
-    serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
+    serveAssets(req) ??
     serveComponents([Move, Attendance, Chat], req) ??
     new Response("Not found", { status: 404 });
 };

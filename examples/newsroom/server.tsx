@@ -14,7 +14,7 @@ import {
   serveComponents,
   ServerTabs,
 } from "@srdjan/hsx";
-import { serveAssets } from "@srdjan/hsx/assets";
+import { createAssetHandler } from "@srdjan/hsx/assets";
 import {
   HSX_STYLES_HREF,
   HSX_STYLES_PATH,
@@ -239,10 +239,12 @@ const errorPage: ErrorPage = ({ status, message }) =>
     children: <a href="/">Show all articles</a>,
   }, { status });
 
+const serveAssets = createAssetHandler({ [HSX_STYLES_PATH]: hsxStyles });
+
 export const handler = (req: Request): Response | Promise<Response> =>
   new URL(req.url).pathname === "/favicon.ico"
     ? new Response(null, { status: 204 })
-    : serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
+    : serveAssets(req) ??
       serveComponents([Home, Story, Favorite, Remove], req, { errorPage }) ??
       errorPage({ status: 404, message: "Page not found" });
 

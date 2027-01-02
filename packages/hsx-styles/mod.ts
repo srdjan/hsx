@@ -7,11 +7,12 @@
  *
  * @example
  * ```tsx
- * import { serveAssets } from "@srdjan/hsx/assets";
+ * import { createAssetHandler } from "@srdjan/hsx/assets";
  * import { HSX_STYLES_HREF, HSX_STYLES_PATH, hsxStyles } from "@srdjan/hsx-styles";
  *
- * // Serve the stylesheet
- * serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles });
+ * // Create once at startup, then call per request
+ * const serveAssets = createAssetHandler({ [HSX_STYLES_PATH]: hsxStyles });
+ * serveAssets(req);
  *
  * // In JSX <head>
  * <link rel="stylesheet" href={HSX_STYLES_HREF} />

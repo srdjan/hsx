@@ -5,7 +5,7 @@
  * Demonstrates manual use of render/renderHtml without hsxPage/hsxComponent.
  */
 import { HtmxConfig, id, render, renderHtml, route } from "@srdjan/hsx";
-import { serveAssets } from "@srdjan/hsx/assets";
+import { createAssetHandler } from "@srdjan/hsx/assets";
 import {
   HSX_STYLES_HREF,
   HSX_STYLES_PATH,
@@ -82,6 +82,8 @@ function handleJoke(): Response {
   });
 }
 
+const serveAssets = createAssetHandler({ [HSX_STYLES_PATH]: hsxStyles });
+
 export const handler = (req: Request): Response | Promise<Response> => {
   const url = new URL(req.url);
   if (url.pathname === "/favicon.ico") {
@@ -96,7 +98,7 @@ export const handler = (req: Request): Response | Promise<Response> => {
   if (url.pathname === routes.time.path) return handleTime();
   if (url.pathname === routes.joke.path) return handleJoke();
 
-  return serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
+  return serveAssets(req) ??
     new Response("Not found", { status: 404 });
 };
 

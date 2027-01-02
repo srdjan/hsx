@@ -21,7 +21,7 @@ import {
   route,
   serveComponents,
 } from "@srdjan/hsx";
-import { serveAssets } from "@srdjan/hsx/assets";
+import { createAssetHandler } from "@srdjan/hsx/assets";
 import {
   HSX_STYLES_HREF,
   HSX_STYLES_PATH,
@@ -566,13 +566,15 @@ const Rentals = hsxComponent("/rentals", {
     }, { headers }),
 });
 
+const serveAssets = createAssetHandler({
+  [HSX_STYLES_PATH]: hsxStyles,
+  [SCRIPT_PATH]: SCRIPT,
+});
+
 export const handler = (req: Request): Response | Promise<Response> =>
   new URL(req.url).pathname === "/favicon.ico"
     ? new Response(null, { status: 204 })
-    : serveAssets(req, {
-      [HSX_STYLES_PATH]: hsxStyles,
-      [SCRIPT_PATH]: SCRIPT,
-    }) ??
+    : serveAssets(req) ??
       serveComponents([SignIn, SignOut, Items, Rent, Rentals], req) ??
       new Response("Not found", { status: 404 });
 
