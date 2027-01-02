@@ -11,6 +11,7 @@ import {
   APPROVAL_FIELD,
   approvalFor,
   checkApproval,
+  htmlHash,
   newApprovalKey,
 } from "./approval.ts";
 import { type AgentPart, keepIn } from "./agent-view.ts";
@@ -106,16 +107,21 @@ export const previewGate = async <Params, Plan>(
   part: AgentPart | undefined,
 ): Promise<Gate<Plan>> => {
   const { token, fields, request } = await readForm(req);
+  // Start generating the process key in parallel with plan() on cold start.
+  const keyPromise = preview.key === undefined
+    ? (processKey ??= newApprovalKey())
+    : undefined;
   // The plan and the handler each read the fields, without the approval.
   const plan = await preview.plan(request(), params);
   const html = renderDocument(preview.view(plan), {}, undefined, keepIn(part));
 
   const { pathname, search } = new URL(req.url);
   const action = pathname + search;
-  const key = preview.key ?? await (processKey ??= newApprovalKey());
+  const key = preview.key ?? await keyPromise!;
   const subject = JSON.stringify([req.method, action, fields]);
   const now = Date.now();
-  const approval = await checkApproval(key, subject, html, token, now);
+  const digest = htmlHash(html);
+  const approval = await checkApproval(key, subject, html, token, now, digest);
   if (approval === "approved") return { tag: "run", req: request(), plan };
 
   const changed = approval === "changed";
@@ -145,7 +151,10 @@ export const previewGate = async <Params, Plan>(
     ...(changed ? { tabindex: -1, autofocus: true } : {}),
     children: [
       ...fields.map(([name, value]) => hidden(name, value)),
-      hidden(APPROVAL_FIELD, await approvalFor(key, subject, html, now)),
+      hidden(
+        APPROVAL_FIELD,
+        await approvalFor(key, subject, html, now, digest),
+      ),
       changed
         ? preview.changed ??
           jsx("p", { role: "alert", children: "The preview changed." })

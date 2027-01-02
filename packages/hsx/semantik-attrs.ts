@@ -50,19 +50,6 @@ export type SemantikElements<Base> = {
     : Base[Tag];
 };
 
-export const aliasesOf = (tag: string): readonly Alias[] | undefined =>
-  Object.hasOwn(hosts, tag) ? hosts[tag as keyof typeof hosts] : undefined;
-
-export function usesAlias(props: Props, aliases: readonly Alias[]): boolean {
-  for (const name of aliases) {
-    const value = props[name];
-    if (value !== undefined && (name !== "stats" || value !== false)) {
-      return true;
-    }
-  }
-  return false;
-}
-
 export type AttributeError =
   | { readonly tag: "invalid"; readonly alias: Alias; readonly value: unknown }
   | { readonly tag: "conflict"; readonly alias: string; readonly name: string };

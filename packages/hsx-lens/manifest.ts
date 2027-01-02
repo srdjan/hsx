@@ -327,6 +327,13 @@ export function collectInteraction(
   };
 }
 
+function hasHsxAttr(props: Props): boolean {
+  for (const name of Object.keys(props)) {
+    if (props[name] !== undefined && HSX_ATTRIBUTES.has(name)) return true;
+  }
+  return false;
+}
+
 function collectPage(page: HsxPageSample): PageCollection {
   const targets: HsxTarget[] = [];
   const interactions: HsxInteraction[] = [];
@@ -337,18 +344,24 @@ function collectPage(page: HsxPageSample): PageCollection {
     renderHtml(page.render(), {
       onElement(tag, props, ancestors) {
         index++;
+        const hasId = asString(props.id) !== undefined;
+        const hasInteraction = hasHsxAttr(props);
+        if (!hasId && !hasInteraction) return;
         const elementPath = pathString(ancestors, tag);
-        const target = collectTarget(page, tag, props, elementPath);
-        if (target) targets.push(target);
-
-        const interaction = collectInteraction(
-          page,
-          tag,
-          props,
-          elementPath,
-          index,
-        );
-        if (interaction) interactions.push(interaction);
+        if (hasId) {
+          const target = collectTarget(page, tag, props, elementPath);
+          if (target) targets.push(target);
+        }
+        if (hasInteraction) {
+          const interaction = collectInteraction(
+            page,
+            tag,
+            props,
+            elementPath,
+            index,
+          );
+          if (interaction) interactions.push(interaction);
+        }
       },
     });
   } catch (error) {

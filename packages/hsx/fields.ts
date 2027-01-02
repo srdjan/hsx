@@ -175,7 +175,7 @@ type Values = Readonly<Record<string, string>>;
 
 const flatFields = (
   definition: Record<string, FormField>,
-  createValues: () => Record<string, string>,
+  createValues: <T>() => Record<string, T>,
 ) => {
   const names = Object.keys(definition);
   const required = names.filter((name) => definition[name].required);
@@ -220,7 +220,7 @@ const flatFields = (
   const parse = (
     data: Entries,
   ): Result<Record<string, string>, FormFieldError> => {
-    const values = createValues();
+    const values = createValues<string>();
     for (const [field, value] of data) {
       if (field === ONCE_FIELD) continue;
       const tag = read(values, field, value);
@@ -236,26 +236,31 @@ const flatFields = (
     keep: readonly string[],
     check: Checks,
   ) => {
-    const values = createValues();
-    const issues: Record<string, FieldIssue | undefined> = Object.fromEntries(
-      names.map((name) => [name, undefined]),
-    );
+    const values = createValues<string>();
+    const issues = createValues<FieldIssue | undefined>();
     let unexpected = false;
+    let hasIssue = false;
     for (const [field, value] of data) {
       if (field === ONCE_FIELD) continue;
       const tag = read(values, field, value);
       if (tag === "unknown") unexpected = true;
-      else if (tag && !issues[field]) issues[field] = { tag: tag };
+      else if (tag && !issues[field]) {
+        issues[field] = { tag: tag };
+        hasIssue = true;
+      }
     }
     for (const name of required) {
       if (!issues[name] && !Object.hasOwn(values, name)) {
         issues[name] = { tag: "missing" };
+        hasIssue = true;
       }
     }
-    const valid = createValues();
-    for (const name of names) {
-      if (!issues[name] && Object.hasOwn(values, name)) {
-        valid[name] = values[name];
+    const valid = hasIssue ? createValues<string>() : values;
+    if (hasIssue) {
+      for (const name of names) {
+        if (!issues[name] && Object.hasOwn(values, name)) {
+          valid[name] = values[name];
+        }
       }
     }
     for (const name of Object.keys(valid)) {
@@ -264,18 +269,25 @@ const flatFields = (
       const message = rule(valid[name], valid);
       if (message !== undefined) {
         issues[name] = { tag: "invalid", message: message };
+        hasIssue = true;
       }
     }
-    const fields = Object.fromEntries(names.map((name) => {
-      const issue = issues[name];
-      const retain = keep.includes(name) &&
-        (!issue || issue.tag === "invalid");
-      return [name, {
-        issue: issue,
-        value: retain ? values[name] : undefined,
-      }] as const;
-    }));
-    return { values: values, unexpected: unexpected, fields: fields };
+    const buildFields = (): Record<string, Omit<FieldFeedback, "attrs">> =>
+      Object.fromEntries(names.map((name) => {
+        const issue = issues[name];
+        const retain = keep.includes(name) &&
+          (!issue || issue.tag === "invalid");
+        return [name, {
+          issue: issue,
+          value: retain ? values[name] : undefined,
+        }] as const;
+      }));
+    return {
+      values: values,
+      unexpected: unexpected,
+      hasIssue: hasIssue,
+      buildFields: buildFields,
+    };
   };
   return {
     attrs: attrs,
@@ -290,13 +302,17 @@ const flatFields = (
   };
 };
 
-const KEY_CHARACTERS =
-  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-
 /** A key becomes a part of names and IDs in the page. */
-const isRowKey = (key: string): boolean =>
-  key.length > 0 && key.length <= 64 &&
-  [...key].every((char) => KEY_CHARACTERS.includes(char));
+const isRowKey = (key: string): boolean => {
+  if (key.length === 0 || key.length > 64) return false;
+  for (const char of key) {
+    const c = char.charCodeAt(0);
+    const valid = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) ||
+      (c >= 97 && c <= 122) || c === 45 || c === 95;
+    if (!valid) return false;
+  }
+  return true;
+};
 
 /** The untyped fields. `formFields` adds `link` and gives the public type. */
 type BuiltFields = {
@@ -409,46 +425,73 @@ export const buildFields = (
     const check = options?.check ?? {};
     const sent = flat.inspect(rest, keep, check);
     const values: Record<string, unknown> = sent.values;
-    const feedback = createValues<unknown>();
     let unexpected = sent.unexpected;
-    let invalid = false;
+    let invalid = sent.hasIssue;
+    const reviewedGroups: Record<
+      string,
+      readonly {
+        readonly key: string;
+        readonly reviewed: ReturnType<typeof flat.inspect>;
+      }[]
+    > = createValues();
+
+    for (const group of groups) {
+      const columns = Object.keys(group.fields.attrs);
+      const kept = keep.includes(group.name) ? columns : [];
+      const rule = Object.hasOwn(check, group.name)
+        ? check[group.name]
+        : undefined;
+      const checks = typeof rule === "object" ? rule : {};
+      const rowValues: Values[] = [];
+      const rowResults: {
+        readonly key: string;
+        readonly reviewed: ReturnType<typeof flat.inspect>;
+      }[] = [];
+      for (const row of rowsOf(group.name)) {
+        const reviewed = group.fields.inspect(row.cells, kept, checks);
+        reviewed.values.key = row.key;
+        if (reviewed.unexpected) unexpected = true;
+        if (reviewed.hasIssue) invalid = true;
+        rowValues[rowValues.length] = reviewed.values;
+        rowResults[rowResults.length] = { key: row.key, reviewed: reviewed };
+      }
+      values[group.name] = rowValues;
+      reviewedGroups[group.name] = rowResults;
+    }
+
+    if (!unexpected && !invalid) return ok(values);
+
+    const feedback = createValues<unknown>();
+    const flatFieldsResult = sent.buildFields();
+    let focused = false;
     /** Only the first invalid control of the form gets the focus. */
     const withAttrs = (
       fields: Readonly<Record<string, Omit<FieldFeedback, "attrs">>>,
       name: string,
     ): FieldFeedback => {
       const { issue, value } = fields[name];
-      const attrs = errorAttrs(!!issue, !invalid);
-      if (issue) invalid = true;
+      const attrs = errorAttrs(!!issue, !focused);
+      if (issue) focused = true;
       return { issue: issue, value: value, attrs: attrs };
     };
     for (const name of names) {
       const group = groupOf(name);
       if (!group) {
-        feedback[name] = withAttrs(sent.fields, name);
+        feedback[name] = withAttrs(flatFieldsResult, name);
         continue;
       }
       const columns = Object.keys(group.fields.attrs);
-      const kept = keep.includes(name) ? columns : [];
-      const rule = Object.hasOwn(check, name) ? check[name] : undefined;
-      const checks = typeof rule === "object" ? rule : {};
-      const rows = rowsOf(name).map((row) => {
-        const reviewed = group.fields.inspect(row.cells, kept, checks);
-        reviewed.values.key = row.key;
+      feedback[name] = reviewedGroups[name].map((entry) => {
+        const rowFields = entry.reviewed.buildFields();
         const fields = Object.fromEntries(
           columns.map((column) =>
-            [column, withAttrs(reviewed.fields, column)] as const
+            [column, withAttrs(rowFields, column)] as const
           ),
         );
-        return { reviewed: reviewed, sent: { key: row.key, fields: fields } };
+        return { key: entry.key, fields: fields };
       });
-      unexpected = unexpected || rows.some((row) => row.reviewed.unexpected);
-      values[name] = rows.map((row) => row.reviewed.values);
-      feedback[name] = rows.map((row) => row.sent);
     }
-    return unexpected || invalid
-      ? fail({ unexpected: unexpected, fields: feedback })
-      : ok(values);
+    return fail({ unexpected: unexpected, fields: feedback });
   };
 
   const attrs = Object.fromEntries(names.map((name) => {

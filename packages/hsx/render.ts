@@ -13,68 +13,261 @@ import {
   isVNode,
 } from "./jsx-runtime.ts";
 import {
-  aliasesOf,
   type AttributeError,
   expandAliases,
+  hosts,
   SEMANTIK,
-  usesAlias,
 } from "./semantik-attrs.ts";
 import {
+  asUrl,
+  FLAG_BUS,
+  FLAG_DRAG,
+  FLAG_FOREIGN_MASK,
+  FLAG_HTMX,
+  FLAG_IN_FORM,
+  FLAG_IN_SVG,
+  FLAG_PREFETCH,
+  FLAG_SCRIPT_MASK,
+  HTTP_VERBS,
+  invalidSseSwapStyle,
   isBoundRoute,
+  isNativeTarget,
+  isSizeLimit,
   type KeepElement,
-  normalizeAnchorProps,
-  normalizeButtonProps,
-  normalizeFormProps,
-  normalizeGenericHsxProps,
-  normalizeInputProps,
+  nativeMethod,
+  parseStatusEntries,
+  PF_ADDRESS,
+  PF_ARIA,
+  PF_FORM_ACT,
+  PF_ID_REF,
+  PF_PREFETCH,
+  PF_STYLE,
+  PF_TRISTATE,
+  PROP_BUS,
+  PROP_DRAG,
+  PROP_HTMX,
+  PROP_INFO,
+  PROP_PARAMS,
+  PROP_PLAIN,
+  PROP_STATUS,
+  PROP_VERB,
   type Props,
   type RenderContext,
   type RenderLate,
 } from "./hsx-normalize.ts";
+import { ONCE_FIELD } from "./hsx-types.ts";
 import { isObject } from "./is-object.ts";
 import { plainAddress } from "./plain-address.ts";
 import { PREFETCH_SCRIPT } from "./prefetch-script.ts";
 import { BUS_HREF, DRAG_HREF, HTMX_HREF } from "./script-hrefs.ts";
 
-const VOID_ELEMENTS = new Set([
-  "area",
-  "base",
-  "br",
-  "col",
-  "embed",
-  "hr",
-  "img",
-  "input",
-  "link",
-  "meta",
-  "param",
-  "source",
-  "track",
-  "wbr",
-]);
+/** Tag dispatch kinds packed in `TagMeta.kind`. */
+const TAG_PLAIN = 0;
+const TAG_FORM = 1;
+const TAG_A = 2;
+const TAG_BUTTON = 3;
+const TAG_INPUT = 4;
+const TAG_BASE = 5;
+const TAG_TEXTAREA = 6;
+const TAG_BODY = 7;
+const TAG_RAW = 8;
+const TAG_SVG = 9;
+const TAG_MATH = 10;
+const TAG_FOREIGN_OBJECT = 11;
 
-/** The checked start and end of a tag, and its shortcuts. A void element has no end. */
-type TagParts = {
+/** Semantik shortcut bitmask packed in `TagMeta.aliases`. */
+const ALIAS_VARIANT = 1;
+const ALIAS_SIZE = 2;
+const ALIAS_TONE = 4;
+const ALIAS_STATS = 8;
+
+type TagMeta = {
   readonly open: string;
   readonly close: string;
-  readonly aliases: ReturnType<typeof aliasesOf>;
-};
-const ELEMENT_TAGS = new Map<string, TagParts>();
-/** An application can pass names from its users, so each cache has a limit. */
-const MAX_CACHED_NAMES = 256;
-const MAX_CACHED_NAME_LENGTH = 64;
-
-/** Map of characters to their HTML entity equivalents */
-const HTML_ESCAPE_MAP: Readonly<Record<string, string>> = {
-  "&": "&amp;",
-  "<": "&lt;",
-  ">": "&gt;",
-  '"': "&quot;",
-  "'": "&#x27;",
+  readonly kind: number;
+  readonly aliases: number;
 };
 
-const HTML_ESCAPE_RE = /[&<>"']/g;
-const ATTRIBUTE_NAME_RE = /^[A-Za-z_:][A-Za-z0-9:._-]*$/;
+const el = (name: string, kind: number, aliases: number): TagMeta => ({
+  open: `<${name}`,
+  close: `</${name}>`,
+  kind: kind,
+  aliases: aliases,
+});
+
+const voidEl = (name: string, kind: number): TagMeta => ({
+  open: `<${name}`,
+  close: "",
+  kind: kind,
+  aliases: 0,
+});
+
+/**
+ * Static metadata table for intrinsic HTML and SVG elements.
+ * Replaces the runtime `ELEMENT_TAGS` cache, `VOID_ELEMENTS` set,
+ * `aliasesOf()` lookups, and `switch (tag)` string dispatch.
+ */
+const KNOWN_TAGS: Readonly<Record<string, TagMeta>> = {
+  // Void elements
+  area: voidEl("area", TAG_PLAIN),
+  base: voidEl("base", TAG_BASE),
+  br: voidEl("br", TAG_PLAIN),
+  col: voidEl("col", TAG_PLAIN),
+  embed: voidEl("embed", TAG_PLAIN),
+  hr: voidEl("hr", TAG_PLAIN),
+  img: voidEl("img", TAG_PLAIN),
+  input: voidEl("input", TAG_INPUT),
+  link: voidEl("link", TAG_PLAIN),
+  meta: voidEl("meta", TAG_PLAIN),
+  param: voidEl("param", TAG_PLAIN),
+  source: voidEl("source", TAG_PLAIN),
+  track: voidEl("track", TAG_PLAIN),
+  wbr: voidEl("wbr", TAG_PLAIN),
+
+  // Special-handling & Semantik host elements
+  form: el("form", TAG_FORM, 0),
+  a: el("a", TAG_A, ALIAS_VARIANT),
+  button: el("button", TAG_BUTTON, ALIAS_VARIANT | ALIAS_SIZE),
+  textarea: el("textarea", TAG_TEXTAREA, 0),
+  body: el("body", TAG_BODY, 0),
+  script: el("script", TAG_RAW, 0),
+  style: el("style", TAG_RAW, 0),
+  svg: el("svg", TAG_SVG, 0),
+  math: el("math", TAG_MATH, 0),
+  foreignObject: el("foreignObject", TAG_FOREIGN_OBJECT, 0),
+  dl: el("dl", TAG_PLAIN, ALIAS_STATS),
+  p: el("p", TAG_PLAIN, ALIAS_TONE),
+  small: el("small", TAG_PLAIN, ALIAS_TONE),
+  span: el("span", TAG_PLAIN, ALIAS_TONE),
+  strong: el("strong", TAG_PLAIN, ALIAS_TONE),
+  output: el("output", TAG_PLAIN, ALIAS_TONE),
+  data: el("data", TAG_PLAIN, ALIAS_TONE),
+  div: el("div", TAG_PLAIN, ALIAS_TONE),
+  meter: el("meter", TAG_PLAIN, ALIAS_TONE),
+  td: el("td", TAG_PLAIN, ALIAS_TONE),
+
+  // Document & structural HTML elements
+  html: el("html", TAG_PLAIN, 0),
+  head: el("head", TAG_PLAIN, 0),
+  title: el("title", TAG_PLAIN, 0),
+  noscript: el("noscript", TAG_PLAIN, 0),
+  header: el("header", TAG_PLAIN, 0),
+  main: el("main", TAG_PLAIN, 0),
+  nav: el("nav", TAG_PLAIN, 0),
+  search: el("search", TAG_PLAIN, 0),
+  section: el("section", TAG_PLAIN, 0),
+  article: el("article", TAG_PLAIN, 0),
+  aside: el("aside", TAG_PLAIN, 0),
+  footer: el("footer", TAG_PLAIN, 0),
+  h1: el("h1", TAG_PLAIN, 0),
+  h2: el("h2", TAG_PLAIN, 0),
+  h3: el("h3", TAG_PLAIN, 0),
+  h4: el("h4", TAG_PLAIN, 0),
+  h5: el("h5", TAG_PLAIN, 0),
+  h6: el("h6", TAG_PLAIN, 0),
+  ul: el("ul", TAG_PLAIN, 0),
+  ol: el("ol", TAG_PLAIN, 0),
+  menu: el("menu", TAG_PLAIN, 0),
+  li: el("li", TAG_PLAIN, 0),
+  dt: el("dt", TAG_PLAIN, 0),
+  dd: el("dd", TAG_PLAIN, 0),
+  figure: el("figure", TAG_PLAIN, 0),
+  figcaption: el("figcaption", TAG_PLAIN, 0),
+  table: el("table", TAG_PLAIN, 0),
+  thead: el("thead", TAG_PLAIN, 0),
+  tbody: el("tbody", TAG_PLAIN, 0),
+  tfoot: el("tfoot", TAG_PLAIN, 0),
+  tr: el("tr", TAG_PLAIN, 0),
+  th: el("th", TAG_PLAIN, 0),
+  caption: el("caption", TAG_PLAIN, 0),
+  colgroup: el("colgroup", TAG_PLAIN, 0),
+  address: el("address", TAG_PLAIN, 0),
+  time: el("time", TAG_PLAIN, 0),
+  blockquote: el("blockquote", TAG_PLAIN, 0),
+  q: el("q", TAG_PLAIN, 0),
+  cite: el("cite", TAG_PLAIN, 0),
+  label: el("label", TAG_PLAIN, 0),
+  select: el("select", TAG_PLAIN, 0),
+  option: el("option", TAG_PLAIN, 0),
+  optgroup: el("optgroup", TAG_PLAIN, 0),
+  datalist: el("datalist", TAG_PLAIN, 0),
+  fieldset: el("fieldset", TAG_PLAIN, 0),
+  legend: el("legend", TAG_PLAIN, 0),
+  progress: el("progress", TAG_PLAIN, 0),
+  dialog: el("dialog", TAG_PLAIN, 0),
+  details: el("details", TAG_PLAIN, 0),
+  summary: el("summary", TAG_PLAIN, 0),
+  template: el("template", TAG_PLAIN, 0),
+  slot: el("slot", TAG_PLAIN, 0),
+  picture: el("picture", TAG_PLAIN, 0),
+  video: el("video", TAG_PLAIN, 0),
+  audio: el("audio", TAG_PLAIN, 0),
+  canvas: el("canvas", TAG_PLAIN, 0),
+  code: el("code", TAG_PLAIN, 0),
+  pre: el("pre", TAG_PLAIN, 0),
+  kbd: el("kbd", TAG_PLAIN, 0),
+  samp: el("samp", TAG_PLAIN, 0),
+  em: el("em", TAG_PLAIN, 0),
+  s: el("s", TAG_PLAIN, 0),
+  sup: el("sup", TAG_PLAIN, 0),
+  sub: el("sub", TAG_PLAIN, 0),
+  mark: el("mark", TAG_PLAIN, 0),
+  abbr: el("abbr", TAG_PLAIN, 0),
+  del: el("del", TAG_PLAIN, 0),
+  ins: el("ins", TAG_PLAIN, 0),
+  u: el("u", TAG_PLAIN, 0),
+  i: el("i", TAG_PLAIN, 0),
+  b: el("b", TAG_PLAIN, 0),
+  var: el("var", TAG_PLAIN, 0),
+  dfn: el("dfn", TAG_PLAIN, 0),
+  bdi: el("bdi", TAG_PLAIN, 0),
+  bdo: el("bdo", TAG_PLAIN, 0),
+  iframe: el("iframe", TAG_PLAIN, 0),
+  object: el("object", TAG_PLAIN, 0),
+  map: el("map", TAG_PLAIN, 0),
+  hgroup: el("hgroup", TAG_PLAIN, 0),
+  ruby: el("ruby", TAG_PLAIN, 0),
+  rt: el("rt", TAG_PLAIN, 0),
+  rp: el("rp", TAG_PLAIN, 0),
+
+  // SVG elements
+  g: el("g", TAG_PLAIN, 0),
+  rect: el("rect", TAG_PLAIN, 0),
+  circle: el("circle", TAG_PLAIN, 0),
+  ellipse: el("ellipse", TAG_PLAIN, 0),
+  line: el("line", TAG_PLAIN, 0),
+  polyline: el("polyline", TAG_PLAIN, 0),
+  polygon: el("polygon", TAG_PLAIN, 0),
+  path: el("path", TAG_PLAIN, 0),
+  text: el("text", TAG_PLAIN, 0),
+  tspan: el("tspan", TAG_PLAIN, 0),
+  textPath: el("textPath", TAG_PLAIN, 0),
+  desc: el("desc", TAG_PLAIN, 0),
+  defs: el("defs", TAG_PLAIN, 0),
+  symbol: el("symbol", TAG_PLAIN, 0),
+  use: el("use", TAG_PLAIN, 0),
+  marker: el("marker", TAG_PLAIN, 0),
+  clipPath: el("clipPath", TAG_PLAIN, 0),
+  mask: el("mask", TAG_PLAIN, 0),
+  pattern: el("pattern", TAG_PLAIN, 0),
+  linearGradient: el("linearGradient", TAG_PLAIN, 0),
+  radialGradient: el("radialGradient", TAG_PLAIN, 0),
+  stop: el("stop", TAG_PLAIN, 0),
+  filter: el("filter", TAG_PLAIN, 0),
+  feGaussianBlur: el("feGaussianBlur", TAG_PLAIN, 0),
+  feOffset: el("feOffset", TAG_PLAIN, 0),
+  feMerge: el("feMerge", TAG_PLAIN, 0),
+  feMergeNode: el("feMergeNode", TAG_PLAIN, 0),
+  feBlend: el("feBlend", TAG_PLAIN, 0),
+  feColorMatrix: el("feColorMatrix", TAG_PLAIN, 0),
+};
+
+const isAlpha = (c: number): boolean =>
+  (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+
+const isNameChar = (c: number): boolean =>
+  isAlpha(c) || (c >= 48 && c <= 57) || c === 45 || c === 95 || c === 46 ||
+  c === 58;
 
 const escapeClosingTag = (text: string, tagName: string): string => {
   const segments = text.split("</");
@@ -92,21 +285,13 @@ const escapeRawText = (tag: string, text: string): string =>
   tag === "script"
     ? escapeClosingTag(text, "script").replaceAll("<!--", "\\u003c!--")
     : escapeClosingTag(text, "style");
-const ELEMENT_NAME_RE = /^[A-Za-z][A-Za-z0-9:._-]*$/;
-
-/**
- * True inside SVG or MathML, where the browser reads the text of `<style>` and
- * `<script>` as normal markup, so it needs the normal escapes. The content of
- * an SVG `<foreignObject>` is HTML again.
- */
-const isForeignContent = (ancestors: readonly string[]): boolean => {
-  const names = ancestors.map((tag) => tag.toLowerCase());
-  return names.includes("math") ||
-    names.lastIndexOf("svg") > names.lastIndexOf("foreignobject");
-};
 
 const fail = (message: string): never => {
   throw new TypeError(message);
+};
+
+const failError = (message: string): never => {
+  throw new Error(message);
 };
 
 /** A value that `await` unwraps, such as a Promise. */
@@ -114,16 +299,24 @@ const isThenable = (value: unknown): boolean =>
   typeof value === "object" && value !== null && "then" in value &&
   typeof value.then === "function";
 
-function escapeChar(char: string): string {
-  return HTML_ESCAPE_MAP[char];
-}
-
-/** Escape HTML special characters in text content. */
+/** Escape HTML special characters in text content in a single pass. */
 export function escapeHtml(text: string): string {
-  // Most text needs no escape, and a test is faster than a replacement. The
-  // expression is global: a failed test and a replacement both reset its index.
-  if (typeof text === "string" && !HTML_ESCAPE_RE.test(text)) return text;
-  return text.replace(HTML_ESCAPE_RE, escapeChar);
+  const len = text.length;
+  let last = 0;
+  let out = "";
+  for (let i = 0; i < len; i = i + 1) {
+    const code = text.charCodeAt(i);
+    let entity: string;
+    if (code === 38) entity = "&amp;";
+    else if (code === 60) entity = "&lt;";
+    else if (code === 62) entity = "&gt;";
+    else if (code === 34) entity = "&quot;";
+    else if (code === 39) entity = "&#x27;";
+    else continue;
+    out = out + text.slice(last, i) + entity;
+    last = i + 1;
+  }
+  return last === 0 ? text : out + text.slice(last);
 }
 
 /**
@@ -140,35 +333,14 @@ export function unsafeHtml(html: string): UnsafeHtml {
   return createUnsafeHtml(html);
 }
 
-/**
- * Valid CSS property name pattern.
- * Accepts standard properties (letters, hyphens after first char) and
- * CSS custom properties (--variable-name).
- * Prevents CSS injection via malicious property names like "color;background:url(...)".
- */
 const CSS_PROPERTY_RE = /^(-{2}[a-zA-Z0-9_-]+|[a-zA-Z][a-zA-Z-]*)$/;
 
-/**
- * Check if a value is a valid CSS property value (string or finite number).
- * Rejects NaN, Infinity, and non-primitive values.
- */
 function isValidStyleValue(v: unknown): v is string | number {
   if (typeof v === "string") return true;
   if (typeof v === "number") return Number.isFinite(v);
   return false;
 }
 
-/**
- * Convert a style object to a CSS string.
- * Sanitizes property names and values to prevent CSS injection.
- *
- * Security measures:
- * - Property names must match /^[a-zA-Z][a-zA-Z-]*$/ (no semicolons, colons, etc.)
- * - Values must be strings or finite numbers (no NaN, Infinity)
- * - Value strings have ;{} removed to prevent breaking out of CSS context
- * - A declaration that can load a file is left out. A backslash counts too,
- *   because a CSS escape can hide the function name.
- */
 const CAMEL_TO_KEBAB_RE = /[A-Z]/g;
 const CSS_BREAK_CHARS_RE = /[;{}]/g;
 const CSS_UNSAFE_VALUE_RE =
@@ -190,109 +362,503 @@ function styleObjectToCss(style: Props): string {
     const prop = k.startsWith("--")
       ? k
       : k.replace(CAMEL_TO_KEBAB_RE, camelToKebab);
-    result += `${prop}:${value};`;
+    result = result + `${prop}:${value};`;
   }
   return result;
 }
 
-/** Known aliases and a bounded set of checked attribute names. */
-const HTML_ATTRIBUTE_NAMES = new Map([
-  ["className", "class"],
-  ["htmlFor", "for"],
-  ["httpEquiv", "http-equiv"],
-  ["acceptCharset", "accept-charset"],
-]);
-
-function checkedAttributeName(key: string): string {
-  if (!ATTRIBUTE_NAME_RE.test(key)) {
+function validateAttrName(key: string): string {
+  const len = key.length;
+  if (len === 0) return fail(`Invalid HTML attribute name: "${key}"`);
+  const c0 = key.charCodeAt(0);
+  if (!isAlpha(c0) && c0 !== 95 && c0 !== 58) {
     return fail(`Invalid HTML attribute name: "${key}"`);
   }
-  if (/^on/i.test(key)) {
-    return fail(`Inline event-handler attributes are not supported: "${key}"`);
+  for (let i = 1; i < len; i = i + 1) {
+    if (!isNameChar(key.charCodeAt(i))) {
+      return fail(`Invalid HTML attribute name: "${key}"`);
+    }
   }
   if (
-    key.length <= MAX_CACHED_NAME_LENGTH &&
-    HTML_ATTRIBUTE_NAMES.size < MAX_CACHED_NAMES
+    len >= 2 && (c0 === 111 || c0 === 79) &&
+    (key.charCodeAt(1) === 110 || key.charCodeAt(1) === 78)
   ) {
-    const _cached = HTML_ATTRIBUTE_NAMES.set(key, key);
+    return fail(`Inline event-handler attributes are not supported: "${key}"`);
   }
   return key;
 }
 
-/** Attributes that name one element by its bare ID, without the `#`. */
-const ID_REFERENCES: readonly string[] = [
-  "commandfor",
-  "popovertarget",
-  "for",
-  "form",
-  "list",
-];
-
-function propsToAttrs(props: Props): string {
-  let result = "";
-  for (const key of Object.keys(props)) {
-    const prop = props[key];
-    const value = isBoundRoute(prop) ? prop.path : prop;
-    if (
-      key === "children" ||
-      value === undefined ||
-      value === null ||
-      typeof value === "function"
-    ) continue;
-
-    const attrName = HTML_ATTRIBUTE_NAMES.get(key) ?? checkedAttributeName(key);
-
-    if (typeof value === "boolean") {
-      if (attrName.startsWith("aria-")) result += ` ${attrName}="${value}"`;
-      else if (value) result += ` ${attrName}`;
-      continue;
-    }
-
-    if (key === "style" && isObject(value) && !Array.isArray(value)) {
-      result += ` style="${escapeHtml(styleObjectToCss(value))}"`;
-      continue;
-    }
-
-    if (typeof value === "string" || typeof value === "number") {
-      const text = String(value);
-      // A branded Id starts with "#", because HTMX needs a selector.
-      const bare = text.startsWith("#") &&
-          ID_REFERENCES.includes(attrName.toLowerCase())
-        ? text.slice(1)
-        : text;
-      result += ` ${attrName}="${escapeHtml(plainAddress(attrName, bare))}"`;
-      continue;
-    }
-
-    // Fallback: JSON stringify for objects (hx-vals, hx-headers, etc.)
-    try {
-      result += ` ${attrName}="${escapeHtml(JSON.stringify(value))}"`;
-    } catch (e) {
-      const message = e instanceof TypeError ? e.message : "";
-      // V8 says "circular", and JavaScriptCore says "cyclic".
-      if (message.includes("circular") || message.includes("cyclic")) {
-        throw new Error(
-          `Cannot serialize attribute "${attrName}": circular reference detected. ` +
-            `Ensure objects passed to hx-vals, hx-headers, etc. are JSON-serializable.`,
-        );
-      }
-      throw e;
-    }
-  }
-  return result;
+function dynamicAttrFlags(attrName: string): number {
+  const c0 = attrName.charCodeAt(0);
+  if (c0 === 97 && attrName.startsWith("aria-")) return PF_ARIA;
+  const lower = attrName.toLowerCase();
+  if (
+    lower === "commandfor" || lower === "popovertarget" ||
+    lower === "for" || lower === "form" || lower === "list"
+  ) return PF_ID_REF;
+  if (
+    lower === "href" || lower === "xlink:href" || lower === "src" ||
+    lower === "data" || lower === "action" || lower === "formaction"
+  ) return PF_ADDRESS;
+  if (lower === "data-hsx-prefetch") return PF_PREFETCH;
+  if (lower === "formaction" || lower === "formmethod") return PF_FORM_ACT;
+  return 0;
 }
 
-function assertNoManualHxProps(tag: string, props: Props): void {
-  for (const key in props) {
-    if (key === "children") continue;
-    // HTMX reads both prefixes, and HTML ignores the case of a name.
-    const name = key.toLowerCase();
-    if (name.startsWith("hx-") || name.startsWith("data-hx-")) {
+function formatAttr(attrName: string, prop: unknown, flags: number): string {
+  const value = isBoundRoute(prop) ? prop.path : prop;
+  if (
+    value === undefined || value === null || typeof value === "function"
+  ) return "";
+
+  if (typeof value === "boolean") {
+    if ((flags & PF_ARIA) !== 0) return ` ${attrName}="${value}"`;
+    return value ? ` ${attrName}` : "";
+  }
+
+  if ((flags & PF_STYLE) !== 0 && isObject(value) && !Array.isArray(value)) {
+    return ` style="${escapeHtml(styleObjectToCss(value))}"`;
+  }
+
+  if (typeof value === "string" || typeof value === "number") {
+    const text = typeof value === "string" ? value : String(value);
+    const bare = (flags & PF_ID_REF) !== 0 && text.charCodeAt(0) === 35
+      ? text.slice(1)
+      : text;
+    const safe = (flags & PF_ADDRESS) !== 0
+      ? plainAddress(attrName, bare)
+      : bare;
+    return ` ${attrName}="${escapeHtml(safe)}"`;
+  }
+
+  // Fallback: JSON stringify for objects (hx-vals, hx-headers, etc.)
+  try {
+    return ` ${attrName}="${escapeHtml(JSON.stringify(value))}"`;
+  } catch (e) {
+    const message = e instanceof TypeError ? e.message : "";
+    // V8 says "circular", and JavaScriptCore says "cyclic".
+    if (message.includes("circular") || message.includes("cyclic")) {
       throw new Error(
+        `Cannot serialize attribute "${attrName}": circular reference detected. ` +
+          `Ensure objects passed to hx-vals, hx-headers, etc. are JSON-serializable.`,
+      );
+    }
+    throw e;
+  }
+}
+
+function isManualHxKey(key: string): boolean {
+  const len = key.length;
+  if (len < 3) return false;
+  const c0 = key.charCodeAt(0);
+  if (
+    (c0 === 104 || c0 === 72) &&
+    (key.charCodeAt(1) === 120 || key.charCodeAt(1) === 88) &&
+    key.charCodeAt(2) === 45
+  ) return true;
+  return len >= 8 && (c0 === 100 || c0 === 68) &&
+    key.slice(0, 8).toLowerCase() === "data-hx-";
+}
+
+const isValidVariant = (v: unknown): v is string =>
+  v === "primary" || v === "secondary" || v === "ghost" || v === "danger";
+
+const isValidSize = (v: unknown): v is string => v === "sm" || v === "lg";
+
+const isValidTone = (v: unknown): v is string =>
+  v === "accent" || v === "info" || v === "success" || v === "danger" ||
+  v === "neutral";
+
+function failSemantikInvalid(
+  tag: string,
+  alias: string,
+  value: unknown,
+): never {
+  const shown = typeof value === "string"
+    ? JSON.stringify(value)
+    : typeof value;
+  return fail(`<${tag}> invalid ${alias} ${shown}`);
+}
+
+function failSemantikConflict(tag: string, alias: string, name: string): never {
+  return fail(`<${tag}> ${alias} conflicts with ${name}`);
+}
+
+function attributeError(tag: string, error: AttributeError): never {
+  switch (error.tag) {
+    case "invalid":
+      return failSemantikInvalid(tag, error.alias, error.value);
+    case "conflict":
+      return failSemantikConflict(tag, error.alias, error.name);
+  }
+}
+
+type HsxSlot = readonly [number, string];
+
+function addHsxSlot(
+  slots: HsxSlot[] | undefined,
+  firstOrder: number,
+  firstAttr: string,
+  order: number,
+  formatted: string,
+): HsxSlot[] {
+  if (slots === undefined) return [[firstOrder, firstAttr], [order, formatted]];
+  const _len = slots.push([order, formatted]);
+  return slots;
+}
+
+/**
+ * Single-pass validation, Semantik expansion, HSX normalization, and HTML
+ * attribute emission. Avoids intermediate prop object clones and repeated
+ * key scans on every element.
+ */
+function emitElementAttrs(
+  tag: string,
+  meta: TagMeta,
+  props: Props,
+  ctx: RenderContext,
+  semantik: boolean,
+): readonly [string, unknown] {
+  const tagKind = meta.kind;
+  const semantikMask = semantik && (ctx.flags & FLAG_FOREIGN_MASK) === 0
+    ? meta.aliases
+    : 0;
+  if (
+    semantikMask === ALIAS_STATS && props.stats !== undefined &&
+    props.stats !== false
+  ) {
+    const expanded = expandAliases(props, hosts.dl);
+    if (!expanded.ok) return attributeError(tag, expanded.error);
+    return emitElementAttrs(tag, meta, expanded.value, ctx, false);
+  }
+
+  let attrs = "";
+  let textareaValue: unknown = undefined;
+
+  let semVariant: unknown = undefined;
+  let semSize: unknown = undefined;
+  let semTone: unknown = undefined;
+  let conflictVariant: string | undefined = undefined;
+  let conflictSize: string | undefined = undefined;
+  let conflictTone: string | undefined = undefined;
+
+  let firstHsxOrder = -1;
+  let firstHsxAttr = "";
+  let hsxSlots: HsxSlot[] | undefined = undefined;
+
+  let verbMask = 0;
+  let firstVerbOrder = 99;
+  let firstVerbName = "";
+  let firstVerbUrl = "";
+  let anchorGetUrl = "";
+  let hasAction = false;
+  let hasMethod = false;
+  let hasTrigger = false;
+  let buttonType: unknown = undefined;
+  let hasFormProp = false;
+  let hasFormActionOrMethod = false;
+  let hasAnchorBehavior = false;
+  let anchorBehavior: unknown = undefined;
+  let hasHref = false;
+  let anchorPrefetch: unknown = undefined;
+  let inputSizeLimit:
+    | { readonly maxBytes: number; readonly message: string }
+    | undefined = undefined;
+  let hasSseConnect = false;
+  let swapValue: unknown = undefined;
+
+  for (const key of Object.keys(props)) {
+    if (key === "children") continue;
+    if (isManualHxKey(key)) {
+      return failError(
         `Manual hx-* props are disallowed; use HSX aliases (get/post/target/...) instead. Found ${key} on <${tag}>.`,
       );
     }
+
+    const prop = props[key];
+    const info = Object.hasOwn(PROP_INFO, key) ? PROP_INFO[key] : undefined;
+
+    if (
+      tagKind !== TAG_BASE && info !== undefined &&
+      info.kind === PROP_PARAMS && prop !== undefined
+    ) {
+      return fail(
+        "The JSX params prop was removed. Bind route parameters with route.bind(params).",
+      );
+    }
+
+    if (tagKind === TAG_BUTTON && key.length === 10) {
+      const c0 = key.charCodeAt(0);
+      if (c0 === 102 || c0 === 70) {
+        const lower = key.toLowerCase();
+        if (lower === "formaction" || lower === "formmethod") {
+          hasFormActionOrMethod = true;
+        }
+      }
+    }
+
+    if (tagKind === TAG_A) {
+      if (key === "behavior") {
+        if (prop !== undefined) {
+          hasAnchorBehavior = true;
+          anchorBehavior = prop;
+        }
+        continue;
+      }
+      if (key === "prefetch" && prop) {
+        anchorPrefetch = prop;
+        ctx.flags = ctx.flags | FLAG_PREFETCH;
+        continue;
+      }
+      if (key === "href") {
+        if (prop === undefined) continue;
+        hasHref = true;
+        const url = asUrl(prop);
+        attrs = attrs + ` href="${escapeHtml(plainAddress("href", url))}"`;
+        continue;
+      }
+    }
+
+    if (tagKind === TAG_INPUT) {
+      if (key === "name" && prop === ONCE_FIELD) {
+        ctx.flags = ctx.flags | FLAG_BUS;
+      } else if (key === "sizeLimit") {
+        if (prop !== undefined) ctx.flags = ctx.flags | FLAG_BUS;
+        if (isSizeLimit(prop)) {
+          inputSizeLimit = prop;
+          continue;
+        }
+      }
+    }
+
+    if (tagKind === TAG_TEXTAREA && key === "value" && prop != null) {
+      textareaValue = prop;
+      continue;
+    }
+
+    if (semantikMask !== 0) {
+      if (key === "variant" && (semantikMask & ALIAS_VARIANT) !== 0) {
+        semVariant = prop;
+        continue;
+      }
+      if (key === "size" && (semantikMask & ALIAS_SIZE) !== 0) {
+        semSize = prop;
+        continue;
+      }
+      if (key === "tone" && (semantikMask & ALIAS_TONE) !== 0) {
+        semTone = prop;
+        continue;
+      }
+      if (prop !== undefined && (key.length === 12 || key.length === 9)) {
+        const c0 = key.charCodeAt(0);
+        if (c0 === 100 || c0 === 68) {
+          const lower = key.toLowerCase();
+          if (lower === "data-variant") conflictVariant = key;
+          else if (lower === "data-size") conflictSize = key;
+          else if (lower === "data-tone") conflictTone = key;
+        }
+      }
+    }
+
+    if (tagKind === TAG_FORM) {
+      if (key === "action" && prop != null) hasAction = true;
+      else if (key === "method" && prop != null) hasMethod = true;
+    } else if (tagKind === TAG_BUTTON) {
+      if (key === "type" && prop !== undefined) buttonType = prop;
+      else if (key === "form" && prop !== undefined) hasFormProp = true;
+    }
+
+    if (prop === undefined || prop === null || typeof prop === "function") {
+      continue;
+    }
+
+    if (
+      tagKind !== TAG_BASE && info !== undefined && info.kind >= PROP_VERB &&
+      info.kind <= PROP_DRAG
+    ) {
+      if (
+        key === "target" && typeof prop === "string" && isNativeTarget(prop)
+      ) {
+        attrs = attrs + ` target="${escapeHtml(prop)}"`;
+        continue;
+      }
+      if (key === "trigger") hasTrigger = true;
+      else if (key === "sseConnect") hasSseConnect = true;
+      else if (key === "swap") swapValue = prop;
+
+      let hsxFormatted = "";
+      if (info.kind === PROP_VERB) {
+        const bit = 1 << info.order;
+        verbMask = verbMask | bit;
+        const url = asUrl(prop);
+        if (info.order < firstVerbOrder) {
+          firstVerbOrder = info.order;
+          firstVerbName = key;
+          firstVerbUrl = url;
+        }
+        if (tagKind === TAG_A && info.order === 0) anchorGetUrl = url;
+        ctx.flags = ctx.flags | FLAG_HTMX;
+        if (!Object.hasOwn(props, info.output) || props[info.output] == null) {
+          hsxFormatted = ` ${info.output}="${
+            escapeHtml(plainAddress(info.output, url))
+          }"`;
+        }
+      } else if (info.kind === PROP_HTMX) {
+        ctx.flags = ctx.flags | FLAG_HTMX;
+        const converted = typeof prop === "boolean" &&
+            (prop || (info.flags & PF_TRISTATE) !== 0)
+          ? String(prop)
+          : prop;
+        if (!Object.hasOwn(props, info.output) || props[info.output] == null) {
+          hsxFormatted = formatAttr(info.output, converted, info.flags);
+        }
+      } else if (info.kind === PROP_STATUS) {
+        const entries = parseStatusEntries(prop);
+        for (const [code, spec] of entries) {
+          ctx.flags = ctx.flags | FLAG_HTMX;
+          hsxFormatted = hsxFormatted +
+            formatAttr(`hx-status:${code}`, spec, 0);
+        }
+      } else if (info.kind === PROP_BUS) {
+        ctx.flags = ctx.flags | FLAG_BUS;
+        if (!Object.hasOwn(props, info.output) || props[info.output] == null) {
+          hsxFormatted = formatAttr(info.output, prop, info.flags);
+        }
+      } else {
+        // PROP_DRAG
+        if (prop) ctx.flags = ctx.flags | FLAG_DRAG;
+        if (!Object.hasOwn(props, info.output) || props[info.output] == null) {
+          hsxFormatted = formatAttr(info.output, prop, info.flags);
+        }
+      }
+
+      if (hsxFormatted !== "") {
+        if (firstHsxOrder < 0) {
+          firstHsxOrder = info.order;
+          firstHsxAttr = hsxFormatted;
+        } else {
+          hsxSlots = addHsxSlot(
+            hsxSlots,
+            firstHsxOrder,
+            firstHsxAttr,
+            info.order,
+            hsxFormatted,
+          );
+        }
+      }
+      continue;
+    }
+
+    const attrName = info !== undefined && info.kind === PROP_PLAIN
+      ? info.output
+      : validateAttrName(key);
+    const attrFlags = info !== undefined && info.kind === PROP_PLAIN
+      ? info.flags
+      : dynamicAttrFlags(attrName);
+    if ((attrFlags & PF_PREFETCH) !== 0 && typeof prop !== "boolean") {
+      ctx.flags = ctx.flags | FLAG_PREFETCH;
+    }
+    attrs = attrs + formatAttr(attrName, prop, attrFlags);
   }
+
+  // Post-pass validations and canonical attribute order assembly
+  if (tagKind === TAG_FORM && (verbMask & (verbMask - 1)) !== 0) {
+    const found = HTTP_VERBS.filter((_, index) =>
+      (verbMask & (1 << index)) !== 0
+    );
+    return failError(
+      `<form> cannot have multiple HTTP verb attributes. ` +
+        `Found: ${found.join(", ")}. Use only one verb per form.`,
+    );
+  }
+
+  if (hasSseConnect && typeof swapValue === "string") {
+    const badStyle = invalidSseSwapStyle(swapValue);
+    if (badStyle !== undefined) {
+      return failError(
+        `swap="${badStyle}" cannot be combined with sseConnect: it replaces the ` +
+          `element the stream is bound to, so only the first frame would arrive. ` +
+          `Use an additive swap such as "beforeend", or "innerHTML".`,
+      );
+    }
+  }
+
+  if (semVariant !== undefined) {
+    if (!isValidVariant(semVariant)) {
+      return failSemantikInvalid(tag, "variant", semVariant);
+    }
+    if (conflictVariant !== undefined) {
+      return failSemantikConflict(tag, "variant", conflictVariant);
+    }
+    attrs = attrs + ` data-variant="${semVariant}"`;
+  }
+  if (semSize !== undefined) {
+    if (!isValidSize(semSize)) return failSemantikInvalid(tag, "size", semSize);
+    if (conflictSize !== undefined) {
+      return failSemantikConflict(tag, "size", conflictSize);
+    }
+    attrs = attrs + ` data-size="${semSize}"`;
+  }
+  if (semTone !== undefined) {
+    if (!isValidTone(semTone)) return failSemantikInvalid(tag, "tone", semTone);
+    if (conflictTone !== undefined) {
+      return failSemantikConflict(tag, "tone", conflictTone);
+    }
+    attrs = attrs + ` data-tone="${semTone}"`;
+  }
+
+  if (anchorPrefetch) {
+    const mode = anchorPrefetch === "tap" ? "tap" : "hover";
+    attrs = attrs + ` data-hsx-prefetch="${mode}"`;
+  }
+  if (inputSizeLimit !== undefined) {
+    attrs = attrs +
+      ` data-hsx-max-bytes="${inputSizeLimit.maxBytes}"` +
+      ` data-hsx-too-large="${escapeHtml(inputSizeLimit.message)}"`;
+  }
+
+  if (hsxSlots !== undefined) {
+    const _sorted = hsxSlots.sort((a, b) => a[0] - b[0]);
+    for (const slot of hsxSlots) attrs = attrs + slot[1];
+  } else if (firstHsxOrder >= 0) {
+    attrs = attrs + firstHsxAttr;
+  }
+
+  if (tagKind === TAG_FORM && firstVerbOrder < 99 && !hasAction) {
+    const method = nativeMethod(firstVerbName);
+    if (method !== "dialog") {
+      attrs = attrs +
+        ` action="${escapeHtml(plainAddress("action", firstVerbUrl))}"`;
+    }
+    if (!hasMethod) attrs = attrs + ` method="${method}"`;
+  } else if (
+    tagKind === TAG_BUTTON && firstVerbOrder < 99 && !hasTrigger &&
+    (buttonType ?? "submit") === "submit" &&
+    (hasFormProp || (ctx.flags & FLAG_IN_FORM) !== 0) &&
+    !hasFormActionOrMethod
+  ) {
+    const method = nativeMethod(firstVerbName);
+    if (method !== "dialog") {
+      attrs = attrs +
+        ` formaction="${escapeHtml(plainAddress("formaction", firstVerbUrl))}"`;
+    }
+    attrs = attrs + ` formmethod="${method}"`;
+  } else if (tagKind === TAG_A) {
+    if (hasAnchorBehavior) {
+      if (anchorBehavior === "boost") {
+        ctx.flags = ctx.flags | FLAG_HTMX;
+        attrs = attrs + ' hx-boost="true"';
+      } else if (anchorBehavior === "link") {
+        attrs = attrs + ' hx-boost="false"';
+      }
+    }
+    if (!hasHref && anchorGetUrl) {
+      attrs = attrs +
+        ` href="${escapeHtml(plainAddress("href", anchorGetUrl))}"`;
+    }
+  }
+
+  return [attrs, textareaValue];
 }
 
 /**
@@ -310,29 +876,7 @@ function enforceLimits(ctx: RenderContext): void {
       `Maximum node count exceeded: ${ctx.maxNodes} (at node ${ctx.nodes})`,
     );
   }
-  ctx.nodes++;
-}
-
-/**
- * Normalize props based on element type.
- * Maps HSX attributes to hx-* attributes.
- */
-function normalizeProps(tag: string, props: Props, ctx: RenderContext): Props {
-  switch (tag) {
-    case "form":
-      return normalizeFormProps(props, ctx);
-    case "a":
-      return normalizeAnchorProps(props, ctx);
-    case "button":
-      return normalizeButtonProps(props, ctx);
-    case "input":
-      return normalizeInputProps(props, ctx);
-    case "base":
-      // <base target> names a browsing context, never an HTMX target.
-      return props;
-    default:
-      return normalizeGenericHsxProps(props, ctx);
-  }
+  ctx.nodes = ctx.nodes + 1;
 }
 
 /**
@@ -343,7 +887,7 @@ function renderComponent(
   props: JsxProps,
   ctx: RenderContext,
 ): string {
-  ctx.depth++;
+  ctx.depth = ctx.depth + 1;
   const rendered = component(props);
 
   if (component !== Fragment && rendered instanceof Promise) {
@@ -356,7 +900,7 @@ function renderComponent(
   }
 
   const html = renderNode(rendered, ctx);
-  ctx.depth--;
+  ctx.depth = ctx.depth - 1;
   return html;
 }
 
@@ -370,7 +914,7 @@ function renderRawText(node: unknown): string {
   }
   if (Array.isArray(node)) {
     let result = "";
-    for (let i = 0; i < node.length; i++) result += renderRawText(node[i]);
+    for (const item of node) result = result + renderRawText(item);
     return result;
   }
   if (typeof node === "string" || typeof node === "number") {
@@ -384,53 +928,64 @@ function renderRawText(node: unknown): string {
  * The script tags that the HTML needs. Their order is irrelevant: the scripts
  * have no load-time coupling.
  */
-export function scriptTags(
-  ctx: RenderContext,
-  html: string,
-): readonly string[] {
+export function scriptTags(ctx: RenderContext): readonly string[] {
+  const flags = ctx.flags;
   return [
-    (ctx.injectHtmxOverride ?? ctx.usesHtmx)
+    (ctx.injectHtmxOverride ?? (flags & FLAG_HTMX) !== 0)
       ? `<script src="${HTMX_HREF}"></script>`
       : "",
-    (ctx.injectBusOverride ?? ctx.usesBus)
+    (ctx.injectBusOverride ?? (flags & FLAG_BUS) !== 0)
       ? `<script src="${BUS_HREF}"></script>`
       : "",
-    html.includes(' data-hsx-prefetch="')
+    (flags & FLAG_PREFETCH) !== 0
       ? `<script type="speculationrules">${PREFETCH_SCRIPT}</script>`
       : "",
-    ctx.usesDrag ? `<script src="${DRAG_HREF}"></script>` : "",
+    (flags & FLAG_DRAG) !== 0 ? `<script src="${DRAG_HREF}"></script>` : "",
   ];
 }
 
-function checkedTagParts(tag: string): TagParts {
-  // The string value of an object can change after the check.
-  if (typeof tag !== "string" || !ELEMENT_NAME_RE.test(tag)) {
-    return fail(`Invalid HTML element name: "${tag}"`);
-  }
-  const parts = {
-    open: `<${tag}`,
-    close: VOID_ELEMENTS.has(tag) ? "" : `</${tag}>`,
-    aliases: aliasesOf(tag),
-  };
-  if (
-    tag.length <= MAX_CACHED_NAME_LENGTH && ELEMENT_TAGS.size < MAX_CACHED_NAMES
-  ) {
-    const _cached = ELEMENT_TAGS.set(tag, parts);
-  }
-  return parts;
+function bodyScripts(ctx: RenderContext): string {
+  const flags = ctx.flags;
+  const htmx = (ctx.injectHtmxOverride ?? (flags & FLAG_HTMX) !== 0)
+    ? `<script src="${HTMX_HREF}"></script>`
+    : "";
+  const bus = (ctx.injectBusOverride ?? (flags & FLAG_BUS) !== 0)
+    ? `<script src="${BUS_HREF}"></script>`
+    : "";
+  const prefetch = (flags & FLAG_PREFETCH) !== 0
+    ? `<script type="speculationrules">${PREFETCH_SCRIPT}</script>`
+    : "";
+  const drag = (flags & FLAG_DRAG) !== 0
+    ? `<script src="${DRAG_HREF}"></script>`
+    : "";
+  return `${htmx}${bus}${prefetch}${drag}`;
 }
 
-function attributeError(tag: string, error: AttributeError): never {
-  switch (error.tag) {
-    case "invalid": {
-      const value = typeof error.value === "string"
-        ? JSON.stringify(error.value)
-        : typeof error.value;
-      return fail(`<${tag}> invalid ${error.alias} ${value}`);
-    }
-    case "conflict":
-      return fail(`<${tag}> ${error.alias} conflicts with ${error.name}`);
+function checkedTagMeta(tag: string): TagMeta {
+  if (
+    typeof tag !== "string" || tag.length === 0 || !isAlpha(tag.charCodeAt(0))
+  ) {
+    return fail(`Invalid HTML element name: "${tag}"`);
   }
+  for (let i = 1; i < tag.length; i = i + 1) {
+    if (!isNameChar(tag.charCodeAt(i))) {
+      return fail(`Invalid HTML element name: "${tag}"`);
+    }
+  }
+  const lower = tag.toLowerCase();
+  const kind = lower === "svg"
+    ? TAG_SVG
+    : lower === "math"
+    ? TAG_MATH
+    : lower === "foreignobject"
+    ? TAG_FOREIGN_OBJECT
+    : TAG_PLAIN;
+  return {
+    open: `<${tag}`,
+    close: `</${tag}>`,
+    kind: kind,
+    aliases: 0,
+  };
 }
 
 function renderElement(
@@ -439,50 +994,41 @@ function renderElement(
   ctx: RenderContext,
   semantik: boolean,
 ): string {
-  const parts = ELEMENT_TAGS.get(tag) ?? checkedTagParts(tag);
+  const meta = Object.hasOwn(KNOWN_TAGS, tag)
+    ? KNOWN_TAGS[tag]
+    : checkedTagMeta(tag);
 
-  // Reject manual hx-* usage; HSX normalization is the only allowed path.
-  assertNoManualHxProps(tag, rawProps);
-
-  // Validation callback (used by hsxPage to validate during render)
-  if (ctx.onElement) {
+  // External validation/inspection callback receives a defensive copy of ancestors.
+  if (ctx.onElement !== undefined) {
     ctx.onElement(tag, rawProps, [...ctx.ancestors]);
   }
+  // Internal hsxPage validator never mutates ancestors; pass directly without copying.
+  if (ctx.pageOnElement !== undefined) {
+    ctx.pageOnElement(tag, rawProps, ctx.ancestors);
+  }
 
-  let input = rawProps;
-  if (
-    semantik && parts.aliases && usesAlias(rawProps, parts.aliases) &&
-    !isForeignContent(ctx.ancestors)
-  ) {
-    const expanded = expandAliases(rawProps, parts.aliases);
-    if (!expanded.ok) return attributeError(tag, expanded.error);
-    input = expanded.value;
-  }
-  let props = normalizeProps(tag, input, ctx);
-  if (tag === "textarea" && props.value != null) {
-    // HTML has no textarea value attribute: the content is the value.
-    const { value, ...rest } = props;
-    props = { ...rest, children: value };
-  }
-  const attrs = propsToAttrs(props);
-  const children = props.children;
+  const emitted = emitElementAttrs(tag, meta, rawProps, ctx, semantik);
+  const attrs = emitted[0];
+  const textareaValue = emitted[1];
 
   // Void elements have no children or closing tag
-  if (parts.close === "") {
-    return `${parts.open}${attrs}>`;
+  if (meta.close === "") {
+    return `${meta.open}${attrs}>`;
   }
+
+  const children = textareaValue !== undefined
+    ? textareaValue
+    : rawProps.children;
 
   // Raw text elements (script, style): do NOT HTML-escape content, but
   // prevent closing tags (and HTML comments in script) from breaking out.
-  if (
-    (tag === "script" || tag === "style") && !isForeignContent(ctx.ancestors)
-  ) {
+  if (meta.kind === TAG_RAW && (ctx.flags & FLAG_FOREIGN_MASK) === 0) {
     const inner = escapeRawText(tag, renderRawText(children));
-    return `<${tag}${attrs}>${inner}</${tag}>`;
+    return `${meta.open}${attrs}>${inner}${meta.close}`;
   }
 
   // A single text child needs its ancestors only for the text callback.
-  ctx.depth++;
+  ctx.depth = ctx.depth + 1;
   let inner: string;
   if (
     !ctx.onText &&
@@ -493,30 +1039,41 @@ function renderElement(
       ? escapeHtml(children)
       : String(children);
   } else {
-    ctx.ancestors.push(tag);
+    const prevAncestorFlags = ctx.flags & (FLAG_FOREIGN_MASK | FLAG_IN_FORM);
+    if (meta.kind === TAG_FORM) {
+      ctx.flags = ctx.flags | FLAG_IN_FORM;
+    } else if (meta.kind === TAG_SVG) {
+      ctx.flags = ctx.flags | FLAG_IN_SVG;
+    } else if (meta.kind === TAG_MATH) {
+      ctx.flags = ctx.flags | FLAG_FOREIGN_MASK;
+    } else if (meta.kind === TAG_FOREIGN_OBJECT) {
+      ctx.flags = ctx.flags - (ctx.flags & FLAG_IN_SVG);
+    }
+    const _pushed = ctx.ancestors.push(tag);
     inner = renderNode(children, ctx);
-    ctx.ancestors.pop();
+    const _popped = ctx.ancestors.pop();
+    ctx.flags = (ctx.flags & FLAG_SCRIPT_MASK) | prevAncestorFlags;
   }
-  ctx.depth--;
+  ctx.depth = ctx.depth - 1;
 
-  if (tag === "body") {
-    return `<body${attrs}>${inner}${scriptTags(ctx, inner).join("")}</body>`;
+  if (meta.kind === TAG_BODY) {
+    return `<body${attrs}>${inner}${bodyScripts(ctx)}</body>`;
   }
 
-  const html = `${parts.open}${attrs}>${inner}${parts.close}`;
-  return ctx.keep === undefined ? html : ctx.keep(props, html);
+  const html = `${meta.open}${attrs}>${inner}${meta.close}`;
+  return ctx.keep === undefined ? html : ctx.keep(rawProps, html);
 }
 
 function renderPage(page: PageRenderable, ctx: RenderContext): string {
   page.validateRoot?.(page.tree);
   const previous = {
-    onElement: ctx.onElement,
+    pageOnElement: ctx.pageOnElement,
     injectHtmx: ctx.injectHtmxOverride,
     injectBus: ctx.injectBusOverride,
   };
   if (page.onElement !== undefined) {
-    const outer = ctx.onElement;
-    ctx.onElement = outer === undefined
+    const outer = ctx.pageOnElement;
+    ctx.pageOnElement = outer === undefined
       ? page.onElement
       : (tag, props, ancestors) => {
         outer(tag, props, ancestors);
@@ -531,7 +1088,7 @@ function renderPage(page: PageRenderable, ctx: RenderContext): string {
   const html = renderNode(page.tree, ctx);
   // A streamed page can still get late parts, which need the same checks.
   if (ctx.late === undefined) page.onRendered?.();
-  ctx.onElement = previous.onElement;
+  ctx.pageOnElement = previous.pageOnElement;
   ctx.injectHtmxOverride = previous.injectHtmx;
   ctx.injectBusOverride = previous.injectBus;
   // Without a doctype the browser lays the page out in quirks mode.
@@ -559,13 +1116,13 @@ export function renderNode(node: unknown, ctx: RenderContext): string {
   // Arrays: render each child and concatenate
   if (Array.isArray(node)) {
     let result = "";
-    for (let i = 0; i < node.length; i++) result += renderNode(node[i], ctx);
+    for (const item of node) result = result + renderNode(item, ctx);
     return result;
   }
 
   // Text: escape and return
   if (typeof node === "string" || typeof node === "number") {
-    return renderText(String(node), ctx);
+    return renderText(typeof node === "string" ? node : String(node), ctx);
   }
 
   if (isPageRenderable(node)) return renderPage(node, ctx);
@@ -711,13 +1268,12 @@ export function renderDocument(
     nodes: 0,
     maxDepth: options.maxDepth,
     maxNodes: options.maxNodes,
-    usesHtmx: false,
-    usesBus: false,
-    usesDrag: false,
+    flags: 0,
     injectHtmxOverride: options.injectHtmx,
     injectBusOverride: options.injectBus,
     ancestors: [],
     onElement: options.onElement,
+    pageOnElement: undefined,
     onText: options.onText,
     late: late,
     keep: keep,

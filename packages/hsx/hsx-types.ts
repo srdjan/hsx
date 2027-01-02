@@ -47,9 +47,6 @@ const fail = (message: string): never => {
   throw new TypeError(message);
 };
 
-/** Values that the URL parser removes or reads as a move between segments. */
-const UNBINDABLE_VALUES: readonly string[] = ["", ".", ".."];
-
 function parameterNames(
   path: string,
   segments: readonly string[],
@@ -101,39 +98,68 @@ function pathPattern(segments: readonly RouteSegment[]): RegExp {
   return new RegExp(`^${pattern}$`);
 }
 
+function failInvalidParams(
+  path: string,
+  names: readonly string[],
+  params: Record<string, unknown>,
+  keys: readonly string[],
+): never {
+  const missing = names.filter((name) => !Object.hasOwn(params, name));
+  const extra = keys.filter((name) => !names.includes(name));
+  const details = [
+    missing.length > 0 ? `missing: ${missing.join(", ")}` : "",
+    extra.length > 0 ? `extra: ${extra.join(", ")}` : "",
+  ].filter(Boolean).join("; ");
+  return fail(`Invalid parameters for route "${path}" (${details})`);
+}
+
+function encodeParam(path: string, name: string, value: unknown): string {
+  if (typeof value !== "string" && typeof value !== "number") {
+    return fail(`Route parameter "${name}" must be a string or number`);
+  }
+  const text = typeof value === "string" ? value : String(value);
+  if (text === "" || text === "." || text === "..") {
+    return fail(
+      `Route parameter "${name}" of "${path}" must not be empty, ".", or ".."`,
+    );
+  }
+  return encodeURIComponent(text);
+}
+
 function bindPath(
   path: string,
   segments: readonly RouteSegment[],
   names: readonly string[],
+  staticPath: string | undefined,
   raw: unknown,
 ): string {
+  if (staticPath !== undefined) {
+    if (raw === undefined || !isObject(raw)) return staticPath;
+    const keys = Object.keys(raw);
+    if (keys.length === 0) return staticPath;
+    return failInvalidParams(path, names, raw, keys);
+  }
   const params: Record<string, unknown> = isObject(raw) ? raw : {};
   const keys = Object.keys(params);
-  const missing = names.filter((name) => !Object.hasOwn(params, name));
-  const extra = keys.filter((name) => !names.includes(name));
-  if (missing.length > 0 || extra.length > 0) {
-    const details = [
-      missing.length > 0 ? `missing: ${missing.join(", ")}` : "",
-      extra.length > 0 ? `extra: ${extra.join(", ")}` : "",
-    ].filter(Boolean).join("; ");
-    return fail(`Invalid parameters for route "${path}" (${details})`);
+  if (keys.length !== names.length) {
+    return failInvalidParams(path, names, params, keys);
+  }
+  for (const name of names) {
+    if (!Object.hasOwn(params, name)) {
+      return failInvalidParams(path, names, params, keys);
+    }
   }
 
-  return segments.map((segment) => {
-    if ("encoded" in segment) return segment.encoded;
-    const { name } = segment;
-    const value = params[name];
-    if (typeof value !== "string" && typeof value !== "number") {
-      return fail(`Route parameter "${name}" must be a string or number`);
-    }
-    const text = String(value);
-    if (UNBINDABLE_VALUES.includes(text)) {
-      return fail(
-        `Route parameter "${name}" of "${path}" must not be empty, ".", or ".."`,
-      );
-    }
-    return encodeURIComponent(text);
-  }).join("/");
+  let out = "";
+  let first = true;
+  for (const segment of segments) {
+    const part = "encoded" in segment
+      ? segment.encoded
+      : encodeParam(path, segment.name, params[segment.name]);
+    out = first ? part : `${out}/${part}`;
+    first = false;
+  }
+  return out;
 }
 
 /** Create a template-derived route with encoded binding and decoded matching. */
@@ -145,11 +171,14 @@ export function route<Path extends string>(path: Path): Route<Path> {
       ? { name: segment.slice(1) }
       : { literal: segment, encoded: encodeStatic(segment) }
   );
+  const staticPath = names.length === 0
+    ? segments.map((s) => ("encoded" in s ? s.encoded : "")).join("/")
+    : undefined;
   const pattern = pathPattern(segments);
   const bind = (params?: BuildParamsFromPath<Path>): BoundRoute<Path> => ({
     tag: "bound-route",
     template: path,
-    path: bindPath(path, segments, names, params),
+    path: bindPath(path, segments, names, staticPath, params),
   });
   const match = (pathname: string): MatchedParamsFromPath<Path> | null => {
     const captures = pathname.match(pattern);

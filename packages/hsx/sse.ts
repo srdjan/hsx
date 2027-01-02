@@ -91,18 +91,21 @@ export function encodeSSEFrame(frame: SSEFrame): Uint8Array {
   ) {
     throw new TypeError("Invalid SSE retry value");
   }
+  const head = `${frame.id !== undefined ? `id: ${frame.id}\n` : ""}${
+    frame.retry !== undefined ? `retry: ${frame.retry}\n` : ""
+  }event: ${frame.event}\n`;
+  // Fast path: SSR HTML is usually single-line, avoiding regex split + join.
+  if (!frame.data.includes("\n") && !frame.data.includes("\r")) {
+    return TEXT_ENCODER.encode(`${head}data: ${frame.data}\n\n`);
+  }
   const lines: string[] = [];
-  if (frame.id !== undefined) lines.push(`id: ${frame.id}`);
-  if (frame.retry !== undefined) lines.push(`retry: ${frame.retry}`);
-  lines.push(`event: ${frame.event}`);
   // The SSE parser breaks lines on CR, LF, or CRLF, so splitting on LF alone
   // would let a bare CR in rendered HTML start a new field line - enough to
   // forge a close frame from user content.
   for (const line of frame.data.split(/\r\n|\r|\n/)) {
     lines.push(`data: ${line}`);
   }
-  lines.push("", ""); // blank line terminates the frame
-  return TEXT_ENCODER.encode(lines.join("\n"));
+  return TEXT_ENCODER.encode(`${head}${lines.join("\n")}\n\n`);
 }
 
 // =============================================================================

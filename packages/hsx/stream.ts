@@ -133,7 +133,7 @@ export const renderStream = async (
         const ancestors = [...position.ancestors];
         Object.assign(ctx, position, { nodes, ancestors });
         const html = renderNode(view(), ctx);
-        scriptTags(ctx, html).forEach((tag) => scripts.add(tag));
+        scriptTags(ctx).forEach((tag) => scripts.add(tag));
         return html;
       } catch (cause) {
         report(cause);

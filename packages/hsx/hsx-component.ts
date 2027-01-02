@@ -476,15 +476,21 @@ export const pageOf = (req: Request): BoundRoute => {
   return localRoute(pathname + search) ?? route("/").bind();
 };
 
+const NAV_VARY = "Sec-Fetch-Mode, HX-Request, HX-Request-Type, Accept";
+
+const varyHeaderOf = (headers?: HeadersInit): string | null =>
+  headers === undefined ? null : new Headers(headers).get("vary");
+
 const varyForNavigation = (
   response: Response,
-  extra?: HeadersInit,
+  extraVary?: string | null,
 ): Response => {
-  const vary = [
-    response.headers.get("vary"),
-    new Headers(extra).get("vary"),
-    "Sec-Fetch-Mode, HX-Request, HX-Request-Type, Accept",
-  ].filter(Boolean).join(", ");
+  const existing = response.headers.get("vary");
+  if (!existing && !extraVary) {
+    response.headers.set("vary", NAV_VARY);
+    return response;
+  }
+  const vary = [existing, extraVary, NAV_VARY].filter(Boolean).join(", ");
   response.headers.set("vary", vary.split(/,\s*/).includes("*") ? "*" : vary);
   return response;
 };
@@ -533,15 +539,15 @@ let processId: string | undefined;
  * a tag of an earlier process never matches. A page and a fragment at one
  * address never share a tag.
  */
-const drawUnlessHeld = async (
+const drawUnlessHeld = (
   req: Request,
   page: boolean,
   value: string | number,
   headers: HeadersInit,
   draw: () => Response,
-): Promise<Response> => {
+): Response => {
   processId ??= crypto.randomUUID();
-  const tag = await entityTag(JSON.stringify([processId, page, value]));
+  const tag = entityTag(JSON.stringify([processId, page, value]));
   const response = holdsTag(req, tag)
     ? new Response(null, { status: 304, headers })
     : draw();
@@ -629,6 +635,9 @@ export function hsxComponent<
   }
 
   const componentRoute = route(path);
+  const staticExtraVary = typeof configuredHeaders === "function"
+    ? undefined
+    : varyHeaderOf(configuredHeaders);
 
   /** Give the form that asks a person for the approval. */
   const ask = async (
@@ -649,11 +658,11 @@ export function hsxComponent<
   };
 
   /** Send the person to another page, or show the handler result. */
-  const show = async (
+  const show = (
     req: Request,
     props: Props,
     part: AgentPart | undefined,
-  ): Promise<Response> => {
+  ): Response => {
     const headers = typeof configuredHeaders === "function"
       ? configuredHeaders(props)
       : configuredHeaders;
@@ -675,14 +684,21 @@ export function hsxComponent<
     const value = req.method === "GET" && (page || renderStatus === 200)
       ? etag?.(props)
       : undefined;
-    const response = value === undefined ? draw() : await drawUnlessHeld(
+    const response = value === undefined ? draw() : drawUnlessHeld(
       req,
       page !== undefined,
       value,
       page ? {} : headers,
       draw,
     );
-    if (native) return varyForNavigation(response, page && headers);
+    if (native) {
+      const extraVary = page
+        ? (typeof configuredHeaders === "function"
+          ? varyHeaderOf(headers)
+          : staticExtraVary)
+        : null;
+      return varyForNavigation(response, extraVary);
+    }
 
     // A browser that sends a form stops the scripts that its page still
     // loads. A 204 keeps this page, so the page must load again.
@@ -721,7 +737,7 @@ export function hsxComponent<
         )
         : { tag: "run", req, plan: undefined as Plan };
       if (gate.tag === "ask") return await ask(req, gate, part);
-      return await show(req, await handler(gate.req, params, gate.plan), part);
+      return show(req, await handler(gate.req, params, gate.plan), part);
     } catch (error) {
       if (error instanceof HsxHttpError) {
         if (reportError) reportFailure(reportError, error.cause ?? error);
@@ -874,15 +890,26 @@ export function serveComponents(
       ?.then((page) => new Response(null, page)) ?? null;
   }
   const { pathname } = new URL(req.url);
-  const matching = components.filter((c) => c.match(pathname) !== null);
-  if (matching.length === 0) return null;
-
   // A component that handles GET also answers HEAD.
   const method = req.method === "HEAD" ? "GET" : req.method;
-  const component = matching.find((c) => c.methods.some((m) => m === method));
+  let component: ServableComponent | undefined;
+  let mismatched: ServableComponent[] | undefined;
+  for (let i = 0; i < components.length; i++) {
+    const candidate = components[i];
+    if (candidate.match(pathname) === null) continue;
+    if (candidate.methods.includes(method as HttpMethod)) {
+      component = candidate;
+      break;
+    }
+    if (mismatched === undefined) mismatched = [candidate];
+    else mismatched.push(candidate);
+  }
+  if (component === undefined && mismatched === undefined) return null;
+
   const handle = async (): Promise<Response> =>
-    await component?.handle(req) ??
-      methodNotAllowed([...new Set(matching.flatMap((c) => c.methods))]);
+    component !== undefined
+      ? await component.handle(req)
+      : methodNotAllowed([...new Set(mismatched!.flatMap((c) => c.methods))]);
   // A component answers its own errors. Another route, such as that of a live
   // region, can call the same guard.
   const answer = handle().catch((error) =>

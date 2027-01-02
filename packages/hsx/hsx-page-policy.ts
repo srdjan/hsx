@@ -226,6 +226,18 @@ const setsOnlyCustomProperties = (style: unknown): boolean => {
     Object.keys(style).every((name) => name.startsWith("--"));
 };
 
+const DEFAULT_HTMX_CONFIG_CONTENT =
+  '{"noSwap":[204,304,"4xx","5xx"],"prefix":""}';
+
+const isInShadowRoot = (ancestors: readonly string[]): boolean => {
+  let prev = "";
+  for (const name of ancestors) {
+    if (name === "template" && isCustomElement(prev)) return true;
+    prev = name;
+  }
+  return false;
+};
+
 /** Validate one rendered HTML element against `hsxPage` rules; return an error message or `null`. */
 export const checkElement = (
   tag: string,
@@ -233,10 +245,7 @@ export const checkElement = (
   ancestors: readonly string[],
   allowedBodyStyle: string,
 ): string | null => {
-  const inShadowRoot = ancestors.some((name, index) =>
-    name === "template" && isCustomElement(ancestors[index - 1] ?? "")
-  );
-  if (inShadowRoot) return null;
+  if (isInShadowRoot(ancestors)) return null;
 
   const policy = policyOf(tag);
   if ((policy === undefined || policy === "denied") && !isCustomElement(tag)) {
@@ -282,7 +291,13 @@ export const withHtmxConfig = (root: VNode): VNode => {
 
   const newHead = jsx("head", {
     ...head.props,
-    children: [...childrenOf(head), HtmxConfig()],
+    children: [
+      ...childrenOf(head),
+      jsx("meta", {
+        name: HTMX_CONFIG_META,
+        content: DEFAULT_HTMX_CONFIG_CONTENT,
+      }),
+    ],
   });
   return jsx(root.type, {
     ...root.props,

@@ -9,7 +9,7 @@
  * @module approval
  */
 
-import { entityTag } from "./entity-tag.ts";
+import { sha256Hex } from "./entity-tag.ts";
 
 /** The name of the hidden field that holds the approval token. */
 export const APPROVAL_FIELD = "hsx-approval";
@@ -37,28 +37,42 @@ const signed = (
 ): Uint8Array<ArrayBuffer> =>
   TEXT_ENCODER.encode(JSON.stringify([request, expires, hash]));
 
-const toHex = (bytes: ArrayBuffer): string =>
-  Array.from(
-    new Uint8Array(bytes),
-    (byte) => byte.toString(16).padStart(2, "0"),
-  )
-    .join("");
+const toHex = (bytes: ArrayBuffer): string => {
+  const view = new Uint8Array(bytes);
+  let out = "";
+  for (let i = 0; i < view.length; i++) {
+    out += view[i].toString(16).padStart(2, "0");
+  }
+  return out;
+};
 
-const fromHex = (hex: string): Uint8Array<ArrayBuffer> =>
-  Uint8Array.from(hex.match(/../g) ?? [], (pair) => parseInt(pair, 16));
+const hexNibble = (code: number): number =>
+  code <= 57 ? code - 48 : (code | 32) - 87;
 
-const hashOf = async (html: string): Promise<string> =>
-  (await entityTag(html)).slice(1, -1);
+const fromHex = (hex: string): Uint8Array<ArrayBuffer> => {
+  const len = hex.length >> 1;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    const j = i << 1;
+    bytes[i] = (hexNibble(hex.charCodeAt(j)) << 4) |
+      hexNibble(hex.charCodeAt(j + 1));
+  }
+  return bytes;
+};
 
-/** The token for this request and this preview HTML. */
+/** SHA-256 hex of preview HTML. */
+export const htmlHash = sha256Hex;
+
+/** The token for this request and this preview HTML (or its precomputed hash). */
 export const approvalFor = async (
   key: CryptoKey,
   request: string,
   html: string,
   now: number,
+  precomputedHash?: string,
 ): Promise<string> => {
   const expires = (now + LIFETIME_MS).toString(36);
-  const hash = await hashOf(html);
+  const hash = precomputedHash ?? htmlHash(html);
   const signature = await crypto.subtle.sign(
     HMAC,
     key,
@@ -81,6 +95,7 @@ export const checkApproval = async (
   html: string,
   token: string | null,
   now: number,
+  precomputedHash?: string,
 ): Promise<Approval> => {
   // A strict shape: a longer signature must not pass as its first 64 digits.
   const [, expires = "", hash = "", signature = ""] =
@@ -94,5 +109,5 @@ export const checkApproval = async (
     signed(request, expires, hash),
   );
   if (!genuine) return "absent";
-  return hash === await hashOf(html) ? "approved" : "changed";
+  return hash === (precomputedHash ?? htmlHash(html)) ? "approved" : "changed";
 };

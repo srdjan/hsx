@@ -24,12 +24,13 @@ import type { AgentComponent } from "./types.ts";
  */
 const QUERY_PARAM_METHODS: ReadonlySet<string> = new Set(["GET", "DELETE"]);
 
-function paramNamesOf(path: string): Set<string> {
-  return new Set(
-    path.split("/").flatMap((segment) =>
-      segment.startsWith(":") ? [segment.slice(1)] : []
-    ),
-  );
+function paramNamesOf(path: string): Set<string> | undefined {
+  if (!path.includes(":")) return undefined;
+  const names = new Set<string>();
+  for (const segment of path.split("/")) {
+    if (segment.startsWith(":")) names.add(segment.slice(1));
+  }
+  return names.size > 0 ? names : undefined;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -68,7 +69,7 @@ export function toRequest(
   const bodyFields: Array<[name: string, value: string]> = [];
   const properties = component.agent?.schema.properties;
   for (const [key, value] of Object.entries(args)) {
-    if (pathNames.has(key)) {
+    if (pathNames !== undefined && pathNames.has(key)) {
       if (typeof value !== "string" && typeof value !== "number") {
         throw new TypeError(
           `Path parameter "${key}" must be a string or number`,

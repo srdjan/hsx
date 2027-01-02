@@ -1,7 +1,6 @@
 import {
   assertEquals,
   assertNotEquals,
-  assertRejects,
   assertStringIncludes,
 } from "@std/assert";
 import { assetHref, createAssetHandler, serveAssets } from "./assets.ts";
@@ -142,8 +141,7 @@ Deno.test("serveAssets() answers 304 while the browser copy is current", async (
   }
 });
 
-Deno.test("serveAssets() caches bundled script ETags without caching extra overrides", async () => {
-  // Warm both bundled scripts once.
+Deno.test("serveAssets() precomputes bundled ETags and hashes extra overrides freshly", async () => {
   const htmxWarm = await serveAssets(get("/static/htmx.js"));
   const htmxEtag = htmxWarm?.headers.get("etag") ?? "";
   await htmxWarm?.text();
@@ -162,7 +160,7 @@ Deno.test("serveAssets() caches bundled script ETags without caching extra overr
   };
 
   try {
-    // Repeated 200, 304, and HEAD on bundled scripts reuse the cached ETag.
+    // Repeated 200, 304, and HEAD on bundled scripts never invoke async WebCrypto.
     const r200 = await serveAssets(get("/static/htmx.js"));
     assertEquals(r200?.status, 200);
     assertEquals(r200?.headers.get("etag"), htmxEtag);
@@ -178,9 +176,8 @@ Deno.test("serveAssets() caches bundled script ETags without caching extra overr
       headers: { "if-none-match": busEtag },
     }));
     assertEquals([rHead?.status, await rHead?.text()], [304, ""]);
-    assertEquals(digestCalls, 0);
 
-    // An application override on a bundled path hashes the override freshly.
+    // An application override on a bundled path computes its own ETag freshly.
     const override = await serveAssets(
       get("/static/htmx.js", { headers: { "if-none-match": htmxEtag } }),
       { "/static/htmx.js": "console.log('override');" },
@@ -189,43 +186,14 @@ Deno.test("serveAssets() caches bundled script ETags without caching extra overr
       [override?.status, await override?.text()],
       [200, "console.log('override');"],
     );
-    assertEquals(digestCalls, 1);
+    assertNotEquals(override?.headers.get("etag"), htmxEtag);
 
-    // Restoring the bundled script still hits the cached ETag with 0 extra hashes.
+    // Restoring the bundled script still matches the precomputed bundled ETag.
     const restored = await serveAssets(
       get("/static/htmx.js", { headers: { "if-none-match": htmxEtag } }),
     );
     assertEquals([restored?.status, await restored?.text()], [304, ""]);
-    assertEquals(digestCalls, 1);
-  } finally {
-    crypto.subtle.digest = originalDigest;
-  }
-});
-
-Deno.test("serveAssets() does not pin a rejected bundled ETag promise", async () => {
-  const fresh = await import("./assets.ts?retry-check");
-  const originalDigest = crypto.subtle.digest.bind(crypto.subtle);
-  let shouldFail = true;
-  crypto.subtle.digest = (
-    algorithm: AlgorithmIdentifier,
-    data: BufferSource,
-  ) => {
-    if (shouldFail) {
-      shouldFail = false;
-      return Promise.reject(new Error("transient digest failure"));
-    }
-    return originalDigest(algorithm, data);
-  };
-
-  try {
-    await assertRejects(
-      () => fresh.serveAssets(get("/static/htmx.js"))!,
-      Error,
-      "transient digest failure",
-    );
-    const recovered = await fresh.serveAssets(get("/static/htmx.js"));
-    assertEquals(recovered?.status, 200);
-    assertEquals((await recovered?.text() ?? "").length > 1000, true);
+    assertEquals(digestCalls, 0);
   } finally {
     crypto.subtle.digest = originalDigest;
   }
@@ -373,32 +341,30 @@ Deno.test("createAssetHandler() serves bundled scripts and supports extra overri
   assertEquals([stillBundled?.status, await stillBundled?.text()], [304, ""]);
 });
 
-Deno.test("createAssetHandler() does not pin a rejected extra ETag promise", async () => {
+Deno.test("createAssetHandler() serves precomputed extra ETags synchronously without WebCrypto", async () => {
   const handler = createAssetHandler({ "/retry.css": "a { display: block; }" });
   const originalDigest = crypto.subtle.digest.bind(crypto.subtle);
-  let shouldFail = true;
+  let digestCalls = 0;
   crypto.subtle.digest = (
     algorithm: AlgorithmIdentifier,
     data: BufferSource,
   ) => {
-    if (shouldFail) {
-      shouldFail = false;
-      return Promise.reject(new Error("transient extra digest failure"));
-    }
+    digestCalls++;
     return originalDigest(algorithm, data);
   };
 
   try {
-    await assertRejects(
-      () => handler(get("/retry.css"))!,
-      Error,
-      "transient extra digest failure",
-    );
-    const recovered = await handler(get("/retry.css"));
+    const first = await handler(get("/retry.css"));
     assertEquals(
-      [recovered?.status, await recovered?.text()],
+      [first?.status, await first?.text()],
       [200, "a { display: block; }"],
     );
+    const etag = first?.headers.get("etag") ?? "";
+    const hit = await handler(
+      get("/retry.css", { headers: { "if-none-match": etag } }),
+    );
+    assertEquals([hit?.status, await hit?.text()], [304, ""]);
+    assertEquals(digestCalls, 0);
   } finally {
     crypto.subtle.digest = originalDigest;
   }
