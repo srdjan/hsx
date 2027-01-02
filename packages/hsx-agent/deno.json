@@ -1,18 +1,18 @@
 {
   "name": "@srdjan/hsx-agent",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "exports": {
     ".": "./mod.ts",
     "./registry": "./registry-entry.ts"
   },
   "imports": {
-    "@srdjan/hsx": "jsr:@srdjan/hsx@^5.1.1",
-    "@srdjan/hsx/core": "jsr:@srdjan/hsx@^5.1.1/core",
-    "@srdjan/hsx/components": "jsr:@srdjan/hsx@^5.1.1/components",
+    "@srdjan/hsx": "jsr:@srdjan/hsx@^5.1.3",
+    "@srdjan/hsx/core": "jsr:@srdjan/hsx@^5.1.3/core",
+    "@srdjan/hsx/components": "jsr:@srdjan/hsx@^5.1.3/components",
     "@srdjan/hsx-widgets": "jsr:@srdjan/hsx-widgets@^0.7.2",
     "@srdjan/hsx-genui": "jsr:@srdjan/hsx-genui@^0.7.2",
     "@srdjan/hsx-genui/agent-loop": "jsr:@srdjan/hsx-genui@^0.7.2/agent-loop",
-    "hsx/jsx-runtime": "jsr:@srdjan/hsx@^5.1.1/jsx-runtime",
+    "hsx/jsx-runtime": "jsr:@srdjan/hsx@^5.1.3/jsx-runtime",
     "ajv": "npm:ajv@8.20.0"
   },
   "publish": {

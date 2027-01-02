@@ -1,6 +1,6 @@
 {
   "name": "@srdjan/hsx",
-  "version": "5.1.2",
+  "version": "5.1.3",
   "exports": {
     ".": "./mod.ts",
     "./jsx-runtime": "./jsx-runtime.ts",
