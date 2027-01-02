@@ -271,7 +271,9 @@ const Page = hsxPage<{ submission?: Submission }>(({ submission }) => (
       <div class="shell">
         <main class="center stack" data-width="narrow">
           <h1>Create Account</h1>
-          {!submission?.ok && <p>Real-time validation as you type</p>}
+          {!submission?.ok && (
+            <p>The form checks each field before you send it.</p>
+          )}
           {registration(submission)}
         </main>
       </div>
