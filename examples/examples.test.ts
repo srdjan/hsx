@@ -3298,6 +3298,17 @@ Deno.test("week-planner: at 375 px, a touch moves a booking, a stopped touch sen
     );
   }));
 
+Deno.test("week-planner: the time of a booking stays readable in each color scheme", () =>
+  withExample("week-planner", async (page, url) => {
+    await page.goto(url);
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      const time = await readability(page.getByText("Tue 10:00 to 11:00"));
+      assertEquals(time.lightOnDark, colorScheme === "dark");
+      assert(time.contrast >= 4.5, `${colorScheme}: ${time.contrast}`);
+    }
+  }));
+
 Deno.test("week-planner: the buttons move a booking with the keyboard, the focus stays, and an overlap names the other booking", () =>
   withServer("week-planner", (url) =>
     withChrome(async (page) => {
