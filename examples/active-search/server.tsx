@@ -161,7 +161,9 @@ const Search = hsxComponent("/search", {
 
 type Found = { readonly contacts: Contact[]; readonly query: string };
 
-const Page = hsxPage(({ contacts, query }: Found) => (
+const Page = hsxPage((
+  { contacts, query, typing = true }: Found & { readonly typing?: boolean },
+) => (
   <html lang="en">
     <head>
       <meta charSet="utf-8" />
@@ -189,7 +191,7 @@ const Page = hsxPage(({ contacts, query }: Found) => (
                     aria-label="Search contacts"
                     placeholder="Search contacts..."
                     value={query}
-                    autofocus
+                    autofocus={typing}
                   />
                 </form>
               </search>
@@ -224,7 +226,11 @@ export const handler = (req: Request): Response | Promise<Response> => {
   if (url.pathname === "/favicon.ico") {
     return new Response(null, { status: 204 });
   }
-  if (url.pathname === "/") return Page.render({ contacts, query: "" });
+  if (url.pathname === "/") {
+    // A frame of another site, such as the gallery, cannot take the focus.
+    const typing = req.headers.get("sec-fetch-dest") !== "iframe";
+    return Page.render({ contacts, query: "", typing });
+  }
 
   const components = [Search];
   return serveAssets(req) ??

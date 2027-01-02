@@ -86,8 +86,6 @@ export async function withChrome(
     page.on("pageerror", (error) => problems.push(error.message));
     page.on("console", (message) => {
       const { url } = message.location();
-      // The page that contains a frame keeps the focus.
-      if (message.text().startsWith("Blocked autofocusing")) return;
       if (message.type() === "error" && !isExpected(url, message.text())) {
         problems.push(`${message.text()} ${url}`);
       }

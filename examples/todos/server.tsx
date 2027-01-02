@@ -25,7 +25,7 @@ import {
 // Page
 // =============================================================================
 
-const Page = hsxPage(() => (
+const Page = hsxPage(({ typing }: { readonly typing: boolean }) => (
   <html lang="en">
     <head>
       <meta charSet="utf-8" />
@@ -171,7 +171,7 @@ const Page = hsxPage(() => (
     <body data-page-todos>
       <main class="card">
         <h1>todos</h1>
-        <TodoApp items={todos} filter="all" typing />
+        <TodoApp items={todos} filter="all" typing={typing} />
       </main>
     </body>
   </html>
@@ -194,7 +194,10 @@ export const handler = (req: Request): Response | Promise<Response> => {
   }
 
   if (pathname === "/") {
-    return Page.render();
+    // A frame of another site, such as the gallery, cannot take the focus.
+    return Page.render({
+      typing: req.headers.get("sec-fetch-dest") !== "iframe",
+    });
   }
 
   return serveAssets(req) ??
