@@ -392,3 +392,12 @@ Deno.test("removeApprovals: a text for a model holds no approval", async () => {
   assert(!safe.includes(token.split(".").at(-1)!), safe);
   assert(safe.includes("<li>tent: 100 to 50</li>"), safe);
 });
+
+// The compiler checks this, and no test runs it.
+void (() =>
+  hsxComponent("/move", {
+    methods: ["POST"],
+    // @ts-expect-error without `preview`, no person approved a plan
+    handler: (_req, _params, plan: { readonly to: string }) => plan,
+    render: ({ to }) => to,
+  }));

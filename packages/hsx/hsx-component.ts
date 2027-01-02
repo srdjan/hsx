@@ -253,7 +253,7 @@ export interface HsxComponentOptions<Params, Props, Plan = undefined> {
   handler: (
     req: Request,
     params: Params,
-    plan: Plan,
+    plan: NoInfer<Plan>,
   ) => Props | Promise<Props>;
 
   /**
