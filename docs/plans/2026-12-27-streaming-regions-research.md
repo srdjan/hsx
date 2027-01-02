@@ -1,7 +1,7 @@
 # Streaming regions: research result and feature proposal
 
-Status: F1 to F6 and the second runtime check are built. The features are a
-proposal. Date: 2026-12-27.
+Status: F1 to F6, the second runtime check, and the features of ranks 1 to 3 are
+built, without the WebSocket transport. Date: 2026-12-27.
 
 The question was: which new features give HSX the most value, and are also
 original, fast, and safe? The answer comes from 50 web research reports, one

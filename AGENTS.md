@@ -48,11 +48,11 @@ pre-commit hook runs `deno task lint`. Enable it once per clone with
 
 ## Architecture
 
-HSX is a monorepo with seven packages:
+HSX is a monorepo with seven packages.
 
-- `docs/solutions/` - Documented fixes and decisions, organized by category with
-  searchable `module`, `tags`, and `problem_type` frontmatter; relevant when
-  implementing or debugging documented areas.
+`docs/solutions/` has documented fixes and decisions, organized by category with
+searchable `module`, `tags`, and `problem_type` frontmatter. It is relevant when
+implementing or debugging documented areas.
 
 **Packages:**
 

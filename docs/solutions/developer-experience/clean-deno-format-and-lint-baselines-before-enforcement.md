@@ -77,8 +77,7 @@ rejection behavior (`resolveProps` in `packages/hsx-widgets/ssr-adapter.ts`).
 Apply JSX lint fixes according to browser behavior. Action-only buttons receive
 `type="button"`, preventing accidental form submission if their surrounding
 markup changes (`examples/event-bus/server.tsx`). Mapped children receive stable
-keys from domain identity when available (`examples/active-search/server.tsx`,
-`examples/auras-showcase/server.tsx`).
+keys from domain identity when available (`examples/active-search/server.tsx`).
 
 Remove unused imports instead of preserving speculative dependencies. Use
 `globalThis` for browser globals when the API is shared across supported web

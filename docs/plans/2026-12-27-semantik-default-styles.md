@@ -1,8 +1,8 @@
 # Semantik as the default styles
 
-Status: implemented on local `main`, ready for the release `v4.2.1`. The owner
-chose option A for each decision in section 5. The vendored files are from the
-Semantik tag `v0.9.0`, which has the same CSS as the measured commit `55b83a1`.
+Status: complete, part of the release `v4.2.1`. The owner chose option A for
+each decision in section 5. The vendored files are from the Semantik tag
+`v0.9.0`, which has the same CSS as the measured commit `55b83a1`.
 
 Semantik can replace Auras in `@srdjan/hsx-styles`, but only as a breaking
 version with migrated markup. The two kits share almost no vocabulary, so a

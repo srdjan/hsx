@@ -196,7 +196,6 @@ patch.
 ## 6. Documents to update
 
 - `docs/plans/2026-12-29-rederivation.md`: T1 is done after phase 1.
-- `docs/plans/2026-12-27-rederivation.md`: the patch of phase 3 does not apply.
 - `docs/USER_GUIDE.md` and `AGENTS.md` need no change.
 
 ## 7. Additional tasks

@@ -1,5 +1,7 @@
 # Post-v4.2.1 Additive Additions Implementation Plan
 
+Status: complete, released as `v4.3.0`. Do not execute it again.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use
 > superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to implement this plan task-by-task. Steps use

@@ -444,6 +444,18 @@ therefore also disables the matching `statusSwap` key, so under the default
 config the `4xx` and `5xx` keys never fire. Key on the exact code (`422`) or the
 tens class (`42x`), or shorten `noSwap`.
 
+`<HtmxConfig />` accepts these props:
+
+| Prop             | Default                    | Effect                                                                          |
+| ---------------- | -------------------------- | ------------------------------------------------------------------------------- |
+| `noSwap`         | `[204, 304, "4xx", "5xx"]` | The statuses that do not change the page                                        |
+| `transitions`    | `false`                    | Use the View Transitions API for each swap                                      |
+| `history`        | `true`                     | `"reload"` loads the page again on Back. `false` adds no address to the history |
+| `defaultSwap`    | `"innerHTML"`              | The swap of an element without `swap`                                           |
+| `defaultTimeout` | `60000`                    | The time limit of a request in milliseconds                                     |
+| `logAll`         | `false`                    | Log each HTMX event in the browser console                                      |
+| `extensions`     | all                        | The names of the HTMX extensions that can load, with commas between them        |
+
 ### Prefetch a link
 
 `prefetch` on a link loads the page before the click. With `true` or `"hover"`,
@@ -2195,6 +2207,11 @@ const todoChanged = event<{ id: number }>("todo:changed");
 without a payload (or form controls that publish their own `value`), pass
 `emit={...}` directly.
 
+An `hsxComponent` can name the events that its HTML publishes and listens for:
+`emits: [todoChanged]` and `consumes: [todoChanged]`. These options connect
+nothing. They add `.events` to the component, and `traceHsxEvent()` of the
+[Lens](#static-contract-analysis) reads it.
+
 | Action                                                | Effect                                                                                   |
 | ----------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `toggle-class`, `add-class`, `remove-class` `<class>` | Change one class                                                                         |
@@ -2500,7 +2517,8 @@ serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles });
 The package needs no read permission, because its CSS is part of the module
 graph.
 
-Elements have a style without a class. The kit adds these names:
+Elements have a style without a class. The kit also adds names. These are some
+of them:
 
 - Page: `<div class="shell"><main class="center">`, with `data-width="narrow"`
   for a narrow column
@@ -2516,7 +2534,7 @@ Elements have a style without a class. The kit adds these names:
 
 The
 [vocabulary reference](https://github.com/srdjan/semantik/blob/v0.15.0/docs/reference.md)
-shows the markup of each part.
+shows all parts and their markup.
 
 **First visit on a slow connection:** a browser shows nothing before it has the
 stylesheet. Put the styles into the first page of a visit, and let the browser
@@ -2827,8 +2845,8 @@ async iterable of `text`, `tool_call`, and `done` events. Stop the request when
 `signal` aborts. The built-in `claudeProvider()` implements it with raw `fetch`
 against the Anthropic API, no SDK. It reads `ANTHROPIC_API_KEY` from the
 environment unless you pass `apiKey`; `model` defaults to `claude-sonnet-4-6`
-and `maxTokens` to `4096`. Implement the same interface to plug in another
-model.
+and `maxTokens` to `4096`. To send the requests to another address, such as a
+proxy, set `baseUrl`. Implement the same interface to plug in another model.
 
 When the API is busy (HTTP 429 or 529), `claudeProvider()` sends the request
 again, at most two times. It waits as long as the `retry-after` header says, or
@@ -2894,9 +2912,9 @@ const App = hsxPage(() => (
 pending turn, and queues it for execution. This does not depend on the browser
 opening `stream` (GET `/genui/stream/:conversationId/:turnId`). Atomic claims
 run `handleTurn()` once. Concurrent and later readers subscribe to the same
-stored frames instead of repeating provider or tool effects. The POST-owned
-worker retries a transient claim failure three times by default. `claimRetry`
-can inject its wait capability or set a bounded attempt count from 1 through 10.
+stored frames instead of repeating provider or tool effects. If a claim fails,
+the POST-owned worker tries again, with at most three attempts in total.
+`claimRetry` can inject its wait capability or set `maxAttempts` (1 to 10).
 Exhaustion atomically records safe error and close frames while failing the
 pending turn, so it cannot block later turns.
 
@@ -3172,6 +3190,10 @@ can cancel work via `toRequest(..., { signal })`. Connect from Claude Code:
 ```bash
 claude mcp add --transport http todos http://localhost:8000/mcp
 ```
+
+Set `instructions` to tell the model how to use the server. `serverName` and
+`serverVersion` name the server for the client. The defaults are `hsx-mcp` and
+the version of the package.
 
 By default, tool results carry `HTTP <status>` and the rendered HTML, capped at
 `observationCap` characters. Set

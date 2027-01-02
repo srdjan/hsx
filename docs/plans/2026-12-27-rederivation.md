@@ -9,7 +9,7 @@ on 2026-12-27.
 | 0: tests for the gaps            | `d45e9aa` | 5 new tests, and new rows in 5 existing tests        |
 | 1: M3, the small cleanups        | `0cb0343` | 1,307 branches                                       |
 | 2: M1, the decoder               | `798427b` | 1,241 branches, and complexity 12 in place of 66     |
-| 3: M2, the shared turn loop      | waits     | `2-turn-projection.patch` still applies              |
+| 3: M2, the shared turn loop      | waits     | `2-turn-projection.patch` is old. Use the design, M2 |
 | 4: D1, D2, and D3                | `f6690b4` | 3 fixes, each with a test that failed before the fix |
 | Section 7, item 1: the benchmark | `b21140b` | The owner decided to delete it                       |
 
