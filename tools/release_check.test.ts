@@ -12,6 +12,7 @@ import {
   validateLicenseFiles,
   validatePublishedVersions,
   validateReleaseManifests,
+  validateReleaseTag,
   validateWorkspaceExports,
   validateWorkspaceManifest,
 } from "./release_check.ts";
@@ -383,4 +384,90 @@ Deno.test("workspace export census passes on the live repository manifests", asy
     "./jsx-runtime",
     "./plain/jsx-runtime",
   ]);
+});
+
+Deno.test("workspace export census rejects each malformed export and root alias", () => {
+  const failuresWith = (
+    exports: unknown,
+    rootImports: Record<string, unknown> = {},
+  ): ReadonlyArray<string> => {
+    const { rootManifest, manifests } = exportCensusFixture();
+    const hsx = manifests.get("packages/hsx") as Record<string, unknown>;
+    manifests.set("packages/hsx", { ...hsx, exports });
+    manifests.delete("packages/hsx-agent");
+    manifests.delete("packages/hsx-mcp");
+    return validateWorkspaceExports({
+      imports: {
+        ...rootManifest.imports as Record<string, string>,
+        ...rootImports,
+      },
+    }, manifests);
+  };
+
+  assertEquals(failuresWith({ ".": "./mod.ts" }), []);
+  assertEquals(failuresWith(undefined), [
+    "@srdjan/hsx must declare an exports record.",
+  ]);
+  assertEquals(failuresWith({ ".": { default: "./mod.ts" } }), [
+    "@srdjan/hsx export . must be a string path.",
+  ]);
+  assertEquals(failuresWith({ core: "./core.ts" }), [
+    '@srdjan/hsx export key core must be "." or start with "./".',
+  ]);
+  const jsx = { "./jsx-runtime": "./jsx-runtime.ts" };
+  assertEquals(
+    failuresWith(jsx, { "@srdjan/hsx/jsx-runtime": "./other.ts" }),
+    [
+      "Root import @srdjan/hsx/jsx-runtime must map to ./packages/hsx/jsx-runtime.ts, found ./other.ts.",
+    ],
+  );
+  assertEquals(validateWorkspaceExports({}, new Map()), [
+    "Root deno.json must declare an imports map.",
+  ]);
+});
+
+Deno.test("release manifest validator rejects a missing manifest and another name", () => {
+  const manifests = new Map(validManifests());
+  const lens = manifests.get("packages/hsx-lens") as Record<string, unknown>;
+  manifests.set("packages/hsx-lens", { ...lens, name: "@srdjan/lens" });
+  manifests.set("packages/hsx-mcp", undefined);
+  assertEquals(validateReleaseManifests(manifests, allDirectories), [
+    "packages/hsx-lens must be named @srdjan/hsx-lens.",
+    "packages/hsx-mcp/deno.json is missing or invalid.",
+  ]);
+});
+
+Deno.test("a release tag names the version of hsx and points at HEAD", () => {
+  const check = (tag: string, tagCommit: string | undefined) =>
+    validateReleaseTag(tag, tagCommit, "head", validManifests());
+  assertEquals(check("v3.1.2", "head"), []);
+  assertEquals(check("v3.1.2", "older"), [
+    "Release tag v3.1.2 must point at HEAD.",
+  ]);
+  assertEquals(check("v3.1.2", undefined), [
+    "Release tag v3.1.2 is unavailable in this checkout.",
+  ]);
+  assertEquals(check("v3.1.3", "head"), [
+    "Release tag v3.1.3 must match @srdjan/hsx version 3.1.2.",
+  ]);
+  assertEquals(check("v3.1", "head"), [
+    "Release tag v3.1 must have the form vMAJOR.MINOR.PATCH.",
+  ]);
+});
+
+Deno.test("a changed package needs a stable version, and a new package needs no older one", () => {
+  const manifests = new Map(validManifests());
+  const lens = manifests.get("packages/hsx-lens") as Record<string, unknown>;
+  manifests.set("packages/hsx-lens", { ...lens, version: "1.0" });
+  assertEquals(
+    validateChangedPackageVersions(
+      manifests,
+      new Map([["packages/hsx-mcp", "next"]]),
+      new Set(["packages/hsx", "packages/hsx-lens", "packages/hsx-mcp"]),
+    ),
+    [
+      "@srdjan/hsx-lens: changed package needs a stable semver version.",
+      "@srdjan/hsx-mcp: baseline version next is not stable semver.",
+    ],
+  );
 });
