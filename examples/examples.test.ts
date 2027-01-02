@@ -2756,6 +2756,45 @@ Deno.test("payout-desk: a new amount after a lost answer goes out only after a l
       status: 409,
     }])));
 
+Deno.test("payout-desk: a form that changes during the wait keeps its new payee and amount", () =>
+  withServer("payout-desk", (url) =>
+    withChrome(async (page) => {
+      const amount = page.getByLabel("Amount in dollars");
+      const payee = page.getByLabel("Payee");
+      const answers = [
+        Promise.withResolvers<void>(),
+        Promise.withResolvers<void>(),
+      ];
+      let posts = 0;
+      await page.route("**/payouts", async (route) => {
+        await answers[posts++]?.promise;
+        await route.continue();
+      });
+      await page.goto(url);
+
+      await sendPayment(page, "none", "No fault");
+      await amount.fill("10");
+      answers[0].resolve();
+      await expect(page.getByRole("alert")).toBeVisible();
+      await expect(amount).toHaveValue("10");
+
+      await amount.press("Enter");
+      await payee.selectOption("Ben");
+      await amount.fill("7");
+      answers[1].resolve();
+      await expect(paymentsOf(page)).toHaveText(["Ana$10.00"]);
+      await expect(payee).toHaveValue("Ben");
+      // The person continues to type after the answer.
+      await page.keyboard.type("5");
+      await expect(amount).toHaveValue("75");
+
+      await amount.press("Enter");
+      await expect(paymentsOf(page)).toHaveText(["Ben$75.00", "Ana$10.00"]);
+      // Nothing changed during this wait, so the form is empty again.
+      await expect(amount).toHaveValue("");
+      await expect(payee).toHaveValue("Ana");
+    }, { path: "/payouts", status: 422 })));
+
 Deno.test("payout-desk: without JavaScript, a second click sends no second payment", () =>
   withServer("payout-desk", (url) =>
     withChrome(

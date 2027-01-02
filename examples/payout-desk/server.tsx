@@ -240,6 +240,22 @@ const STYLES = `
   [data-page-notice] { min-block-size: 1lh; }
 `;
 
+// The answer replaces the form. A person who changed it during the wait keeps
+// each choice, because a new amount must not go to the old payee.
+const KEEP_PATH = "/keep-changes.js";
+const KEEP = `
+let kept = [];
+const form = () => document.getElementById("pay");
+document.addEventListener("htmx:before:swap", ({ detail: { ctx } }) => {
+  const sent = ctx.request.body;
+  const now = [...new FormData(form())].filter(([name]) => name !== "hsx-once");
+  kept = now.some(([name, value]) => sent.get(name) !== value) ? now : [];
+});
+document.addEventListener("htmx:after:swap", () => {
+  for (const [name, value] of kept) form().elements[name].value = value;
+});
+`;
+
 const Page = hsxPage(({ answer }: { readonly answer?: Answer }) => (
   <html lang="en">
     <head>
@@ -248,6 +264,7 @@ const Page = hsxPage(({ answer }: { readonly answer?: Answer }) => (
       <title>Payout desk</title>
       <link rel="stylesheet" href={HSX_STYLES_HREF} />
       <style>{STYLES}</style>
+      <script src={KEEP_PATH} />
     </head>
     <body>
       <div class="shell">
@@ -272,7 +289,10 @@ export const handler = (req: Request): Response | Promise<Response> => {
   const { pathname } = new URL(req.url);
   if (pathname === "/favicon.ico") return new Response(null, { status: 204 });
   if (pathname === "/") return Page.render({}, { headers });
-  return serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
+  return serveAssets(req, {
+    [HSX_STYLES_PATH]: hsxStyles,
+    [KEEP_PATH]: KEEP,
+  }) ??
     serveComponents([Pay], req) ??
     new Response("Not found", { status: 404 });
 };
