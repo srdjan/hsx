@@ -308,8 +308,7 @@ function normalizeStatus(
       );
     }
     markHtmx(ctx);
-    const hxAttr = `hx-status:${code}`;
-    if (next[hxAttr] == null) next[hxAttr] = spec;
+    next[`hx-status:${code}`] = spec;
   }
 }
 
@@ -476,49 +475,21 @@ export function normalizeAnchorProps(
   ctx: RenderContext,
 ): Props {
   const props = given.prefetch ? withPrefetch(given) : given;
-  const behavior = props.behavior;
-  const href = props.href;
-  const hasRouteHref = href !== undefined && typeof href !== "string";
-
-  // Check if we need anchor-specific normalization
-  const needsAnchorNorm = behavior !== undefined || hasRouteHref;
-
-  // Get base normalization (may or may not copy)
-  let next: Record<string, unknown> = baseNormalize(props, ctx);
-
-  // Anchor-specific normalization
-  if (needsAnchorNorm) {
-    // Need to copy if base didn't copy
-    if (next === props) {
-      next = { ...props };
-    }
-
-    if (behavior !== undefined) {
-      delete next.behavior;
-      if (behavior === "boost") {
-        markHtmx(ctx);
-        if (next["hx-boost"] == null) {
-          next["hx-boost"] = "true";
-        }
-      } else if (behavior === "link") {
-        next["hx-boost"] = "false";
-      }
-    }
-
-    if (hasRouteHref) {
-      next.href = asUrl(href);
-    }
-  }
-
-  const getUrl = next["hx-get"];
-  if (
-    (next.href === undefined || next.href === null) &&
-    typeof getUrl === "string" && getUrl.length > 0
-  ) {
-    return { ...next, href: getUrl };
-  }
-
-  return next;
+  const next = baseNormalize(props, ctx);
+  const { behavior, href } = props;
+  // A link with a GET request also works without JavaScript.
+  const address = href === undefined
+    ? next["hx-get"] || undefined
+    : asUrl(href);
+  if (behavior === undefined && address === href) return next;
+  if (behavior === "boost") markHtmx(ctx);
+  // `hx-boost="false"` stops a boost that the link inherits.
+  const boost = behavior === "boost"
+    ? "true"
+    : behavior === "link"
+    ? "false"
+    : undefined;
+  return { ...next, behavior: undefined, "hx-boost": boost, href: address };
 }
 
 const isSizeLimit = (
