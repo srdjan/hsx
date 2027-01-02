@@ -241,9 +241,10 @@ const STYLES = `
 `;
 
 // The answer replaces the form. A person who changed it during the wait keeps
-// each choice, because a new amount must not go to the old payee.
-const KEEP_PATH = "/keep-changes.js";
-const KEEP = `
+// each choice, because a new amount must not go to the old payee. The new form
+// has its own `hsx-once` key.
+const SCRIPT_PATH = "/keep-changes.js";
+const SCRIPT = `
 let kept = [];
 const form = () => document.getElementById("pay");
 document.addEventListener("htmx:before:swap", ({ detail: { ctx } }) => {
@@ -264,7 +265,7 @@ const Page = hsxPage(({ answer }: { readonly answer?: Answer }) => (
       <title>Payout desk</title>
       <link rel="stylesheet" href={HSX_STYLES_HREF} />
       <style>{STYLES}</style>
-      <script src={KEEP_PATH} />
+      <script src={SCRIPT_PATH} />
     </head>
     <body>
       <div class="shell">
@@ -291,7 +292,7 @@ export const handler = (req: Request): Response | Promise<Response> => {
   if (pathname === "/") return Page.render({}, { headers });
   return serveAssets(req, {
     [HSX_STYLES_PATH]: hsxStyles,
-    [KEEP_PATH]: KEEP,
+    [SCRIPT_PATH]: SCRIPT,
   }) ??
     serveComponents([Pay], req) ??
     new Response("Not found", { status: 404 });

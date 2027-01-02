@@ -2779,7 +2779,7 @@ Deno.test("payout-desk: a form that changes during the wait keeps its new payee 
       });
       await page.goto(url);
 
-      await sendPayment(page, "none", "No fault");
+      await sendPayment(page, "ten", "No fault");
       await amount.fill("10");
       answers[0].resolve();
       await expect(page.getByRole("alert")).toBeVisible();
@@ -3001,8 +3001,7 @@ Deno.test("rental-shop: without JavaScript, the same days, sign-in, rental, and 
     )));
 
 // The browser keeps the last page in its memory, or only in its cache.
-for (const memory of [true, false]) {
-  const place = memory ? "memory" : "cache";
+for (const place of ["memory", "cache"]) {
   Deno.test(`rental-shop: after a sign-out, Back shows no rentals from the ${place} of the browser`, () =>
     withServer("rental-shop", (url) =>
       withChrome(
@@ -3019,7 +3018,7 @@ for (const memory of [true, false]) {
         },
         undefined,
         true,
-        memory,
+        place === "memory",
       )));
 }
 

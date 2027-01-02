@@ -78,9 +78,9 @@ const signedIn = (req: Request, next: BoundRoute): string => {
 // After a sign-out, Back must ask the server again. `no-store` keeps a page out
 // of the cache of the browser, and the script loads a page from its memory again.
 
-const PRIVATE = { "cache-control": "no-store" };
-const FRESH_PATH = "/fresh.js";
-const FRESH =
+const headers = { "Cache-Control": "no-store" };
+const SCRIPT_PATH = "/reload.js";
+const SCRIPT =
   `addEventListener("pageshow", (e) => e.persisted && location.reload());`;
 
 // The page.
@@ -121,7 +121,7 @@ const Page = hsxPage((
       <title>{title}</title>
       <link rel="stylesheet" href={HSX_STYLES_HREF} />
       <style>{SHOP_STYLES}</style>
-      <script src={FRESH_PATH} />
+      <script src={SCRIPT_PATH} />
     </head>
     <body>
       <Screen {...screen} />
@@ -320,7 +320,7 @@ const Rent = hsxComponent("/items/:item/rent", {
       user: deal.user,
       path: offerPath(deal).path,
       children: <Offer {...deal} />,
-    }, { status: deal.refused ? 409 : 200, headers: PRIVATE }),
+    }, { status: deal.refused ? 409 : 200, headers }),
 });
 
 // The shop. The days and the kind are in the address.
@@ -520,7 +520,7 @@ const Items = hsxComponent("/", {
       user: shelf.user,
       path: shelf.path,
       children: <ShopView {...shelf} />,
-    }, { headers: PRIVATE }),
+    }, { headers }),
 });
 
 // The rentals of the person.
@@ -563,7 +563,7 @@ const Rentals = hsxComponent("/rentals", {
       title: "Rentals",
       user: booking.user,
       children: <RentalsView {...booking} />,
-    }, { headers: PRIVATE }),
+    }, { headers }),
 });
 
 export const handler = (req: Request): Response | Promise<Response> =>
@@ -571,7 +571,7 @@ export const handler = (req: Request): Response | Promise<Response> =>
     ? new Response(null, { status: 204 })
     : serveAssets(req, {
       [HSX_STYLES_PATH]: hsxStyles,
-      [FRESH_PATH]: FRESH,
+      [SCRIPT_PATH]: SCRIPT,
     }) ??
       serveComponents([SignIn, SignOut, Items, Rent, Rentals], req) ??
       new Response("Not found", { status: 404 });
