@@ -98,7 +98,7 @@ function PasswordField(props: FieldState) {
       placeholder="At least 8 characters"
       minLength={8}
       validate={ValidatePassword.bind()}
-      trigger="keyup changed delay:200ms"
+      trigger="input changed delay:200ms"
       {...props}
     >
       {props.check && <PasswordStrength level={props.check.strength ?? 0} />}

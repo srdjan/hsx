@@ -148,7 +148,14 @@ Deno.test("form-validation: fields report errors and a valid form succeeds", () 
     await page.getByLabel("Email").fill("new@example.com");
     await page.keyboard.press("Tab");
     await expect(page.getByText("Email looks good")).toBeVisible();
-    await page.getByLabel("Password").pressSequentially("Abcdef123456");
+    const password = page.getByLabel("Password");
+    await password.pressSequentially("Abcdef123456");
+    await expect(page.getByText("Strong password")).toBeVisible();
+    // A paste with the mouse and a password manager press no key.
+    await password.fill("short");
+    await expect(page.getByText("At least 8 characters required"))
+      .toBeVisible();
+    await password.fill("Abcdef123456");
     await expect(page.getByText("Strong password")).toBeVisible();
     await page.getByRole("button", { name: "Create Account" }).click();
 
