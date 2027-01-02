@@ -14,6 +14,7 @@
     "./jsx-runtime": "./packages/hsx/jsx-runtime.ts"
   },
   "license": "MIT",
+  "minimumDependencyAge": { "exclude": ["jsr:@srdjan/*"] },
   "imports": {
     "@srdjan/hsx": "./packages/hsx/mod.ts",
     "@srdjan/hsx/plain/jsx-runtime": "./packages/hsx/plain-jsx-runtime.ts",
