@@ -1,6 +1,6 @@
 # Rederivation plan: 2027-01-02
 
-Status: complete on local `main`, and not released. On 2027-01-02, the owner
+Status: complete, part of the release `v5.1.2`. On 2027-01-02, the owner
 approved all four phases, and chose the next version of `hsx` for T1.
 
 | Phase                    | Commit    |
@@ -10,9 +10,8 @@ approved all four phases, and chose the next version of `hsx` for T1.
 | 2: M1, the release check | `543b8e4` |
 | 3: M2, the link rules    | `acecc93` |
 
-Each commit passed all parts of `deno task quality`. The next release needs a
-new version of `@srdjan/hsx`. The rest of this file is the plan as it was
-written.
+Each commit passed all parts of `deno task quality`. The rest of this file is
+the plan as it was written.
 
 All measurements of `main` refer to commit `a1fcdfc`. The patches, scripts, and
 raw results are in `handoffs/2027-01-02-rederive/`. Git ignores that folder, so
