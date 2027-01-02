@@ -2954,6 +2954,29 @@ Deno.test("rental-shop: without JavaScript, the same days, sign-in, rental, and 
       false,
     )));
 
+// The browser keeps the last page in its memory, or only in its cache.
+for (const memory of [true, false]) {
+  const place = memory ? "memory" : "cache";
+  Deno.test(`rental-shop: after a sign-out, Back shows no rentals from the ${place} of the browser`, () =>
+    withServer("rental-shop", (url) =>
+      withChrome(
+        async (page) => {
+          await page.goto(`${url}/rentals`);
+          await signIn(page, "Rentals");
+          await page.getByRole("button", { name: "Sign out" }).click();
+          await expect(page.getByRole("link", { name: "Sign in" }))
+            .toBeVisible();
+          await page.evaluate(() => history.back());
+          await expect(page.getByRole("heading", { name: "Sign in" }))
+            .toBeVisible();
+          await expect(page.getByText("Mira")).toHaveCount(0);
+        },
+        undefined,
+        true,
+        memory,
+      )));
+}
+
 Deno.test("gallery: a frame of another site keeps the session of rental-shop", () =>
   withServer("gallery", (url) =>
     withChrome(async (page) => {

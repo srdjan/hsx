@@ -3717,10 +3717,13 @@ markup.
   attribute, so a click does nothing. HTMX also runs a `confirm` text that
   starts with `js:`, and HSX makes it plain text. Your application owns each
   other check of an address, and the content of `srcdoc`.
-- **Back after a sign-out.** A browser can show the last page from its memory,
-  without a request. In Chrome 159, `cache-control: no-store` does not prevent
-  it. Where persons share a computer, load the page again in your own script:
-  `addEventListener("pageshow", (e) => e.persisted && location.reload())`.
+- **Back after a sign-out.** A browser can show the last page without a request,
+  from its cache or from its memory. Where persons share a computer, prevent
+  both. Send the page with `cache-control: no-store`, which keeps it out of the
+  cache. In Chrome 159, this header does not prevent a page from the memory, so
+  also load that page again in your own script:
+  `addEventListener("pageshow", (e) => e.persisted && location.reload())`. See
+  `examples/rental-shop`.
 - **Route parameters.** `match()` returns strings from the URL. Validate them in
   the handler.
 - **Compression.** The size of a compressed page can expose a secret, such as a

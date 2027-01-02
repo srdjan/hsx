@@ -75,6 +75,14 @@ const signedIn = (req: Request, next: BoundRoute): string => {
   throw new HsxHttpError(401, "Sign in first.", { leave: signInTo(next.path) });
 };
 
+// After a sign-out, Back must ask the server again. `no-store` keeps a page out
+// of the cache of the browser, and the script loads a page from its memory again.
+
+const PRIVATE = { "cache-control": "no-store" };
+const FRESH_PATH = "/fresh.js";
+const FRESH =
+  `addEventListener("pageshow", (e) => e.persisted && location.reload());`;
+
 // The page.
 
 const home = route("/");
@@ -113,6 +121,7 @@ const Page = hsxPage((
       <title>{title}</title>
       <link rel="stylesheet" href={HSX_STYLES_HREF} />
       <style>{SHOP_STYLES}</style>
+      <script src={FRESH_PATH} />
     </head>
     <body>
       <Screen {...screen} />
@@ -311,7 +320,7 @@ const Rent = hsxComponent("/items/:item/rent", {
       user: deal.user,
       path: offerPath(deal).path,
       children: <Offer {...deal} />,
-    }, { status: deal.refused ? 409 : 200 }),
+    }, { status: deal.refused ? 409 : 200, headers: PRIVATE }),
 });
 
 // The shop. The days and the kind are in the address.
@@ -511,7 +520,7 @@ const Items = hsxComponent("/", {
       user: shelf.user,
       path: shelf.path,
       children: <ShopView {...shelf} />,
-    }),
+    }, { headers: PRIVATE }),
 });
 
 // The rentals of the person.
@@ -554,13 +563,16 @@ const Rentals = hsxComponent("/rentals", {
       title: "Rentals",
       user: booking.user,
       children: <RentalsView {...booking} />,
-    }),
+    }, { headers: PRIVATE }),
 });
 
 export const handler = (req: Request): Response | Promise<Response> =>
   new URL(req.url).pathname === "/favicon.ico"
     ? new Response(null, { status: 204 })
-    : serveAssets(req, { [HSX_STYLES_PATH]: hsxStyles }) ??
+    : serveAssets(req, {
+      [HSX_STYLES_PATH]: hsxStyles,
+      [FRESH_PATH]: FRESH,
+    }) ??
       serveComponents([SignIn, SignOut, Items, Rent, Rentals], req) ??
       new Response("Not found", { status: 404 });
 
