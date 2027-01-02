@@ -156,10 +156,12 @@ Patch: `lens.patch`.
 
 ### Type-driven findings
 
-These changes would let the compiler find a wrong state. No patch exists.
+These changes would let the compiler find a wrong state. T1 is done. The others
+have no patch.
 
 - **T1.** `hsx-component.ts:805`: a handler can declare a `plan` parameter
-  without the `preview` option. It compiles, and `plan` is `undefined`.
+  without the `preview` option. It compiles, and `plan` is `undefined`. Fixed in
+  `bab8e1f`.
 - **T2.** `hsx-component.ts:757`: `preview` without `methods: ["POST"]`
   compiles, and throws when the module loads.
 - **T3.** `swap.ts:45` and `54`: the public trace types permit states that do
