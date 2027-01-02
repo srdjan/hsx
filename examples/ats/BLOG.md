@@ -5,6 +5,12 @@ tags: [HSX, HTMX, Web Components, SSR, Deno]
 excerpt: Building a realistic ATS app with HSX that embeds a third-party background check widget as a Light DOM custom element - no Shadow DOM, no iframes, just server-rendered HTML styled by the host.
 ---
 
+> **Note:** This article describes the example as it was on 2026-02-16. On
+> 2026-12-27 the example changed to the Semantik kit. The code, the CSS classes,
+> the line counts, and the screenshots below are from before that change. The
+> present code is in [server.tsx](server.tsx) and
+> [bgcheck-widget.tsx](bgcheck-widget.tsx).
+
 Here's a question I explored for a while: what's the right way to embed a
 third-party widget in a server-rendered app? Shadow DOM gives you encapsulation
 but fights your stylesheets. Iframes are isolation tanks - great for ads,
