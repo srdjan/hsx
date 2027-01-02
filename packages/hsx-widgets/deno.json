@@ -1,17 +1,17 @@
 {
   "name": "@srdjan/hsx-widgets",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "exports": {
     ".": "./mod.ts",
     "./ssr": "./ssr-adapter.ts",
     "./styles": "./styles.ts"
   },
   "imports": {
-    "@srdjan/hsx": "jsr:@srdjan/hsx@^5.0.1",
-    "@srdjan/hsx/core": "jsr:@srdjan/hsx@^5.0.1/core",
-    "@srdjan/hsx/components": "jsr:@srdjan/hsx@^5.0.1/components",
-    "@srdjan/hsx/regions": "jsr:@srdjan/hsx@^5.0.1/regions",
-    "hsx/jsx-runtime": "jsr:@srdjan/hsx@^5.0.1/jsx-runtime"
+    "@srdjan/hsx": "jsr:@srdjan/hsx@^5.1.1",
+    "@srdjan/hsx/core": "jsr:@srdjan/hsx@^5.1.1/core",
+    "@srdjan/hsx/components": "jsr:@srdjan/hsx@^5.1.1/components",
+    "@srdjan/hsx/regions": "jsr:@srdjan/hsx@^5.1.1/regions",
+    "hsx/jsx-runtime": "jsr:@srdjan/hsx@^5.1.1/jsx-runtime"
   },
   "publish": {
     "exclude": [
