@@ -1581,3 +1581,71 @@ Deno.test("PREFETCH_SCRIPT_HASH matches the text of the speculationrules script"
   }`;
   assertEquals(PREFETCH_SCRIPT_HASH, expected);
 });
+
+Deno.test("behavior says whether HTMX loads the page of a link", () => {
+  const link = (props: Record<string, unknown>) =>
+    renderHtml(jsx("a", { ...props, children: "Parts" }));
+  assertEquals(
+    link({ href: "/parts", behavior: "boost" }),
+    '<a href="/parts" hx-boost="true">Parts</a>',
+  );
+  assertEquals(
+    link({ href: route("/parts").bind(), behavior: "link" }),
+    '<a href="/parts" hx-boost="false">Parts</a>',
+  );
+  assertEquals(
+    link({ get: "/parts", behavior: "boost" }),
+    '<a hx-get="/parts" hx-boost="true" href="/parts">Parts</a>',
+  );
+  const page = (behavior: string) =>
+    renderHtml(jsx("body", { children: jsx("a", { href: "/", behavior }) }))
+      .includes(HTMX_HREF);
+  assertEquals([page("boost"), page("link")], [true, false]);
+});
+
+Deno.test("prefetch says when the browser loads the page of a link", () => {
+  const link = (prefetch: unknown) =>
+    renderHtml(jsx("a", { href: "/parts", prefetch }));
+  assertEquals(link(true), '<a href="/parts" data-hsx-prefetch="hover"></a>');
+  assertEquals(link("tap"), '<a href="/parts" data-hsx-prefetch="tap"></a>');
+});
+
+Deno.test("the script options of render() also apply to a page without these options", () => {
+  const Page = hsxPage(() =>
+    jsx("html", {
+      children: [
+        jsx("head", { children: jsx("title", { children: "Parts" }) }),
+        jsx("body", {
+          children: [
+            jsx("button", { get: "/parts", children: "Load" }),
+            jsx("button", { emit: "load", children: "Tell" }),
+          ],
+        }),
+      ],
+    })
+  );
+  const html = renderHtml(jsx(Page.Component, {}), {
+    injectHtmx: false,
+    injectBus: false,
+  });
+  assertEquals([HTMX_HREF, BUS_HREF].filter((src) => html.includes(src)), []);
+});
+
+Deno.test("without JavaScript, a button in a form sends its own request, and a verb that HTML does not have sends nothing", () => {
+  const button = (props: Record<string, unknown>) =>
+    renderHtml(jsx("form", { children: jsx("button", props) }));
+  assertEquals(
+    button({ post: "/take" }),
+    '<form><button hx-post="/take" formaction="/take" formmethod="post"></button></form>',
+  );
+  assertEquals(
+    button({ delete: "/take" }),
+    '<form><button hx-delete="/take" formmethod="dialog"></button></form>',
+  );
+  for (const props of [{ type: "button" }, { trigger: "load" }]) {
+    assertEquals(
+      button({ post: "/take", ...props }).includes("formaction"),
+      false,
+    );
+  }
+});
